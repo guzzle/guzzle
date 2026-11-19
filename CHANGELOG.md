@@ -17,6 +17,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Wrap URIs of request objects that `guzzlehttp/psr7` rejects in `RequestException`
 - Keep redirect response bodies out of the `sink` when redirects are enabled
 - Stop sending cookies without a `Path` attribute outside their default path
+- Raised the built-in cURL handler floor to libcurl 7.52.1
 
 ### Removed
 
