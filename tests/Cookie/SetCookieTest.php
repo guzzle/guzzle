@@ -674,6 +674,32 @@ class SetCookieTest extends TestCase
         self::assertArrayNotHasKey('HostOnly', $cookie->toArray());
     }
 
+    /**
+     * @dataProvider nameAndValueAttributeProvider
+     */
+    public function testIgnoresNameAndValueSetCookieAttributes(string $header): void
+    {
+        $cookie = SetCookie::fromString($header);
+
+        self::assertSame('session', $cookie->getName());
+        self::assertSame('abc123', $cookie->getValue());
+        self::assertSame('example.com', $cookie->getDomain());
+        self::assertSame('session=abc123; Domain=example.com; Path=/', (string) $cookie);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function nameAndValueAttributeProvider(): array
+    {
+        return [
+            'Value attribute' => ['session=abc123; Value=attacker; Domain=example.com'],
+            'Name attribute' => ['session=abc123; Name=other; Domain=example.com'],
+            'lowercase attributes' => ['session=abc123; name=other; value=attacker; Domain=example.com'],
+            'both attributes' => ['session=abc123; Domain=example.com; Name=other; Value=attacker'],
+        ];
+    }
+
     public function testRejectsHostOnlyCookieWithoutDomain(): void
     {
         $cookie = new SetCookie([
