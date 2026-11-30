@@ -65,9 +65,7 @@ For more examples, see the [Quick Start](docs/quick-start.md).
 - [Changelog](CHANGELOG.md)
 
 We use GitHub issues only to discuss bugs and new features. For support, use
-[Stack Overflow](https://stackoverflow.com/questions/tagged/guzzle), the
-[#guzzle](https://app.slack.com/client/T0D2S9JCT/CE6UAAKL4) channel on
-[PHP-HTTP Slack](https://slack.httplug.io/), or
+[Stack Overflow](https://stackoverflow.com/questions/tagged/guzzle) or
 [Gitter](https://gitter.im/guzzle/guzzle).
 
 ## Security
