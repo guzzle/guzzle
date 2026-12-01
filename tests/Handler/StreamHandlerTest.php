@@ -995,7 +995,44 @@ class StreamHandlerTest extends TestCase
 
         self::assertSame('tcp://proxy.example.com:8125', $context['http']['proxy']);
         self::assertSame(1, \substr_count($context['http']['header'], 'Proxy-Authorization'));
-        self::assertStringContainsString("\r\nProxy-Authorization: Basic dXNlcm5hbWU6cGFzc3dvcmQ=", $context['http']['header']);
+        self::assertStringStartsWith("Proxy-Authorization: Basic dXNlcm5hbWU6cGFzc3dvcmQ=\r\n", $context['http']['header']);
+    }
+
+    public function testSelectedStreamProxyPlacesProxyUrlCredentialsBeforeRequestHeaders(): void
+    {
+        $request = new Request('GET', 'https://example.com', [
+            'Cookie' => 'pref=proxy-authorization:1',
+        ]);
+        $context = $this->getDefaultContext($request);
+
+        $this->addProxyToContext($request, $context, 'http://user:pass@proxy.example.com:8125');
+
+        self::assertStringStartsWith('Proxy-Authorization: Basic '.\base64_encode('user:pass')."\r\n", $context['http']['header']);
+        self::assertStringContainsString('Cookie: pref=proxy-authorization:1', $context['http']['header']);
+    }
+
+    public static function proxiedUriCredentialsProvider(): array
+    {
+        return [
+            'authorization header' => [['Authorization' => 'Bearer token'], 'http://www.example.com/', 'Bearer token'],
+            'no authorization header' => [[], 'http://user:pass@www.example.com/', 'Basic '.\base64_encode('user:pass')],
+        ];
+    }
+
+    /**
+     * @dataProvider proxiedUriCredentialsProvider
+     */
+    public function testProxiedStreamRequestSendsUriCredentialsOnlyWithoutAuthorizationHeader(array $headers, string $uri, string $authorization): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $response = $handler(new Request('GET', 'http://user:pass@www.example.com/', $headers), [
+            'proxy' => 'http://proxyuser:proxypass@127.0.0.1:'.Server::$port,
+            'stream' => true,
+        ])->wait();
+
+        self::assertSame($uri, $response->getBody()->getMetadata('uri'));
+        self::assertSame([$authorization], Server::received()[0]->getHeader('Authorization'));
     }
 
     public function testSelectedStreamProxyUsesEmptyManagedValueInsteadOfProxyUrlCredentials(): void
@@ -1009,7 +1046,7 @@ class StreamHandlerTest extends TestCase
 
         self::assertSame('tcp://proxy.example.com:8125', $context['http']['proxy']);
         self::assertSame(1, \substr_count($context['http']['header'], 'Proxy-Authorization'));
-        self::assertStringEndsWith("\r\nProxy-Authorization: ", $context['http']['header']);
+        self::assertStringStartsWith("Proxy-Authorization: \r\n", $context['http']['header']);
         self::assertStringNotContainsString('Basic '.\base64_encode('user:pass'), $context['http']['header']);
     }
 
