@@ -149,6 +149,16 @@ signature is attached, even an owner-compatible transfer is isolated with
 because the latched owner records who inherited the idle cache, not which
 sections are in flight right now.
 
+libcurl honors `CURLOPT_FRESH_CONNECT` only until a transfer follows internally:
+the resent request selects from the connection cache again and can take an idle
+tunnel of the owner. The cURL handlers refuse the 417 replay of an
+`Expect: 100-continue` request unless a raw `CURLOPT_HTTPAUTH` option is set. A
+request with that option still follows, for a challenge or a 417, and is an
+**accepted residual**. Refusing it would strand the half-authenticated
+connection of an NTLM or Negotiate handshake in the cache, where libcurl ignores
+`CURLOPT_FORBID_REUSE`, and would fail an upload whose zero-length probe was
+never challenged.
+
 ## 5. The signature: what it covers and why
 
 **Domain (when a signature is computed at all).** Two proxy families section: a
@@ -301,7 +311,8 @@ When `transport_sharing` is configured, the shared connection cache hides which
 tunnel a pooled connection holds, so the signature cannot reason about
 provenance. For an authenticated proxy tunnel Guzzle then sets
 `CURLOPT_FRESH_CONNECT` / `CURLOPT_FORBID_REUSE` (and `PERSISTENT_REQUIRE` turns
-the conflict into an error rather than silently degrading).
+the conflict into an error rather than silently degrading). The internal-follow
+residual from §4 applies to this forced-fresh connection too.
 
 From libcurl 7.57.0 an opaque-provenance share, meaning an externally supplied
 handle or Guzzle's worker-global persistent pool, additionally forces every
