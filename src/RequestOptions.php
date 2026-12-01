@@ -266,10 +266,9 @@ final class RequestOptions
      * option's "digest" and "ntlm" modes, which set it), CURLOPT_PROXYAUTH,
      * CURLOPT_FOLLOWLOCATION, CURLOPT_HTTPHEADER, CURLOPT_ALTSVC,
      * CURLOPT_ALTSVC_CTRL, or CURLOPT_PROXYTYPE cURL options. It is also
-     * rejected when the request carries an Expect: 100-continue header (its
-     * 417 retries select connections outside the safeguards; remove an
-     * explicitly supplied header, or set the "expect" request option to
-     * false to prevent it being added automatically).
+     * rejected when the request carries an Expect: 100-continue header
+     * (remove an explicitly supplied header, or set the "expect" request
+     * option to false to prevent it being added automatically).
      *
      * On a client whose multi handler permits multiplexing, the ordinary
      * non-streaming default stack - both cURL handlers available and no

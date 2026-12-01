@@ -3059,6 +3059,7 @@ class CurlFactoryTest extends TestCase
         $request->method('getProtocolVersion')->willReturn('1.1');
         $request->method('getHeaders')->willReturn(['Host' => ['example.com']]);
         $request->method('getHeader')->willReturn(["Basic dXNlcm5hbWU6cGFzc3dvcmQ=\r\nX-Injected: yes"]);
+        $request->method('getHeaderLine')->willReturn('');
         $request->method('hasHeader')->willReturn(false);
         $request->method('getBody')->willReturn(Psr7\Utils::streamFor(''));
 
@@ -5780,6 +5781,76 @@ class CurlFactoryTest extends TestCase
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage('The cURL request was retried 3 times');
         $p->wait(true);
+    }
+
+    public function testRefusesReplayOfExpectContinueRequest()
+    {
+        $factory = new CurlFactory(1);
+        $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+
+        self::assertSame(0, $_SERVER['_curl'][\CURLOPT_MAXREDIRS]);
+    }
+
+    public static function replayingRequestProvider(): iterable
+    {
+        yield 'no expectation' => [[], []];
+        yield 'challenge-response authentication' => [['Expect' => '100-Continue'], ['curl' => [\CURLOPT_HTTPAUTH => \CURLAUTH_DIGEST]]];
+        yield 'proxy challenge-response authentication' => [['Expect' => '100-Continue'], ['curl' => [\CURLOPT_PROXYAUTH => \CURLAUTH_DIGEST]]];
+        yield 'raw redirect following' => [['Expect' => '100-Continue'], ['curl' => [\CURLOPT_FOLLOWLOCATION => true]]];
+        yield 'raw header list' => [['Expect' => '100-Continue'], ['curl' => [\CURLOPT_HTTPHEADER => ['X-Foo: bar']]]];
+    }
+
+    /**
+     * @dataProvider replayingRequestProvider
+     */
+    public function testKeepsReplayOfRequest(array $headers, array $options)
+    {
+        $factory = new CurlFactory(1);
+        $factory->create(new Psr7\Request('PUT', Server::$url, $headers, 'test'), $options);
+
+        self::assertArrayNotHasKey(\CURLOPT_MAXREDIRS, $_SERVER['_curl']);
+    }
+
+    public function testReturnsExpectationFailedResponseWhenReplayWasRefused()
+    {
+        $factory = new CurlFactory(1);
+        $handler = static function () {
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+        $stats = null;
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats) {
+                $stats = $transferStats;
+            },
+        ]);
+        // Simulate libcurl refusing to replay (errno 47) after a 417 response
+        // whose body it discarded.
+        $easy->errno = \CURLE_TOO_MANY_REDIRECTS;
+        $easy->response = new Psr7\Response(417, ['Content-Length' => '5', 'Content-Encoding' => 'gzip', 'X-Foo' => 'bar']);
+
+        $response = CurlFactory::finish($handler, $easy, $factory)->wait();
+
+        self::assertSame(417, $response->getStatusCode());
+        self::assertSame(['X-Foo' => ['bar']], $response->getHeaders());
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertSame($response, $stats->getResponse());
+        self::assertSame(0, $stats->getHandlerErrorData());
+    }
+
+    public function testKeepsRedirectLimitErrorWhenResponseIsNotExpectationFailed()
+    {
+        $factory = new CurlFactory(1);
+        $handler = static function () {
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+        // Simulate libcurl reaching the redirect limit (errno 47) on a redirect.
+        $easy->errno = \CURLE_TOO_MANY_REDIRECTS;
+        $easy->response = new Psr7\Response(302, ['Location' => Server::$url]);
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('cURL error 47');
+        CurlFactory::finish($handler, $easy, $factory)->wait();
     }
 
     public function testHandles100Continue()
