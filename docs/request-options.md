@@ -1620,26 +1620,28 @@ that decision:
 | Capability | cURL handlers | Stream handler |
 | --- | --- | --- |
 | HTTP proxy for "http" requests | yes | yes |
-| HTTP proxy for "https" requests (CONNECT tunnel) | yes (libcurl 7.54+) | no |
+| HTTP proxy for "https" requests (CONNECT tunnel) | yes (libcurl 7.54+) | yes |
 | HTTPS proxy (TLS to the proxy itself) | yes (libcurl 7.54+) | no |
 | SOCKS proxies (`socks4://`, `socks4a://`, `socks5://`, `socks5h://`) | yes | no |
 | Proxy credentials in the proxy URL | yes | yes (Basic only) |
 | Proxy resolution from environment variables | yes | yes |
 
 The stream handler forwards requests through PHP's HTTP stream wrapper, which
-supports plain HTTP proxying only: it cannot establish CONNECT tunnels, so
-"https" requests through a proxy fail with a connection error. It rejects any
-proxy URL whose scheme it cannot execute, throwing an `InvalidArgumentException`
-before the request is sent. That covers `https://`, SOCKS (`socks4://`,
-`socks4a://`, `socks5://`, `socks5h://`), and anything other than `http://` or a
-raw PHP transport such as `tcp://`, `ssl://`, or `tls://`. A recognized
-SSL/TLS-family transport that this PHP build's `stream_get_transports()` does
-not provide (for example `tls://` on a build without OpenSSL) is build-specific,
-so it throws a `RequestException` instead of the `InvalidArgumentException` used
-for a scheme invalid on every build. The stream handler now resolves proxies
-from the environment too (see below); the scheme rejections above apply
-identically to an environment-resolved proxy. A proxy given without an explicit
-port defaults to port 1080, libcurl's default HTTP proxy port.
+sends "http" requests to the proxy and establishes a CONNECT tunnel through it
+for "https" requests. It rejects any proxy URL whose scheme it cannot execute,
+throwing an `InvalidArgumentException` before the request is sent. That covers
+`https://`, SOCKS (`socks4://`, `socks4a://`, `socks5://`, `socks5h://`), and
+anything other than `http://` or a raw PHP transport such as `tcp://`, `ssl://`,
+or `tls://`. An "https" request through an SSL/TLS-family transport fails,
+because PHP cannot start a second TLS session inside the one open to the proxy.
+A recognized SSL/TLS-family transport that this PHP build's
+`stream_get_transports()` does not provide (for example `tls://` on a build
+without OpenSSL) is build-specific, so it throws a `RequestException` instead of
+the `InvalidArgumentException` used for a scheme invalid on every build. The
+stream handler now resolves proxies from the environment too (see below); the
+scheme rejections above apply identically to an environment-resolved proxy. A
+proxy given without an explicit port defaults to port 1080, libcurl's default
+HTTP proxy port.
 
 HTTPS proxies (an `https://` proxy URL, where the connection to the proxy itself
 is encrypted) require libcurl 7.54.0 or newer built with HTTPS-proxy support.
