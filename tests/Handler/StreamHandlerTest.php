@@ -3188,6 +3188,20 @@ class StreamHandlerTest extends TestCase
         });
     }
 
+    public function testPlacesProxyUrlCredentialsBeforeRequestHeaders(): void
+    {
+        $context = $this->buildContextWithProxy(
+            new Request('GET', 'https://example.com', ['Cookie' => 'pref=proxy-authorization:1']),
+            'http://user:pass@proxy.example.com:8125'
+        );
+
+        self::assertStringStartsWith(
+            'Proxy-Authorization: Basic '.\base64_encode('user:pass')."\r\n",
+            $context['http']['header']
+        );
+        self::assertStringContainsString('Cookie: pref=proxy-authorization:1', $context['http']['header']);
+    }
+
     public static function malformedProxyUrlProvider(): array
     {
         return [
@@ -3329,6 +3343,64 @@ class StreamHandlerTest extends TestCase
             self::assertSame(200, $response->getStatusCode());
             self::assertFalse(Server::received()[0]->hasHeader('Proxy-Authorization'));
         });
+    }
+
+    public static function tunneledProxyAuthorizationLookalikeProvider(): array
+    {
+        return [
+            'header value' => [['Cookie' => 'pref=proxy-authorization:1']],
+            'header name' => [['X-Proxy-Authorization' => 'foo']],
+        ];
+    }
+
+    /**
+     * @dataProvider tunneledProxyAuthorizationLookalikeProvider
+     */
+    public function testTunneledStreamRequestDoesNotSendProxyUrlCredentialsToOrigin(array $headers): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer('tunnel');
+
+        try {
+            $handler = new StreamHandler();
+            $response = $handler(new Request('GET', 'https://example.com/', $headers), [
+                RequestOptions::PROXY => 'http://user:pass@'.$address,
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => false,
+            ])->wait();
+            $received = \json_decode((string) $response->getBody(), true);
+
+            $credentials = 'Proxy-Authorization: Basic '.\base64_encode('user:pass');
+            self::assertStringContainsString($credentials, $received['connect']);
+            self::assertStringContainsString(\key($headers).': '.\reset($headers), $received['request']);
+            self::assertStringNotContainsString($credentials, $received['request']);
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
+    public static function proxiedUriCredentialsProvider(): array
+    {
+        return [
+            'authorization header' => [['Authorization' => 'Bearer token'], 'http://www.example.com/', 'Bearer token'],
+            'no authorization header' => [[], 'http://user:pass@www.example.com/', 'Basic '.\base64_encode('user:pass')],
+        ];
+    }
+
+    /**
+     * @dataProvider proxiedUriCredentialsProvider
+     */
+    public function testProxiedStreamRequestSendsUriCredentialsOnlyWithoutAuthorizationHeader(array $headers, string $uri, string $authorization): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $response = $handler(new Request('GET', 'http://user:pass@www.example.com/', $headers), [
+            RequestOptions::PROXY => 'http://proxyuser:proxypass@127.0.0.1:'.Server::$port,
+            RequestOptions::STREAM => true,
+        ])->wait();
+
+        self::assertSame($uri, $response->getBody()->getMetadata('uri'));
+        self::assertSame([$authorization], Server::received()[0]->getHeader('Authorization'));
     }
 
     public static function selectedStreamProxyAuthorizationProvider(): array
