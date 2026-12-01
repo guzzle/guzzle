@@ -148,6 +148,16 @@ rejected promise, and `send()` and `sendRequest()` throw it. Where Guzzle PSR-7
 3.x rejected the URI as well, Guzzle 8 threw its `\InvalidArgumentException`
 from all three, which also stopped a `Pool`; it is now the previous exception.
 
+#### 417 Responses to Expect: 100-Continue Uploads
+
+Guzzle 8.6.2 stops libcurl replaying a request with an `Expect: 100-continue`
+header after a 417 response on every libcurl version, and returns that response
+without its body. Guzzle 9 leaves the replay of a streamed upload to libcurl
+before 8.0.0, which makes it at most once and returns the last 417 response with
+its body. A body the handlers pass to libcurl as a string (one of a known size
+under 1 MB, or with the `body_as_string` key of the `curl` option), and a
+streamed upload on libcurl 8.0.0 or newer, behave as they do in Guzzle 8.6.2.
+
 #### Removed Utils Helper APIs
 
 The deprecated `Utils::defaultUserAgent()`, `Utils::headersFromLines()`,

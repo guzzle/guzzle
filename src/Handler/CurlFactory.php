@@ -540,8 +540,10 @@ final class CurlFactory implements CurlFactoryInterface
     /**
      * libcurl replays a request that draws a 417 response, but resends an
      * Expect header from the request unchanged, so the replay draws another 417
-     * until the redirect limit fails the transfer. Challenge-response
-     * authentication also resends, so a raw CURLOPT_HTTPAUTH keeps replays.
+     * until the redirect limit fails the transfer. Before libcurl 8.0.0 a
+     * streamed upload replays at most once, so it keeps its replay.
+     * Challenge-response authentication also resends, so a raw CURLOPT_HTTPAUTH
+     * keeps replays.
      *
      * @param array<int|string, mixed> $conf
      */
@@ -550,6 +552,7 @@ final class CurlFactory implements CurlFactoryInterface
         if (
             !\array_key_exists(\CURLOPT_HTTPAUTH, $conf)
             && Psr7\Utils::caselessContains($request->getHeaderLine('Expect'), '100-continue')
+            && (\array_key_exists(\CURLOPT_POSTFIELDS, $conf) || CurlVersion::repeatsExpectUploadReplay())
         ) {
             $conf[\CURLOPT_MAXREDIRS] = 0;
         }

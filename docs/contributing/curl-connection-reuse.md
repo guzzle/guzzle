@@ -152,9 +152,11 @@ sections are in flight right now.
 libcurl honors `CURLOPT_FRESH_CONNECT` only until a transfer follows internally:
 the resent request selects from the connection cache again and can take an idle
 tunnel of the owner. The cURL handlers refuse the 417 replay of an
-`Expect: 100-continue` request unless a raw `CURLOPT_HTTPAUTH` option is set. A
-request with that option still follows, for a challenge or a 417, and is an
-**accepted residual**. Refusing it would strand the half-authenticated
+`Expect: 100-continue` request where libcurl would repeat it, which for a
+streamed upload is from libcurl 8.0.0, unless a raw `CURLOPT_HTTPAUTH` option is
+set. The single replay an older libcurl makes of such an upload still follows,
+as does a request with that option, for a challenge or a 417; both are an
+**accepted residual**. Refusing the latter would strand the half-authenticated
 connection of an NTLM or Negotiate handshake in the cache, where libcurl ignores
 `CURLOPT_FORBID_REUSE`, and would fail an upload whose zero-length probe was
 never challenged.

@@ -63,6 +63,10 @@ final class CurlVersion
     // able to pin HTTP/3 with no downgrade.
     private const HTTP_3_VERSION = '7.88.0';
 
+    // From curl 8.0.0 a streamed upload replays after every 417 response to its
+    // Expect header; older libcurl replays it at most once.
+    private const EXPECT_UPLOAD_REPLAY_REPEAT_VERSION = '8.0.0';
+
     private const PROTOCOLS_STR_VERSION = '7.85.0';
 
     private const HANDLER_SHARING_VERSION = '7.35.0';
@@ -343,6 +347,14 @@ final class CurlVersion
         return \defined('CURLOPT_PROTOCOLS_STR')
             && null !== $version
             && version_compare($version, self::PROTOCOLS_STR_VERSION, '>=');
+    }
+
+    public static function repeatsExpectUploadReplay(): bool
+    {
+        $version = self::get();
+
+        return null !== $version
+            && version_compare($version, self::EXPECT_UPLOAD_REPLAY_REPEAT_VERSION, '>=');
     }
 
     public static function supportsProxyTunneling(): bool

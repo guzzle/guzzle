@@ -14,6 +14,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Reject request URIs and `base_uri` values that start with a host and port
 - Reject hosts that a `uri_factory` reads from relative paths
 - Reject `proxy` URLs whose host has non-ASCII data
+- Let libcurl before 8.0.0 replay a streamed `Expect: 100-continue` upload after a 417
 - Wrap URIs of request objects that `guzzlehttp/psr7` rejects in `RequestException`
 
 ### Removed

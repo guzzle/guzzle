@@ -6426,12 +6426,38 @@ class CurlFactoryTest extends TestCase
         self::assertSame(1, $statsCalls, 'The transfer should have failed on the first attempt');
     }
 
-    public function testRefusesReplayOfExpectContinueRequest(): void
+    public static function refusedReplayProvider(): iterable
     {
-        $factory = new CurlFactory(1);
-        $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+        yield 'string body' => ['7.88.1', false, 0];
+        yield 'upload libcurl replays once' => ['7.88.1', true, null];
+        yield 'upload libcurl replays repeatedly' => ['8.0.0', true, 0];
+    }
 
-        self::assertSame(0, $_SERVER['_curl'][\CURLOPT_MAXREDIRS]);
+    /**
+     * @dataProvider refusedReplayProvider
+     */
+    public function testRefusesReplayOfExpectContinueRequest(string $version, bool $upload, ?int $maxRedirs): void
+    {
+        $body = Psr7\Utils::streamFor('test');
+        if ($upload) {
+            $body = Psr7\FnStream::decorate($body, [
+                'getSize' => static function (): ?int {
+                    return null;
+                },
+            ]);
+        }
+
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => $version, 'features' => self::curlSslFeature()]);
+
+        try {
+            $factory = new CurlFactory(1);
+            $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], $body), []);
+
+            self::assertSame($upload, isset($_SERVER['_curl'][\CURLOPT_UPLOAD]));
+            self::assertSame($maxRedirs, $_SERVER['_curl'][\CURLOPT_MAXREDIRS] ?? null);
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
     }
 
     public static function replayingRequestProvider(): iterable

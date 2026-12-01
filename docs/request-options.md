@@ -642,10 +642,13 @@ libcurl would also replay an upload after a 417 response to an
 replay repeats the same header and draws the same response, so the cURL handlers
 return the 417 response instead. libcurl has discarded its body by then, so the
 response body is empty and its `Content-Length` and `Content-Encoding` headers
-are removed. Before libcurl 8.3.0, a 417 response that arrives while the upload
-is in progress leaves the connection open with the upload unfinished, so the
-next request on that connection can stall. A raw `CURLOPT_HTTPAUTH` option keeps
-libcurl's replays, because answering a challenge needs them.
+are removed. Before libcurl 8.0.0, a streamed upload is replayed at most once
+and the last 417 response is returned with its body, so the handlers leave that
+replay to libcurl. Before libcurl 8.3.0, a 417 response that arrives while the
+body is being sent leaves the connection open with the body unfinished, so
+libcurl's replay or the next request on that connection can stall. A raw
+`CURLOPT_HTTPAUTH` option keeps libcurl's replays, because answering a challenge
+needs them.
 
 `CURLOPT_SSL_OPTIONS` requires libcurl 7.83.1 or newer, the first release that
 compares SSL options when deciding whether a connection or a TLS session can be
@@ -1205,10 +1208,11 @@ On a `CurlMultiHandler` that permits multiplexing, `Multiplexing::NONE` is also
 rejected with a custom `handle_factory`, when the handler requires persistent
 transport sharing (the safeguards can require a fresh connection, which required
 sharing forbids), when the request carries an `Expect: 100-continue` header
-(remove an explicitly supplied header, or set the `expect` request option to
-`false` to prevent it being added automatically), and combined with a raw
-`CURLOPT_HTTPAUTH` cURL option, whose authentication retries select connections
-outside the safeguards.
+(before libcurl 8.0.0, the 417 retry of a streamed upload selects a connection
+outside the safeguards; remove an explicitly supplied header, or set the
+`expect` request option to `false` to prevent it being added automatically), and
+combined with a raw `CURLOPT_HTTPAUTH` cURL option, whose authentication retries
+do the same.
 
 On a client whose multi handler permits multiplexing, the ordinary non-streaming
 default stack - both cURL handlers available and no connection caps forcing
