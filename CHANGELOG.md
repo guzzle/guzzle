@@ -23,11 +23,12 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Removed `Utils::headersFromLines()`, `Utils::normalizeHeaderKeys()`, `Utils::debugResource()`, and `Utils::normalizeProtocols()`
 
 
-## 8.6.2 - Upcoming
+## 8.6.2 - 2026-12-01
 
 ### Fixed
 
 - Stop libcurl replaying `Expect: 100-continue` requests after a 417 response
+- Ignore `Name` and `Value` attributes when parsing `Set-Cookie` headers
 
 
 ## 8.6.1 - 2026-12-01
