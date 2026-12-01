@@ -3,7 +3,7 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
-## 7.17.1 - Upcoming
+## 7.17.1 - 2026-12-01
 
 ### Security
 
