@@ -68,6 +68,11 @@ class SetCookie
             } else {
                 foreach (\array_keys(self::$defaults) as $search) {
                     if (Psr7\Utils::caselessEquals($search, $key)) {
+                        // The name and value come only from the first pair.
+                        if ($search === 'Name' || $search === 'Value') {
+                            continue 2;
+                        }
+
                         if ($search === 'Max-Age') {
                             if (is_numeric($value)) {
                                 $data[$search] = (int) $value;

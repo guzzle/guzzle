@@ -8,6 +8,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 ### Fixed
 
 - Stop libcurl replaying `Expect: 100-continue` requests after a 417 response
+- Ignore `Name` and `Value` attributes when parsing `Set-Cookie` headers
 
 
 ## 7.17.1 - 2026-12-01

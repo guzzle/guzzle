@@ -209,6 +209,27 @@ class SetCookieTest extends TestCase
         self::assertArrayNotHasKey('HostOnly', $cookie->toArray());
     }
 
+    /**
+     * @dataProvider nameAndValueAttributeProvider
+     */
+    public function testIgnoresNameAndValueSetCookieAttributes(string $header): void
+    {
+        $cookie = SetCookie::fromString($header);
+
+        self::assertSame('sid', $cookie->getName());
+        self::assertSame('abc', $cookie->getValue());
+        self::assertSame('sid=abc; Domain=example.com; Path=/', (string) $cookie);
+    }
+
+    public static function nameAndValueAttributeProvider()
+    {
+        return [
+            ['sid=abc; Name=other; Domain=example.com'],
+            ['sid=abc; Value=other; Domain=example.com'],
+            ['sid=abc; Domain=example.com; nAmE=other; vAlUe=other'],
+        ];
+    }
+
     public function testRejectsInvalidHostOnlyConstructorMetadata(): void
     {
         $this->expectException(\InvalidArgumentException::class);
