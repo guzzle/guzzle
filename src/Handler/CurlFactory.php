@@ -233,6 +233,7 @@ class CurlFactory implements CurlFactoryInterface
         self::assertFinalProxiesSupported($request, $conf);
         self::isolatePreProxyOnAffectedCurl($conf);
         self::normalizeStringableProxyCredentialOptions($conf);
+        self::refuseExpectReplay($request, $conf, $rawHttpHeadersReplaceManaged);
 
         if ($requiredMultiplex) {
             self::assertRequiredMultiplexRouteDirect($easy, $conf);
@@ -462,6 +463,28 @@ class CurlFactory implements CurlFactoryInterface
             || (\defined('CURLOPT_PRE_PROXY') && ($conf[(int) \constant('CURLOPT_PRE_PROXY')] ?? '') !== '')
         ) {
             throw new ConnectException('Required multiplexing cannot be guaranteed for cleartext requests sent through a proxy.', $easy->request);
+        }
+    }
+
+    /**
+     * libcurl replays a request that draws a 417 response, but resends an
+     * Expect header from the request unchanged, so the replay draws another
+     * 417 until the redirect limit fails the transfer. Authentication
+     * challenges and raw redirects also follow, and a raw CURLOPT_HTTPHEADER
+     * list replaces the Expect header, so those keep the replays.
+     *
+     * @param array<int|string, mixed> $conf
+     */
+    private static function refuseExpectReplay(RequestInterface $request, array &$conf, bool $rawHttpHeadersReplaceManaged): void
+    {
+        if (
+            !$rawHttpHeadersReplaceManaged
+            && !\array_key_exists(\CURLOPT_HTTPAUTH, $conf)
+            && !\array_key_exists(\CURLOPT_PROXYAUTH, $conf)
+            && !\array_key_exists(\CURLOPT_FOLLOWLOCATION, $conf)
+            && Psr7\Utils::caselessContains($request->getHeaderLine('Expect'), '100-continue')
+        ) {
+            $conf[\CURLOPT_MAXREDIRS] = 0;
         }
     }
 
@@ -1017,6 +1040,14 @@ class CurlFactory implements CurlFactoryInterface
      */
     public static function finish(callable $handler, EasyHandle $easy, CurlFactoryInterface $factory): PromiseInterface
     {
+        if (self::isRefusedExpectReplay($easy)) {
+            /** @var \Psr\Http\Message\ResponseInterface $response */
+            $response = $easy->response;
+            // The 417 response is the outcome, less the body libcurl discarded.
+            $easy->response = $response->withoutHeader('Content-Length')->withoutHeader('Content-Encoding');
+            $easy->errno = 0;
+        }
+
         if (isset($easy->options['on_stats'])) {
             try {
                 self::invokeStats($easy);
@@ -1060,6 +1091,18 @@ class CurlFactory implements CurlFactoryInterface
         }
 
         return new FulfilledPromise($easy->response);
+    }
+
+    /**
+     * Whether the redirect limit stopped libcurl replaying an Expect:
+     * 100-continue request after a 417 response.
+     */
+    private static function isRefusedExpectReplay(EasyHandle $easy): bool
+    {
+        return $easy->errno === \CURLE_TOO_MANY_REDIRECTS
+            && $easy->response !== null
+            && $easy->response->getStatusCode() === 417
+            && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue');
     }
 
     private static function invokeStats(EasyHandle $easy): void
