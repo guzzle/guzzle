@@ -416,14 +416,13 @@ final class CurlMultiHandler
      * multiplexed connection and open connections nothing can join. An
      * HTTP/2 or HTTP/3 request on a handler that multiplexes is rejected,
      * as is any configuration under which the guarantee cannot be verified
-     * (custom handle factories control the native handle), cannot be
-     * hardened (challenge-response authentication retries and Expect
-     * 417 retries re-enter connection selection as internal follows, which
-     * disarm CURLOPT_FRESH_CONNECT), or must not be hardened (required
-     * persistent sharing forbids fresh connections). On runtimes whose
-     * matcher can hand an HTTP/1.x transfer an idle multiplexed connection
-     * (below libcurl 7.77.0, and 8.11.0-8.12.1), accepted transfers force a
-     * fresh connection.
+     * (custom handle factories control the native handle), cannot be hardened
+     * (challenge-response authentication retries re-enter connection selection
+     * as internal follows, which disarm CURLOPT_FRESH_CONNECT), or must not be
+     * hardened (required persistent sharing forbids fresh connections). On
+     * runtimes whose matcher can hand an HTTP/1.x transfer an idle multiplexed
+     * connection (below libcurl 7.77.0, and 8.11.0-8.12.1), accepted transfers
+     * force a fresh connection.
      */
     private function applyMultiplexNone(
         #[\SensitiveParameter]
@@ -467,11 +466,7 @@ final class CurlMultiHandler
 
         if (Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue')) {
             // libcurl arms its Expect handling by a caseless substring scan
-            // of the header value (Curl_compareheader), so any value
-            // containing 100-continue can make a 417 response retry as an
-            // internal follow, which disarms CURLOPT_FRESH_CONNECT; requests
-            // without the header are safe because the factory suppresses
-            // libcurl's automatic Expect.
+            // of the header value (Curl_compareheader).
             throw new InvalidArgumentException('The "multiplex" request option cannot be Multiplexing::NONE for a request carrying an "Expect: 100-continue" header on a CurlMultiHandler that permits multiplexing; remove the explicitly supplied "Expect" header, set the "expect" request option to false to prevent it being added automatically, or set the "multiplex" client or CurlMultiHandler constructor option to Multiplexing::NONE.');
         }
 

@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.6.2 - Upcoming
+
+### Fixed
+
+- Stop libcurl replaying `Expect: 100-continue` requests after a 417 response
+
+
 ## 8.6.1 - 2026-12-01
 
 ### Security
