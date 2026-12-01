@@ -38,14 +38,17 @@ $promise = $client->sendAsync($request)->then(function ($response) {
 $promise->wait();
 ```
 
-## Help and docs
+## Documentation
 
-We use GitHub issues only to discuss bugs and new features. For support please refer to:
-
-- [Documentation](docs/index.md)
-- [Stack Overflow](https://stackoverflow.com/questions/tagged/guzzle)
-- [#guzzle](https://app.slack.com/client/T0D2S9JCT/CE6UAAKL4) channel on [PHP-HTTP Slack](https://slack.httplug.io/)
-- [Gitter](https://gitter.im/guzzle/guzzle)
+- [Overview](docs/overview.md)
+- [Quickstart](docs/quickstart.md)
+- [Request Options](docs/request-options.md)
+- [Guzzle and PSR-7](docs/psr7.md)
+- [Handlers and Middleware](docs/handlers-and-middleware.md)
+- [Testing Guzzle Clients](docs/testing.md)
+- [FAQ](docs/faq.md)
+- [Upgrade Guide](UPGRADING.md)
+- [Changelog](CHANGELOG.md)
 
 
 ## Installing Guzzle
