@@ -991,12 +991,11 @@ environment variables are resolved only under the CLI SAPI. Guzzle 7's stream
 handler never consulted the environment; it honored only the explicit `proxy`
 option.
 
-Because the stream handler cannot tunnel or speak TLS to a proxy, an
+Because the stream handler cannot execute an `https://` or SOCKS proxy URL, an
 `https_proxy` or `all_proxy` set to an `https://` or SOCKS URL now throws
 `InvalidArgumentException`, exactly as the same value passed through the `proxy`
-option already does, instead of connecting directly. An environment `http://`
-proxy used for an "https" request still fails at connect time, because the
-handler cannot open a CONNECT tunnel.
+option already does, instead of connecting directly. An "https" request sent
+through an environment `http://` proxy is tunneled with CONNECT.
 
 To ignore the proxy environment variables for a request or client, set the
 `proxy` option to `''`: an explicit option decision is final, so this forces a
