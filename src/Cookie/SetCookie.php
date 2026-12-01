@@ -72,6 +72,11 @@ class SetCookie
             } else {
                 foreach (\array_keys(self::DEFAULTS) as $search) {
                     if (Psr7\Utils::caselessEquals($search, $key)) {
+                        // The name and value come only from the first pair.
+                        if ($search === 'Name' || $search === 'Value') {
+                            continue 2;
+                        }
+
                         if ($search === 'Max-Age') {
                             if (\is_string($value) && \preg_match('/^[+-]?[0-9]+$/D', $value) === 1) {
                                 $maxAge = self::parseNumericInteger($value);
