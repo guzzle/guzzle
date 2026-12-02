@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.6.3 - Upcoming
+
+### Fixed
+
+- Decode `gzip` and `deflate` response bodies in the stream handler regardless of the case of the `Content-Encoding` value
+
+
 ## 8.6.2 - 2026-12-01
 
 ### Fixed
