@@ -70,6 +70,14 @@ final class HostValidator
             throw new RequestException(\sprintf('The request URI host "%s" must be a valid RFC 3986 host, because a handler reparses the URI and can then connect to a host that differs from the one the request names.', self::escape($host)), $request);
         }
 
+        if (
+            \str_starts_with($host, '[')
+            && \str_ends_with($host, ']')
+            && \filter_var(\substr($host, 1, -1), \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6) === false
+        ) {
+            throw new RequestException(\sprintf('The request URI host "%s" must not be an IPvFuture literal, because no IPvFuture version is defined and a handler can resolve the text inside the brackets as a name instead.', self::escape($host)), $request);
+        }
+
         // libcurl 8.21.0 drops a trailing dot from inet_aton-style numeric
         // hosts before connecting, while other readers treat the input as a
         // name. Test the shape rather than the range so malformed numeric

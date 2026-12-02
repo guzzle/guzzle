@@ -148,6 +148,14 @@ rejected promise, and `send()` and `sendRequest()` throw it. Where Guzzle PSR-7
 3.x rejected the URI as well, Guzzle 8 threw its `\InvalidArgumentException`
 from all three, which also stopped a `Pool`; it is now the previous exception.
 
+#### IPvFuture Request URI Hosts
+
+A bracketed IPvFuture literal such as `[v1.example]` is rejected with a
+`GuzzleHttp\Exception\RequestException` before any I/O. No IPvFuture version
+is defined, and Guzzle 8's stream handler could resolve the text inside the
+brackets as a host name while sending the bracketed form in the `Host` header.
+Use a valid IPv6 literal or a registered host name instead.
+
 #### Removed Utils Helper APIs
 
 The deprecated `Utils::defaultUserAgent()`, `Utils::headersFromLines()`,

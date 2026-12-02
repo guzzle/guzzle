@@ -80,6 +80,8 @@ class HostValidatorTest extends TestCase
         yield 'unclosed bracket' => ['[::1', 'must be a valid RFC 3986 host'];
         yield 'bracketed name' => ['[evil.test]', 'must be a valid RFC 3986 host'];
         yield 'bracketed non-address' => ['[not:an:ip]', 'must be a valid RFC 3986 host'];
+        yield 'ipvfuture' => ['[v1.example]', 'must not be an IPvFuture literal'];
+        yield 'uppercase ipvfuture' => ['[V1A.X:y]', 'must not be an IPvFuture literal'];
         yield 'uppercase hexadecimal root dot' => ['0X7F000001.', 'must not be written as one to four decimal, octal or hexadecimal parts'];
     }
 
