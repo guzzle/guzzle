@@ -294,6 +294,38 @@ class StreamHandlerTest extends TestCase
     }
 
     /**
+     * @dataProvider headerValueWithControlProvider
+     */
+    public function testDoesNotTransferAHeaderValueWithAControlCharacterFromACustomRequest(string $value): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+
+        $handler = new StreamHandler();
+        $request = self::requestWithUnvalidatedHeader('X-Foo', $value);
+
+        try {
+            $handler($request, [])->wait();
+            self::fail('An exception was not thrown');
+        } catch (RequestException $e) {
+            self::assertSame('Request header values must not contain control characters other than horizontal tab.', $e->getMessage());
+        }
+
+        self::assertSame([], Server::received());
+    }
+
+    public static function headerValueWithControlProvider(): iterable
+    {
+        yield 'start of heading' => ["bar\x01baz"];
+        yield 'backspace' => ["bar\x08baz"];
+        yield 'vertical tab' => ["bar\x0Bbaz"];
+        yield 'form feed' => ["bar\x0Cbaz"];
+        yield 'shift out' => ["bar\x0Ebaz"];
+        yield 'unit separator' => ["bar\x1Fbaz"];
+        yield 'delete' => ["bar\x7Fbaz"];
+    }
+
+    /**
      * @dataProvider invalidHeaderNameProvider
      */
     public function testDoesNotTransferAnInvalidHeaderNameFromACustomRequest(string $name): void

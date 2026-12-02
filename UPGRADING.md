@@ -148,6 +148,13 @@ rejected promise, and `send()` and `sendRequest()` throw it. Where Guzzle PSR-7
 3.x rejected the URI as well, Guzzle 8 threw its `\InvalidArgumentException`
 from all three, which also stopped a `Pool`; it is now the previous exception.
 
+#### Control Characters in Request Header Values
+
+A request header value containing a control character other than horizontal
+tab is rejected with a `GuzzleHttp\Exception\RequestException` before any
+I/O. RFC 9110 does not allow those characters in a field value. Encode
+binary or control data rather than sending it directly in a header value.
+
 #### Removed Utils Helper APIs
 
 The deprecated `Utils::defaultUserAgent()`, `Utils::headersFromLines()`,

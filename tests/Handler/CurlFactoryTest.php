@@ -642,6 +642,30 @@ class CurlFactoryTest extends TestCase
     }
 
     /**
+     * @dataProvider headerValueWithControlProvider
+     */
+    public function testRejectsAHeaderValueWithAControlCharacterFromACustomRequest(string $value): void
+    {
+        $factory = new CurlFactory(3);
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('Request header values must not contain control characters other than horizontal tab.');
+
+        $factory->create(self::requestWithUnvalidatedHeader('X-Foo', $value), []);
+    }
+
+    public static function headerValueWithControlProvider(): iterable
+    {
+        yield 'start of heading' => ["bar\x01baz"];
+        yield 'backspace' => ["bar\x08baz"];
+        yield 'vertical tab' => ["bar\x0Bbaz"];
+        yield 'form feed' => ["bar\x0Cbaz"];
+        yield 'shift out' => ["bar\x0Ebaz"];
+        yield 'unit separator' => ["bar\x1Fbaz"];
+        yield 'delete' => ["bar\x7Fbaz"];
+    }
+
+    /**
      * @dataProvider invalidHeaderNameProvider
      */
     public function testRejectsAnInvalidHeaderNameFromACustomRequest(string $name): void
