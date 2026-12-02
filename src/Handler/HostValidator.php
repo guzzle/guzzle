@@ -42,7 +42,13 @@ final class HostValidator
         self::assertUriHost($uri->getHost(), $request);
         self::assertUriString($uri, $request);
 
-        foreach ($request->getHeader('Host') as $value) {
+        $hostHeader = $request->getHeader('Host');
+
+        if (\count($hostHeader) > 1) {
+            throw new RequestException('The request must not contain more than one Host header value, because a handler can otherwise send a message that recipients must reject or can send an authority that differs from the one another handler sends.', $request);
+        }
+
+        foreach ($hostHeader as $value) {
             self::assertPrintableAscii((string) $value, 'The request Host header "%s" must contain only printable ASCII characters, because an intermediary or an origin server can otherwise read it as an authority that differs from the one the request names. An internationalized host name has an A-label form that this rule accepts.', $request);
         }
     }

@@ -148,6 +148,13 @@ rejected promise, and `send()` and `sendRequest()` throw it. Where Guzzle PSR-7
 3.x rejected the URI as well, Guzzle 8 threw its `\InvalidArgumentException`
 from all three, which also stopped a `Pool`; it is now the previous exception.
 
+#### Multiple Host Header Values
+
+A request with more than one `Host` header value is rejected with a
+`GuzzleHttp\Exception\RequestException` before any I/O. Guzzle 8 sent every
+value from the stream handler, while the cURL handlers sent only the first one.
+Replace such a request with one that has a single `Host` header value.
+
 #### Removed Utils Helper APIs
 
 The deprecated `Utils::defaultUserAgent()`, `Utils::headersFromLines()`,
