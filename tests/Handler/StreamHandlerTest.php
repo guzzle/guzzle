@@ -6317,8 +6317,9 @@ class StreamHandlerTest extends TestCase
     public function testTimeoutRejectsResponseWhenHeadersExceedDeadline(): void
     {
         Server::flush();
+        self::enqueueHeadersPastDeadline();
         $handler = new StreamHandler();
-        $request = new Request('GET', Server::$url.'guzzle-server/drip-timeout-headers');
+        $request = new Request('GET', Server::$url);
         $stats = null;
         $exception = null;
 
@@ -6352,8 +6353,9 @@ class StreamHandlerTest extends TestCase
     public function testTimeoutRejectsStreamedResponseWhenHeadersExceedDeadline(): void
     {
         Server::flush();
+        self::enqueueHeadersPastDeadline();
         $handler = new StreamHandler();
-        $request = new Request('GET', Server::$url.'guzzle-server/drip-timeout-headers');
+        $request = new Request('GET', Server::$url);
 
         try {
             $handler(
@@ -6372,11 +6374,26 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    private static function enqueueHeadersPastDeadline(): void
+    {
+        // Drip 100ms chunks over 1.2s
+        $parts = ["HTTP/1.1 200 OK\r\n"];
+        for ($i = 0; $i < 11; ++$i) {
+            $parts[] = 100;
+            $parts[] = "X-Drip-{$i}: {$i}\r\n";
+        }
+        $parts[] = 100;
+        $parts[] = "Content-Length: 2\r\nConnection: close\r\n\r\nok";
+
+        Server::enqueueRawByteParts($parts);
+    }
+
     public function testNestedRequestDoesNotClearResponseDeadline(): void
     {
-        $this->queueRes();
+        Server::flush();
+        self::enqueueHeadersPastDeadline();
         $handler = new StreamHandler();
-        $request = new Request('GET', Server::$url.'guzzle-server/drip-timeout-headers');
+        $request = new Request('GET', Server::$url);
         $nestedResponse = null;
 
         try {
@@ -6385,7 +6402,7 @@ class StreamHandlerTest extends TestCase
                 RequestOptions::STREAM => true,
                 'progress' => static function () use ($handler, &$nestedResponse): void {
                     if ($nestedResponse === null) {
-                        $nestedResponse = $handler(new Request('GET', Server::$url), [
+                        $nestedResponse = $handler(new Request('GET', Server::$url.'guzzle-server/perf'), [
                             RequestOptions::TIMEOUT => 0,
                         ])->wait();
                     }
@@ -6398,7 +6415,7 @@ class StreamHandlerTest extends TestCase
         }
 
         self::assertInstanceOf(ResponseInterface::class, $nestedResponse);
-        self::assertSame('hi there', (string) $nestedResponse->getBody());
+        self::assertSame('Body of response', (string) $nestedResponse->getBody());
     }
 
     public function testHandlesGarbageHttpServerGracefully(): void
