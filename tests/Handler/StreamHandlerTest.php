@@ -678,6 +678,33 @@ class StreamHandlerTest extends TestCase
         self::assertTrue(!$response->hasHeader('content-length') || $response->getHeaderLine('content-length') == $response->getBody()->getSize());
     }
 
+    /**
+     * @dataProvider contentCodingCaseProvider
+     */
+    public function testAutomaticallyDecompressesContentCodingsCaseInsensitively(string $coding, string $content)
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(200, [
+                'Content-Encoding' => $coding,
+                'Content-Length' => (string) \strlen($content),
+            ], $content),
+        ]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $response = $handler($request, ['decode_content' => true])->wait();
+        self::assertSame('test', (string) $response->getBody());
+        self::assertFalse($response->hasHeader('content-encoding'));
+        self::assertSame([$coding], $response->getHeader('x-encoded-content-encoding'));
+    }
+
+    public static function contentCodingCaseProvider(): iterable
+    {
+        yield 'upper gzip' => ['GZIP', \gzencode('test')];
+        yield 'mixed gzip' => ['Gzip', \gzencode('test')];
+        yield 'upper deflate' => ['DEFLATE', \gzcompress('test')];
+    }
+
     public function testDecodedGzipLargerThanEncodedReturnsFullBodyAndDropsContentLength()
     {
         $decoded = \str_repeat('A', 1000);
