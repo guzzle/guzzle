@@ -1343,16 +1343,34 @@ class StreamHandlerTest extends TestCase
         self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_3, $opts['ssl']['min_proto_version']);
     }
 
-    public function testRejectsStreamCryptoMethodWhenProtoConstantsUnavailable()
+    public function testSetsCryptoMethodRangeWhenProtoConstantsUnavailable()
+    {
+        if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('PHP supports ssl.min_proto_version; degradation path not applicable.');
+        }
+
+        $res = $this->getSendResult(['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT]);
+        $opts = \stream_context_get_options($res->getBody()->detach());
+        self::assertSame(
+            (1 << 6) | \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT | \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+            $opts['ssl']['crypto_method']
+        );
+    }
+
+    public function testRejectsProxiedStreamCryptoMethodWhenProtoConstantsUnavailable()
     {
         if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
             self::markTestSkipped('PHP supports ssl.min_proto_version; degradation path not applicable.');
         }
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('minimum TLS version control is not supported by your version of PHP');
+        $this->expectExceptionMessage('minimum TLS version control through a proxy is not supported by your version of PHP');
 
-        $this->getSendResult(['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT]);
+        $handler = new StreamHandler();
+        $handler(new Request('GET', 'https://example.com'), [
+            'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+            'proxy' => 'http://127.0.0.1:8125',
+        ])->wait();
     }
 
     public function testSetsCryptoMethodMaxTls12()

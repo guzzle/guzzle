@@ -65,10 +65,32 @@ final class TlsVersion
     }
 
     /**
-     * Resolves a STREAM_CRYPTO_PROTO_* constant. The ssl.min_proto_version and
-     * ssl.max_proto_version context options and these constants were added in
-     * PHP 7.3.0 (TLS 1.3 in 7.4.0); on older runtimes the option cannot be
-     * honored, so reject loudly.
+     * Resolves the ssl.crypto_method value that allows a TLS version and every
+     * newer one, for PHP 7.2, which has no ssl.min_proto_version.
+     *
+     * @param mixed $value
+     */
+    public static function streamMinimumMethod(string $option, $value): int
+    {
+        $minimum = self::ordinal($option, $value);
+
+        // A single version bit selects that exact version, so the TLS 1.3 bit,
+        // which PHP 7.2 does not define, keeps newer versions enabled.
+        $method = (1 << 6) | \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT;
+        if ($minimum <= 11) {
+            $method |= \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT;
+        }
+        if ($minimum <= 10) {
+            $method |= \STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT;
+        }
+
+        return $method;
+    }
+
+    /**
+     * Resolves a STREAM_CRYPTO_PROTO_* constant. The ssl.max_proto_version
+     * context option and these constants were added in PHP 7.3.0 (TLS 1.3 in
+     * 7.4.0); on older runtimes the option cannot be honored, so reject loudly.
      */
     private static function requireStreamProto(string $constant, string $option): int
     {
@@ -78,9 +100,8 @@ final class TlsVersion
         }
 
         throw new \InvalidArgumentException(\sprintf(
-            'Invalid %s request option: %s TLS version control is not supported by your version of PHP',
-            $option,
-            $option === 'crypto_method_max' ? 'maximum' : 'minimum'
+            'Invalid %s request option: maximum TLS version control is not supported by your version of PHP',
+            $option
         ));
     }
 }

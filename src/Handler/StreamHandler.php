@@ -485,6 +485,15 @@ class StreamHandler
             $context = \array_replace_recursive($context, $options['stream_context']);
         }
 
+        // PHP 7.2 ignores ssl.crypto_method when it tunnels through a proxy.
+        if (
+            isset($options['crypto_method'], $context['http']['proxy'])
+            && !\defined('STREAM_CRYPTO_PROTO_TLSv1_2')
+            && $request->getUri()->getScheme() === 'https'
+        ) {
+            throw new \InvalidArgumentException('Invalid crypto_method request option: minimum TLS version control through a proxy is not supported by your version of PHP');
+        }
+
         // Microsoft NTLM authentication only supported with curl handler
         if (isset($options['auth'][2]) && 'ntlm' === $options['auth'][2]) {
             throw new \InvalidArgumentException('Microsoft NTLM authentication only supported with curl handler');
@@ -1086,7 +1095,13 @@ class StreamHandler
      */
     private function add_crypto_method(RequestInterface $request, array &$options, $value, array &$params): void
     {
-        $options['ssl']['min_proto_version'] = TlsVersion::streamProtocolVersion('crypto_method', $value);
+        if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            $options['ssl']['min_proto_version'] = TlsVersion::streamProtocolVersion('crypto_method', $value);
+
+            return;
+        }
+
+        $options['ssl']['crypto_method'] = TlsVersion::streamMinimumMethod('crypto_method', $value);
     }
 
     /**

@@ -95,7 +95,7 @@ final class RequestOptions
      * required in order to use TLS 1.3, and cURL 7.34.0 or higher is required
      * in order to specify a crypto method, with cURL 7.52.0 or higher being
      * required to use TLS 1.3. On the stream handler, PHP 7.3 or higher is
-     * required to set a minimum TLS version.
+     * required to set a minimum TLS version for requests sent through a proxy.
      */
     public const CRYPTO_METHOD = 'crypto_method';
 
