@@ -2,10 +2,14 @@
 
 namespace GuzzleHttp\Tests\Handler;
 
+use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\ServerException;
 use GuzzleHttp\Handler\StreamHandler;
+use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Multiplexing;
+use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7;
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Request;
@@ -658,6 +662,138 @@ class StreamHandlerTest extends TestCase
         $stream = $body->detach();
         self::assertSame('', \stream_get_contents($stream));
         \fclose($stream);
+    }
+
+    /**
+     * Creates a response from the header lines PHP hands over and the bytes
+     * it left on the transport.
+     *
+     * @param list<string> $headers
+     */
+    private static function createResponseFromTransport(array $headers, string $transport, array $options = []): PromiseInterface
+    {
+        $resource = \fopen('php://temp', 'r+');
+        self::assertIsResource($resource);
+        \fwrite($resource, $transport);
+        \rewind($resource);
+
+        $handler = new StreamHandler();
+        $request = new Request('GET', 'http://example.com');
+
+        $ref = new \ReflectionObject($handler);
+        $createResponse = $ref->getMethod('createResponse');
+        if (\PHP_VERSION_ID < 80100) {
+            $createResponse->setAccessible(true);
+        }
+
+        return $createResponse->invoke($handler, $request, $options, $resource, $headers, null);
+    }
+
+    /**
+     * @dataProvider severalInterimResponsesProvider
+     *
+     * @param list<string> $headers
+     */
+    public function testReturnsFinalResponseAfterSeveralInterimResponses(array $headers, string $transport)
+    {
+        $statuses = [];
+
+        /** @var ResponseInterface $response */
+        $response = self::createResponseFromTransport($headers, $transport, [
+            'on_headers' => static function (ResponseInterface $response) use (&$statuses) {
+                $statuses[] = $response->getStatusCode();
+            },
+        ])->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('OK', $response->getReasonPhrase());
+        self::assertSame(['Content-Length' => ['5']], $response->getHeaders());
+        self::assertSame('hello', (string) $response->getBody());
+        self::assertSame([200], $statuses);
+    }
+
+    public static function severalInterimResponsesProvider(): iterable
+    {
+        // PHP skips the first interim response and hands over the second.
+        yield 'two interim responses' => [
+            ['HTTP/1.1 103 Early Hints', 'Link: </style.css>; rel=preload'],
+            "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+        ];
+        yield 'three interim responses' => [
+            ['HTTP/1.1 100 Continue'],
+            "HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+        ];
+    }
+
+    public function testDechunksFinalResponseAfterSeveralInterimResponses()
+    {
+        /** @var ResponseInterface $response */
+        $response = self::createResponseFromTransport(
+            ['HTTP/1.1 100 Continue'],
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n"
+        )->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertFalse($response->hasHeader('Transfer-Encoding'));
+        self::assertSame('hello world', (string) $response->getBody());
+    }
+
+    public function testRaisesHttpErrorForFinalResponseAfterSeveralInterimResponses()
+    {
+        $client = new Client(['handler' => HandlerStack::create(static function (RequestInterface $request, array $options) {
+            return self::createResponseFromTransport(
+                ['HTTP/1.1 103 Early Hints', 'Link: </style.css>; rel=preload'],
+                "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 5\r\n\r\nerror",
+                $options
+            );
+        })]);
+
+        try {
+            $client->get('http://example.com');
+            self::fail('Expected ServerException');
+        } catch (ServerException $e) {
+            self::assertSame(500, $e->getResponse()->getStatusCode());
+            self::assertSame('error', (string) $e->getResponse()->getBody());
+        }
+    }
+
+    public function testDropsCutOffHeaderLineAfterSeveralInterimResponses()
+    {
+        /** @var ResponseInterface $response */
+        $response = self::createResponseFromTransport(
+            ['HTTP/1.1 100 Continue'],
+            "HTTP/1.1 200 OK\r\nFoo: Bar\r\nContent-Len"
+        )->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['Foo' => ['Bar']], $response->getHeaders());
+    }
+
+    public function testReturnsInterimResponseWhenTransportEndsAfterIt()
+    {
+        /** @var ResponseInterface $response */
+        $response = self::createResponseFromTransport(
+            ['HTTP/1.1 103 Early Hints', 'Link: </style.css>; rel=preload'],
+            ''
+        )->wait();
+
+        self::assertSame(103, $response->getStatusCode());
+        self::assertSame('</style.css>; rel=preload', $response->getHeaderLine('Link'));
+        self::assertSame('', (string) $response->getBody());
+    }
+
+    public function testDoesNotReadPastSwitchingProtocolsResponse()
+    {
+        $transport = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello";
+
+        /** @var ResponseInterface $response */
+        $response = self::createResponseFromTransport(
+            ['HTTP/1.1 101 Switching Protocols', 'Upgrade: websocket'],
+            $transport
+        )->wait();
+
+        self::assertSame(101, $response->getStatusCode());
+        self::assertSame($transport, (string) $response->getBody());
     }
 
     public function testAutomaticallyDecompressGzip()
