@@ -5783,6 +5783,29 @@ class CurlFactoryTest extends TestCase
         $p->wait(true);
     }
 
+    public function testDoesNotRetryWhenResponseHeadersAreCutOff()
+    {
+        $called = false;
+        $fn = static function ($request, $options) use (&$called) {
+            $called = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), []);
+        $easy->headers = ['HTTP/1.1 200 OK'];
+
+        try {
+            CurlFactory::finish($fn, $easy, $factory)->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+        }
+
+        self::assertFalse($called);
+    }
+
     public function testRefusesReplayOfExpectContinueRequest()
     {
         $factory = new CurlFactory(1);
