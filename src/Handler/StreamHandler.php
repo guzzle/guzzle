@@ -483,13 +483,26 @@ class StreamHandler
             self::triggerConflictingStreamContextOptionDeprecations($options['stream_context']);
             self::triggerUnsupportedStreamContextOptionDeprecations($options['stream_context']);
             $context = \array_replace_recursive($context, $options['stream_context']);
+
+            // A caller that sets the TLS version range itself keeps it as given.
+            $ssl = $options['stream_context']['ssl'] ?? null;
+            if (
+                \is_array($ssl)
+                && !\array_key_exists('min_proto_version', $ssl)
+                && (\array_key_exists('crypto_method', $ssl) || \array_key_exists('max_proto_version', $ssl))
+            ) {
+                unset($context['ssl']['min_proto_version']);
+            }
         }
 
-        // PHP 7.2 ignores ssl.crypto_method when it tunnels through a proxy.
+        // PHP 7.2 ignores ssl.crypto_method when it tunnels through a proxy,
+        // where it never negotiates less than TLS 1.0.
         if (
-            isset($options['crypto_method'], $context['http']['proxy'])
+            $scheme === 'https'
             && !\defined('STREAM_CRYPTO_PROTO_TLSv1_2')
-            && $request->getUri()->getScheme() === 'https'
+            && isset($options['crypto_method'])
+            && !empty($context['http']['proxy'])
+            && TlsVersion::ordinal('crypto_method', $options['crypto_method']) > 10
         ) {
             throw new \InvalidArgumentException('Invalid crypto_method request option: minimum TLS version control through a proxy is not supported by your version of PHP');
         }
