@@ -8,6 +8,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 ### Fixed
 
 - Stop the cURL handlers replaying requests when a response header block is cut off
+- Fix the stream handler ignoring the `crypto_method` minimum TLS version
 
 ### Changed
 
