@@ -6326,7 +6326,7 @@ class StreamHandlerTest extends TestCase
             $handler(
                 $request,
                 [
-                    RequestOptions::TIMEOUT => 0.8,
+                    RequestOptions::TIMEOUT => 0.7,
                     'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
                         $stats = $transferStats;
                     },
@@ -6359,7 +6359,7 @@ class StreamHandlerTest extends TestCase
             $handler(
                 $request,
                 [
-                    RequestOptions::TIMEOUT => 0.8,
+                    RequestOptions::TIMEOUT => 0.7,
                     RequestOptions::STREAM => true,
                 ]
             )->wait();
@@ -6381,7 +6381,7 @@ class StreamHandlerTest extends TestCase
 
         try {
             $handler($request, [
-                RequestOptions::TIMEOUT => 0.8,
+                RequestOptions::TIMEOUT => 0.7,
                 RequestOptions::STREAM => true,
                 'progress' => static function () use ($handler, &$nestedResponse): void {
                     if ($nestedResponse === null) {
