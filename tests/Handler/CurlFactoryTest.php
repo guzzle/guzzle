@@ -6140,6 +6140,25 @@ class CurlFactoryTest extends TestCase
     }
 
     /**
+     * @dataProvider curlHandlerProvider
+     */
+    public function testDoesNotRetryWhenResponseHeadersAreCutOff(callable $handlerFactory): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes("HTTP/1.1 200 OK\r\nFoo: Bar\r\n");
+        $handler = $handlerFactory();
+
+        try {
+            $handler(new Psr7\Request('POST', Server::$url, [], 'test'), [])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+        }
+
+        self::assertCount(1, Server::received());
+    }
+
+    /**
      * Regression coverage for the CURLE_SEND_FAIL_REWIND (errno 65) arm of
      * shouldRetryFailedRewind()/retryFailedRewind(). libcurl returns errno 65
      * when it must rewind an already-partially-sent upload body (after a

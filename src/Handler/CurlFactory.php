@@ -1269,6 +1269,8 @@ final class CurlFactory implements CurlFactoryInterface
                     .'libcurl\'s automatic retry. The request was not retried '
                     .'because a retry replays the same response. See '
                     .'https://bugs.php.net/bug.php?id=47204 for more information.';
+        } elseif ($easy->errno === 0 && $easy->response === null) {
+            $ctx['error'] = 'The connection closed before a complete response header block was received';
         }
 
         return self::createRejection($easy, $ctx);
@@ -1316,13 +1318,16 @@ final class CurlFactory implements CurlFactoryInterface
         //   streamed request body (https://bugs.php.net/bug.php?id=47204);
         //   builds with it can still report 65 when the body is not seekable.
         //
-        // - errno === 0: libcurl reported success yet no usable response
-        //   reached us. This is the legacy curl_multi silent-failure variant of
-        //   the same rewind problem. libcurl 7.61.1 fixed it to surface as
+        // - errno === 0 with nothing received: libcurl reported success yet no
+        //   byte of a response reached us. This is the legacy silent-failure
+        //   variant of the same rewind problem, which libcurl only reaches
+        //   before receiving anything. libcurl 7.61.1 fixed it to surface as
         //   CURLE_SEND_FAIL_REWIND instead (curl/curl@d6cf930), so this arm is
         //   only load-bearing for libcurl < 7.61.1 and may be removed once the
-        //   minimum supported libcurl is >= 7.61.1.
-        return $easy->errno === 0 || $easy->errno === self::CURLE_SEND_FAIL_REWIND;
+        //   minimum supported libcurl is >= 7.61.1. A response that was cut
+        //   off is not retried, as the server had started to answer.
+        return $easy->errno === self::CURLE_SEND_FAIL_REWIND
+            || ($easy->errno === 0 && $easy->headers === [] && $easy->responseBodyBytes === 0);
     }
 
     /**
