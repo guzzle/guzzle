@@ -630,13 +630,22 @@ $client->request('GET', '/', [
 
 libcurl can resend a streamed request body within one handler invocation: raw
 cURL authentication options answer challenges with a second pass, and libcurl
-also replays automatically after a 417 response to an `Expect: 100-continue`
-upload (an expectation Guzzle can add itself), after an HTTP/2 stream is
-refused, or after a reused connection turns out to be dead. When PHP exposes
-`CURLOPT_SEEKFUNCTION`, Guzzle allows a seekable body to be repositioned for
-at most three native replays; a non-seekable body or a fourth replay fails
-the transfer. The body stream can therefore be read and transmitted more than
-once even though `on_stats` fires only once for the native transfer.
+also replays automatically after an HTTP/2 stream is refused or after a reused
+connection turns out to be dead. When PHP exposes `CURLOPT_SEEKFUNCTION`, Guzzle
+allows a seekable body to be repositioned for at most three native replays; a
+non-seekable body or a fourth replay fails the transfer. The body stream can
+therefore be read and transmitted more than once even though `on_stats` fires
+only once for the native transfer.
+
+libcurl would also replay an upload after a 417 response to an
+`Expect: 100-continue` header (an expectation Guzzle can add itself), but the
+replay repeats the same header and draws the same response, so the cURL handlers
+return the 417 response instead. libcurl has discarded its body by then, so the
+response body is empty and its `Content-Length` and `Content-Encoding` headers
+are removed. Before libcurl 8.3.0, a 417 response that arrives while the upload
+is in progress leaves the connection open with the upload unfinished, so the
+next request on that connection can stall. A raw `CURLOPT_HTTPAUTH` option keeps
+libcurl's replays, because answering a challenge needs them.
 
 `CURLOPT_SSL_OPTIONS` requires libcurl 7.83.1 or newer, the first release that
 compares SSL options when deciding whether a connection or a TLS session can be
@@ -1186,11 +1195,11 @@ proxy is delivered over HTTP/2 or HTTP/1.1 on the wire, but is still rejected.
 On a `CurlMultiHandler` that permits multiplexing, `Multiplexing::NONE` is also
 rejected with a custom `handle_factory`, when the handler requires persistent
 transport sharing (the safeguards can require a fresh connection, which required
-sharing forbids), when the request carries an `Expect: 100-continue` header (its
-417 retries select connections outside the safeguards; remove an explicitly
-supplied header, or set the `expect` request option to `false` to prevent it
-being added automatically), and combined with a raw `CURLOPT_HTTPAUTH` cURL
-option, whose authentication retries do the same.
+sharing forbids), when the request carries an `Expect: 100-continue` header
+(remove an explicitly supplied header, or set the `expect` request option to
+`false` to prevent it being added automatically), and combined with a raw
+`CURLOPT_HTTPAUTH` cURL option, whose authentication retries select connections
+outside the safeguards.
 
 On a client whose multi handler permits multiplexing, the ordinary non-streaming
 default stack - both cURL handlers available and no connection caps forcing
@@ -1611,26 +1620,28 @@ that decision:
 | Capability | cURL handlers | Stream handler |
 | --- | --- | --- |
 | HTTP proxy for "http" requests | yes | yes |
-| HTTP proxy for "https" requests (CONNECT tunnel) | yes (libcurl 7.54+) | no |
+| HTTP proxy for "https" requests (CONNECT tunnel) | yes (libcurl 7.54+) | yes |
 | HTTPS proxy (TLS to the proxy itself) | yes (libcurl 7.54+) | no |
 | SOCKS proxies (`socks4://`, `socks4a://`, `socks5://`, `socks5h://`) | yes | no |
 | Proxy credentials in the proxy URL | yes | yes (Basic only) |
 | Proxy resolution from environment variables | yes | yes |
 
 The stream handler forwards requests through PHP's HTTP stream wrapper, which
-supports plain HTTP proxying only: it cannot establish CONNECT tunnels, so
-"https" requests through a proxy fail with a connection error. It rejects any
-proxy URL whose scheme it cannot execute, throwing an `InvalidArgumentException`
-before the request is sent. That covers `https://`, SOCKS (`socks4://`,
-`socks4a://`, `socks5://`, `socks5h://`), and anything other than `http://` or a
-raw PHP transport such as `tcp://`, `ssl://`, or `tls://`. A recognized
-SSL/TLS-family transport that this PHP build's `stream_get_transports()` does
-not provide (for example `tls://` on a build without OpenSSL) is build-specific,
-so it throws a `RequestException` instead of the `InvalidArgumentException` used
-for a scheme invalid on every build. The stream handler now resolves proxies
-from the environment too (see below); the scheme rejections above apply
-identically to an environment-resolved proxy. A proxy given without an explicit
-port defaults to port 1080, libcurl's default HTTP proxy port.
+sends "http" requests to the proxy and establishes a CONNECT tunnel through it
+for "https" requests. It rejects any proxy URL whose scheme it cannot execute,
+throwing an `InvalidArgumentException` before the request is sent. That covers
+`https://`, SOCKS (`socks4://`, `socks4a://`, `socks5://`, `socks5h://`), and
+anything other than `http://` or a raw PHP transport such as `tcp://`, `ssl://`,
+or `tls://`. An "https" request through an SSL/TLS-family transport fails,
+because PHP cannot start a second TLS session inside the one open to the proxy.
+A recognized SSL/TLS-family transport that this PHP build's
+`stream_get_transports()` does not provide (for example `tls://` on a build
+without OpenSSL) is build-specific, so it throws a `RequestException` instead of
+the `InvalidArgumentException` used for a scheme invalid on every build. The
+stream handler now resolves proxies from the environment too (see below); the
+scheme rejections above apply identically to an environment-resolved proxy. A
+proxy given without an explicit port defaults to port 1080, libcurl's default
+HTTP proxy port.
 
 HTTPS proxies (an `https://` proxy URL, where the connection to the proxy itself
 is encrypted) require libcurl 7.54.0 or newer built with HTTPS-proxy support.

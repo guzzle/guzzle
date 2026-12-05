@@ -326,6 +326,7 @@ final class CurlFactory implements CurlFactoryInterface
         }
 
         self::normalizeStringableProxyCredentialOptions($conf);
+        self::refuseExpectReplay($request, $conf);
 
         if (\in_array($multiplex, [Multiplexing::REQUIRE_EAGER, Multiplexing::REQUIRE_WAIT], true)) {
             self::assertRequiredMultiplexAuthSupported($conf);
@@ -544,6 +545,24 @@ final class CurlFactory implements CurlFactoryInterface
 
         if ('https' !== $easy->request->getUri()->getScheme() && $proxy->hasProxy()) {
             throw new RequestException('Required multiplexing cannot be guaranteed for cleartext requests sent through a proxy.', $easy->request);
+        }
+    }
+
+    /**
+     * libcurl replays a request that draws a 417 response, but resends an
+     * Expect header from the request unchanged, so the replay draws another 417
+     * until the redirect limit fails the transfer. Challenge-response
+     * authentication also resends, so a raw CURLOPT_HTTPAUTH keeps replays.
+     *
+     * @param array<int|string, mixed> $conf
+     */
+    private static function refuseExpectReplay(RequestInterface $request, array &$conf): void
+    {
+        if (
+            !\array_key_exists(\CURLOPT_HTTPAUTH, $conf)
+            && Psr7\Utils::caselessContains($request->getHeaderLine('Expect'), '100-continue')
+        ) {
+            $conf[\CURLOPT_MAXREDIRS] = 0;
         }
     }
 
@@ -1083,6 +1102,14 @@ final class CurlFactory implements CurlFactoryInterface
         EasyHandle $easy,
         CurlFactoryInterface $factory
     ): PromiseInterface {
+        if (self::isRefusedExpectReplay($easy)) {
+            /** @var ResponseInterface $response */
+            $response = $easy->response;
+            // The 417 response is the outcome, less the body libcurl discarded.
+            $easy->response = $response->withoutHeader('Content-Length')->withoutHeader('Content-Encoding');
+            $easy->errno = 0;
+        }
+
         /** @var (callable(TransferStats): mixed)|null $onStats */
         $onStats = $easy->options['on_stats'] ?? null;
         $stats = $onStats !== null ? self::createStats($easy) : null;
@@ -1299,20 +1326,33 @@ final class CurlFactory implements CurlFactoryInterface
     }
 
     /**
-     * Whether the transfer failed because libcurl could not rewind the
-     * request body to resend it in reply to a response, such as a 401 or
-     * 407 during multi-pass authentication, or a 417 that makes libcurl
-     * retry an Expect: 100-continue upload without the expectation. Rewinds
-     * for replays that follow no response, such as a reused connection that
-     * died or a refused HTTP/2 stream, retry through
-     * shouldRetryFailedRewind() instead. Followed redirects also rewind,
-     * but the built-in handlers never enable them.
+     * Whether the transfer failed because libcurl could not rewind the request
+     * body to resend it in reply to a response, such as a 401 or 407 during
+     * multi-pass authentication, or a 417 that makes libcurl replay an Expect:
+     * 100-continue upload. Rewinds for replays that follow no response, such as
+     * a reused connection that died or a refused HTTP/2 stream, retry through
+     * shouldRetryFailedRewind() instead. Followed redirects also rewind, but
+     * the built-in handlers never enable them.
      */
     private static function isResponseRewindFailure(EasyHandle $easy): bool
     {
         return $easy->errno === self::CURLE_SEND_FAIL_REWIND
             && $easy->response !== null
             && !self::hasLocalFailure($easy);
+    }
+
+    /**
+     * Whether the redirect limit stopped libcurl replaying an Expect:
+     * 100-continue request after a 417 response.
+     */
+    private static function isRefusedExpectReplay(EasyHandle $easy): bool
+    {
+        return $easy->errno === \CURLE_TOO_MANY_REDIRECTS
+            && $easy->response !== null
+            && $easy->response->getStatusCode() === 417
+            && $easy->progressException === null
+            && !$easy->progressAborted
+            && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue');
     }
 
     private static function createErrorContext(EasyHandle $easy): array

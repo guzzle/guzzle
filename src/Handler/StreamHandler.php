@@ -1011,6 +1011,11 @@ final class StreamHandler
 
         $uri = $this->resolveHost($request, $options);
 
+        // PHP before 7.4.4 can miss the header and add the URI credentials too.
+        if ($request->getHeader('Authorization') !== []) {
+            $uri = $uri->withUserInfo('');
+        }
+
         $contextResource = $this->createResource(
             static function () use ($context, $params) {
                 return \stream_context_create($context, $params);
@@ -1814,7 +1819,8 @@ final class StreamHandler
             if (!isset($context['http']['header'])) {
                 $context['http']['header'] = '';
             }
-            $context['http']['header'] .= "\r\nProxy-Authorization: {$parsed['auth']}";
+            // PHP only strips this line from a tunneled request if it is first.
+            $context['http']['header'] = "Proxy-Authorization: {$parsed['auth']}\r\n".$context['http']['header'];
         }
     }
 
