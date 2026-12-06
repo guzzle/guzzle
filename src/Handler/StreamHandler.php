@@ -317,7 +317,7 @@ class StreamHandler
         $lines = [];
 
         do {
-            $line = \fgets($stream);
+            $line = @\fgets($stream);
             if (false === $line || "\n" !== \substr($line, -1)) {
                 $meta = \stream_get_meta_data($stream);
 

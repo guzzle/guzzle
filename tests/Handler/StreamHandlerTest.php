@@ -738,7 +738,7 @@ class StreamHandlerTest extends TestCase
         /** @var ResponseInterface $response */
         $response = self::createResponseFromTransport(
             ['HTTP/1.1 100 Continue'],
-            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n"
+            "HTTP/1.1 200 OK\r\nTRANSFER-ENCODING: Chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n"
         )->wait();
 
         self::assertSame(200, $response->getStatusCode());
@@ -839,8 +839,8 @@ class StreamHandlerTest extends TestCase
 
         /** @var ResponseInterface $response */
         $response = self::createResponseFromTransport(
-            ['HTTP/1.1 101 Switching Protocols', 'Upgrade: websocket'],
-            $transport
+            ['HTTP/1.1 103 Early Hints'],
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n".$transport
         )->wait();
 
         self::assertSame(101, $response->getStatusCode());
