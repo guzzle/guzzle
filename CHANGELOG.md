@@ -10,6 +10,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the cURL handlers replaying requests when a response header block is cut off
 - Decode stream handler gzip and deflate bodies regardless of case
 - Stop the cURL handlers adding a stale `Content-Length` to decoded responses
+- Stop the cURL handlers replaying unanswered tunneled requests
 
 ### Changed
 
