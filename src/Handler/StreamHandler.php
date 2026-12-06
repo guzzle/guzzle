@@ -705,13 +705,14 @@ final class StreamHandler
             $normalizedKeys = HeaderProcessor::normalizeHeaderKeys($headers);
             if (isset($normalizedKeys['content-encoding'])) {
                 $encoding = $headers[$normalizedKeys['content-encoding']];
-                if ($encoding[0] === 'gzip' || $encoding[0] === 'deflate') {
+                $contentCoding = Psr7\Utils::asciiToLower($encoding[0]);
+                if ($contentCoding === 'gzip' || $contentCoding === 'deflate') {
                     if (empty($options['stream']) && $declaredLength !== null && $declaredLength !== '0') {
                         $encodedBody = new EncodedBodyStream($stream, $declaredLength);
                         $stream = $encodedBody;
                     }
 
-                    $stream = new InflateBodyStream($stream, $encoding[0] === 'deflate');
+                    $stream = new InflateBodyStream($stream, $contentCoding === 'deflate');
                     $headers['x-encoded-content-encoding'] = $headers[$normalizedKeys['content-encoding']];
 
                     // Remove content-encoding header
