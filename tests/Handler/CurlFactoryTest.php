@@ -7783,6 +7783,15 @@ class CurlFactoryTest extends TestCase
         self::assertCount(3, self::readIdleHandles($f));
     }
 
+    public function testDoesNotPoolHandleAfterFailedRewind(): void
+    {
+        $f = new CurlFactory(3);
+        $easy = $f->create(new Psr7\Request('GET', Server::$url), []);
+        $easy->errno = 65;
+        $f->release($easy);
+        self::assertCount(0, self::readIdleHandles($f));
+    }
+
     public function testRejectsPromiseWhenCreateResponseFails(): void
     {
         Server::flush();

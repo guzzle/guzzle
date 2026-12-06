@@ -960,10 +960,13 @@ final class CurlFactory implements CurlFactoryInterface
         if (
             \count($this->handles) >= $this->maxHandles
             || ($easy->proxyTunnelSignature !== null && $easy->proxyTunnelSignature !== $this->proxyTunnelOwner)
+            || $easy->errno === self::CURLE_SEND_FAIL_REWIND
         ) {
-            // Pool is full, or this handle belongs to a superseded tunnel
-            // owner (an async create/release overlap can hand a stale-owner
-            // handle back after a purge) - drop it instead of pooling it.
+            // Pool is full, this handle belongs to a superseded tunnel owner
+            // (an async create/release overlap can hand a stale-owner handle
+            // back after a purge), or it failed to rewind, which libcurl 8.14
+            // and 8.15 repeat on every later transfer even after curl_reset()
+            // - drop it instead of pooling it.
             $this->discardHandle($resource);
 
             return;
