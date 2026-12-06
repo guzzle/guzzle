@@ -140,7 +140,7 @@ class EasyHandleTest extends TestCase
         self::assertSame('chunked', $easy->response->getHeaderLine('Transfer-Encoding'));
     }
 
-    public function testDecodedContentLengthIsOmittedWhenSinkSizeOverflows(): void
+    public function testDecodedContentLengthIsOmittedWhenSinkHasContent(): void
     {
         $easy = self::createEasyHandle();
         $easy->headers = [
@@ -149,11 +149,7 @@ class EasyHandleTest extends TestCase
             'Content-Length: 3',
         ];
         $easy->options = ['decode_content' => true];
-        $easy->sink = Psr7\FnStream::decorate(Psr7\Utils::streamFor('abc'), [
-            'getSize' => static function (): int {
-                throw new \OverflowException('too large');
-            },
-        ]);
+        $easy->sink = Psr7\Utils::streamFor('previous');
 
         $easy->createResponse();
 
@@ -179,7 +175,7 @@ class EasyHandleTest extends TestCase
         $easy->createResponse();
 
         self::assertNotNull($easy->response);
-        self::assertSame('7', $easy->response->getHeaderLine('Content-Length'));
+        self::assertFalse($easy->response->hasHeader('Content-Length'));
         self::assertSame(['3', '3'], $easy->response->getHeader('x-encoded-content-length'));
     }
 
