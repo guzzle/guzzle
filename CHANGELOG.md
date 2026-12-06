@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 7.17.5 - Upcoming
+
+### Fixed
+
+- Fix every later request failing after cURL error 65 on libcurl 8.14 and 8.15
+
+
 ## 7.17.4 - 2026-12-07
 
 ### Security
