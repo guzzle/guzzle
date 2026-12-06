@@ -2066,6 +2066,61 @@ class StreamHandlerTest extends TestCase
     }
 
     /**
+     * @dataProvider contentCodingCaseProvider
+     */
+    public function testAutomaticallyDecompressesContentCodingsCaseInsensitively(string $coding, string $content): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(200, [
+                'Content-Encoding' => $coding,
+                'Content-Length' => (string) \strlen($content),
+            ], $content),
+        ]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $response = $handler($request, ['decode_content' => true])->wait();
+        self::assertSame('test', (string) $response->getBody());
+        self::assertFalse($response->hasHeader('content-encoding'));
+        self::assertSame([$coding], $response->getHeader('x-encoded-content-encoding'));
+    }
+
+    public static function contentCodingCaseProvider(): iterable
+    {
+        yield 'upper gzip' => ['GZIP', \gzencode('test')];
+        yield 'mixed gzip' => ['Gzip', \gzencode('test')];
+        yield 'upper deflate' => ['DEFLATE', \gzcompress('test')];
+        yield 'upper raw deflate' => ['DEFLATE', \gzdeflate('test')];
+    }
+
+    /**
+     * @dataProvider undecodedContentCodingProvider
+     */
+    public function testLeavesOtherContentCodingsEncoded(string $coding): void
+    {
+        Server::flush();
+        $content = \gzencode('test');
+        Server::enqueue([
+            new Response(200, [
+                'Content-Encoding' => $coding,
+                'Content-Length' => (string) \strlen($content),
+            ], $content),
+        ]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $response = $handler($request, ['decode_content' => true])->wait();
+        self::assertSame($content, (string) $response->getBody());
+        self::assertSame($coding, $response->getHeaderLine('content-encoding'));
+        self::assertFalse($response->hasHeader('x-encoded-content-encoding'));
+    }
+
+    public static function undecodedContentCodingProvider(): iterable
+    {
+        yield 'x-gzip' => ['x-gzip'];
+        yield 'list' => ['gzip, identity'];
+    }
+
+    /**
      * @dataProvider streamOptionProvider
      */
     public function testDecodedGzipLargerThanEncodedReturnsFullBodyAndDropsContentLength(bool $stream): void
