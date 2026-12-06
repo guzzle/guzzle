@@ -1344,6 +1344,165 @@ class StreamHandlerTest extends TestCase
     }
 
     /**
+     * @dataProvider tlsHandshakeStreamContextProvider
+     */
+    public function testCryptoMethodRefusesLowerTlsVersion(array $streamContext)
+    {
+        if (!\defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') || !\in_array('tlsv1.3', \stream_get_transports(), true)) {
+            self::markTestSkipped('TLS 1.3 requires PHP 7.4+ linked against OpenSSL 1.1.1+.');
+        }
+        $this->skipIfTlsHttpServerIsUnavailable();
+
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer('tls1.2');
+
+        \set_error_handler(static function (): bool {
+            return true;
+        }, \E_USER_DEPRECATED);
+
+        try {
+            $handler = new StreamHandler();
+            $request = new Request('GET', "https://$address/");
+            $options = ['verify' => false, 'timeout' => 10, 'stream_context' => $streamContext];
+
+            $response = $handler($request, $options + ['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT])->wait();
+            self::assertSame('ok', (string) $response->getBody());
+
+            $this->expectException(ConnectException::class);
+            $handler($request, $options + ['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT])->wait();
+        } finally {
+            \restore_error_handler();
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
+    public static function tlsHandshakeStreamContextProvider(): iterable
+    {
+        yield 'no raw options' => [[]];
+        yield 'raw max_proto_version' => [['ssl' => ['max_proto_version' => null]]];
+    }
+
+    private function skipIfTlsHttpServerIsUnavailable(): void
+    {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            self::markTestSkipped('The TLS server fixture requires a POSIX environment.');
+        }
+        if (!\function_exists('proc_open')) {
+            self::markTestSkipped('The TLS server fixture requires proc_open().');
+        }
+        if (!\filter_var(\ini_get('allow_url_fopen'), \FILTER_VALIDATE_BOOLEAN)) {
+            self::markTestSkipped('The TLS server fixture requires allow_url_fopen.');
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2: resource, 3: array<int, resource>}
+     */
+    private function startTlsHttpServer(?string $mode = null): array
+    {
+        $certificate = self::createSelfSignedCertificate();
+        $command = [\PHP_BINARY, __DIR__.'/tls-http-server.php', $certificate];
+        if ($mode !== null) {
+            $command[] = $mode;
+        }
+
+        $process = \proc_open(
+            $command,
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        if (!\is_resource($process)) {
+            @\unlink($certificate);
+            self::fail('Unable to start the TLS server fixture.');
+        }
+
+        \stream_set_blocking($pipes[1], false);
+        \stream_set_blocking($pipes[2], false);
+        $output = '';
+        $lineEnd = false;
+        $deadline = \microtime(true) + 10;
+        while (\microtime(true) < $deadline) {
+            $chunk = \fread($pipes[1], 8192);
+            if ($chunk !== false) {
+                $output .= $chunk;
+                $lineEnd = \strpos($output, "\n");
+                if ($lineEnd !== false) {
+                    break;
+                }
+            }
+
+            $status = \proc_get_status($process);
+            if (!$status['running']) {
+                break;
+            }
+
+            \usleep(1000);
+        }
+
+        $address = $lineEnd === false
+            ? ''
+            : \trim(\substr($output, 0, $lineEnd), " \r\n");
+        if ($address === '') {
+            $error = \trim((string) \stream_get_contents($pipes[2]), " \r\n");
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+
+            self::fail('The TLS server fixture did not report an address'.($error !== '' ? ': '.\json_encode($error) : '.'));
+        }
+
+        return [$address, $certificate, $process, $pipes];
+    }
+
+    /**
+     * @param resource             $process
+     * @param array<int, resource> $pipes
+     */
+    private function stopTlsHttpServer($process, array $pipes, string $certificate): void
+    {
+        \proc_terminate($process);
+        foreach ($pipes as $pipe) {
+            \fclose($pipe);
+        }
+        \proc_close($process);
+        @\unlink($certificate);
+    }
+
+    /**
+     * Writes a throwaway self-signed certificate and key for the TLS server
+     * fixture to a temporary PEM file and returns its path.
+     */
+    private static function createSelfSignedCertificate(): string
+    {
+        $key = \openssl_pkey_new([
+            'private_key_type' => \OPENSSL_KEYTYPE_RSA,
+            'private_key_bits' => 2048,
+        ]);
+        if ($key === false) {
+            self::fail('Unable to generate a private key for the TLS server fixture.');
+        }
+
+        $csr = \openssl_csr_new(['commonName' => '127.0.0.1'], $key, ['digest_alg' => 'sha256']);
+        if ($csr === false) {
+            self::fail('Unable to generate a certificate signing request for the TLS server fixture.');
+        }
+
+        $certificate = \openssl_csr_sign($csr, null, $key, 1, ['digest_alg' => 'sha256']);
+        if ($certificate === false) {
+            self::fail('Unable to self-sign a certificate for the TLS server fixture.');
+        }
+
+        \openssl_x509_export($certificate, $certificatePem);
+        \openssl_pkey_export($key, $keyPem);
+
+        $path = \tempnam(\sys_get_temp_dir(), 'guzzle-test-tls-');
+        if ($path === false) {
+            self::fail('Unable to create a temporary certificate file.');
+        }
+
+        \file_put_contents($path, $certificatePem.$keyPem);
+
+        return $path;
+    }
+
+    /**
      * @dataProvider cryptoMethodMaskProvider
      */
     public function testSetsCryptoMethodMaskWhenProtoConstantsUnavailable(int $cryptoMethod, int $expected)
