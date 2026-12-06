@@ -3,6 +3,18 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.6.3 - Upcoming
+
+### Fixed
+
+- Stop the cURL handlers replaying requests when a response header block is cut off
+- Decode stream handler gzip and deflate bodies regardless of case
+
+### Changed
+
+- Adjusted `guzzlehttp/psr7` version constraint to `^3.6.1`
+
+
 ## 8.6.2 - 2026-12-01
 
 ### Fixed
