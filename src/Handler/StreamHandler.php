@@ -485,6 +485,23 @@ class StreamHandler
             $context = \array_replace_recursive($context, $options['stream_context']);
         }
 
+        // TLS version options given through stream_context can narrow the
+        // range of versions, not lower the crypto_method minimum.
+        if (isset($options['crypto_method']) && \is_array($context['ssl'])) {
+            $context['ssl'] = TlsVersion::withStreamMinimum('crypto_method', $options['crypto_method'], $context['ssl']);
+        }
+
+        // PHP 7.2 cannot enforce a minimum TLS version above 1.0 through a proxy.
+        if (
+            $scheme === 'https'
+            && !\defined('STREAM_CRYPTO_PROTO_TLSv1_2')
+            && isset($options['crypto_method'])
+            && !empty($context['http']['proxy'])
+            && TlsVersion::ordinal('crypto_method', $options['crypto_method']) > 10
+        ) {
+            throw new \InvalidArgumentException('Invalid crypto_method request option: minimum TLS version control through a proxy is not supported by your version of PHP');
+        }
+
         // Microsoft NTLM authentication only supported with curl handler
         if (isset($options['auth'][2]) && 'ntlm' === $options['auth'][2]) {
             throw new \InvalidArgumentException('Microsoft NTLM authentication only supported with curl handler');
@@ -1086,18 +1103,8 @@ class StreamHandler
      */
     private function add_crypto_method(RequestInterface $request, array &$options, $value, array &$params): void
     {
-        if (
-            $value === \STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT
-            || $value === \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT
-            || $value === \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT
-            || (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') && $value === \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT)
-        ) {
-            $options['http']['crypto_method'] = $value;
-
-            return;
-        }
-
-        throw new \InvalidArgumentException('Invalid crypto_method request option: unknown version provided');
+        // The minimum is applied once the stream_context option is merged.
+        TlsVersion::ordinal('crypto_method', $value);
     }
 
     /**

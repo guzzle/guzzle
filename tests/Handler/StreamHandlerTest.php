@@ -1302,23 +1302,35 @@ class StreamHandlerTest extends TestCase
 
     public function testSetsCryptoMethodTls10()
     {
+        if (!\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('ssl.min_proto_version / STREAM_CRYPTO_PROTO_* require PHP 7.3+.');
+        }
+
         $res = $this->getSendResult(['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT]);
         $opts = \stream_context_get_options($res->getBody()->detach());
-        self::assertSame(\STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT, $opts['http']['crypto_method']);
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_0, $opts['ssl']['min_proto_version']);
     }
 
     public function testSetsCryptoMethodTls11()
     {
+        if (!\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('ssl.min_proto_version / STREAM_CRYPTO_PROTO_* require PHP 7.3+.');
+        }
+
         $res = $this->getSendResult(['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT]);
         $opts = \stream_context_get_options($res->getBody()->detach());
-        self::assertSame(\STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT, $opts['http']['crypto_method']);
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_1, $opts['ssl']['min_proto_version']);
     }
 
     public function testSetsCryptoMethodTls12()
     {
+        if (!\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('ssl.min_proto_version / STREAM_CRYPTO_PROTO_* require PHP 7.3+.');
+        }
+
         $res = $this->getSendResult(['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT]);
         $opts = \stream_context_get_options($res->getBody()->detach());
-        self::assertSame(\STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT, $opts['http']['crypto_method']);
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_2, $opts['ssl']['min_proto_version']);
     }
 
     /**
@@ -1328,7 +1340,341 @@ class StreamHandlerTest extends TestCase
     {
         $res = $this->getSendResult(['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT]);
         $opts = \stream_context_get_options($res->getBody()->detach());
-        self::assertSame(\STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT, $opts['http']['crypto_method']);
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_3, $opts['ssl']['min_proto_version']);
+    }
+
+    /**
+     * @dataProvider tlsHandshakeStreamContextProvider
+     */
+    public function testCryptoMethodRefusesLowerTlsVersion(array $streamContext)
+    {
+        if (!\defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') || !\in_array('tlsv1.3', \stream_get_transports(), true)) {
+            self::markTestSkipped('TLS 1.3 requires PHP 7.4+ linked against OpenSSL 1.1.1+.');
+        }
+        $this->skipIfTlsHttpServerIsUnavailable();
+
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer('tls1.2');
+
+        \set_error_handler(static function (): bool {
+            return true;
+        }, \E_USER_DEPRECATED);
+
+        try {
+            $handler = new StreamHandler();
+            $request = new Request('GET', "https://$address/");
+            $options = ['verify' => false, 'timeout' => 10, 'stream_context' => $streamContext];
+
+            $response = $handler($request, $options + ['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT])->wait();
+            self::assertSame('ok', (string) $response->getBody());
+
+            $this->expectException(ConnectException::class);
+            $handler($request, $options + ['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT])->wait();
+        } finally {
+            \restore_error_handler();
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
+    public static function tlsHandshakeStreamContextProvider(): iterable
+    {
+        yield 'no raw options' => [[]];
+        yield 'raw max_proto_version' => [['ssl' => ['max_proto_version' => null]]];
+    }
+
+    private function skipIfTlsHttpServerIsUnavailable(): void
+    {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            self::markTestSkipped('The TLS server fixture requires a POSIX environment.');
+        }
+        if (!\function_exists('proc_open')) {
+            self::markTestSkipped('The TLS server fixture requires proc_open().');
+        }
+        if (!\filter_var(\ini_get('allow_url_fopen'), \FILTER_VALIDATE_BOOLEAN)) {
+            self::markTestSkipped('The TLS server fixture requires allow_url_fopen.');
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2: resource, 3: array<int, resource>}
+     */
+    private function startTlsHttpServer(?string $mode = null): array
+    {
+        $certificate = self::createSelfSignedCertificate();
+        $command = [\PHP_BINARY, __DIR__.'/tls-http-server.php', $certificate];
+        if ($mode !== null) {
+            $command[] = $mode;
+        }
+
+        $process = \proc_open(
+            $command,
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        if (!\is_resource($process)) {
+            @\unlink($certificate);
+            self::fail('Unable to start the TLS server fixture.');
+        }
+
+        \stream_set_blocking($pipes[1], false);
+        \stream_set_blocking($pipes[2], false);
+        $output = '';
+        $lineEnd = false;
+        $deadline = \microtime(true) + 10;
+        while (\microtime(true) < $deadline) {
+            $chunk = \fread($pipes[1], 8192);
+            if ($chunk !== false) {
+                $output .= $chunk;
+                $lineEnd = \strpos($output, "\n");
+                if ($lineEnd !== false) {
+                    break;
+                }
+            }
+
+            $status = \proc_get_status($process);
+            if (!$status['running']) {
+                break;
+            }
+
+            \usleep(1000);
+        }
+
+        $address = $lineEnd === false
+            ? ''
+            : \trim(\substr($output, 0, $lineEnd), " \r\n");
+        if ($address === '') {
+            $error = \trim((string) \stream_get_contents($pipes[2]), " \r\n");
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+
+            self::fail('The TLS server fixture did not report an address'.($error !== '' ? ': '.\json_encode($error) : '.'));
+        }
+
+        return [$address, $certificate, $process, $pipes];
+    }
+
+    /**
+     * @param resource             $process
+     * @param array<int, resource> $pipes
+     */
+    private function stopTlsHttpServer($process, array $pipes, string $certificate): void
+    {
+        \proc_terminate($process);
+        foreach ($pipes as $pipe) {
+            \fclose($pipe);
+        }
+        \proc_close($process);
+        @\unlink($certificate);
+    }
+
+    /**
+     * Writes a throwaway self-signed certificate and key for the TLS server
+     * fixture to a temporary PEM file and returns its path.
+     */
+    private static function createSelfSignedCertificate(): string
+    {
+        $key = \openssl_pkey_new([
+            'private_key_type' => \OPENSSL_KEYTYPE_RSA,
+            'private_key_bits' => 2048,
+        ]);
+        if ($key === false) {
+            self::fail('Unable to generate a private key for the TLS server fixture.');
+        }
+
+        $csr = \openssl_csr_new(['commonName' => '127.0.0.1'], $key, ['digest_alg' => 'sha256']);
+        if ($csr === false) {
+            self::fail('Unable to generate a certificate signing request for the TLS server fixture.');
+        }
+
+        $certificate = \openssl_csr_sign($csr, null, $key, 1, ['digest_alg' => 'sha256']);
+        if ($certificate === false) {
+            self::fail('Unable to self-sign a certificate for the TLS server fixture.');
+        }
+
+        \openssl_x509_export($certificate, $certificatePem);
+        \openssl_pkey_export($key, $keyPem);
+
+        $path = \tempnam(\sys_get_temp_dir(), 'guzzle-test-tls-');
+        if ($path === false) {
+            self::fail('Unable to create a temporary certificate file.');
+        }
+
+        \file_put_contents($path, $certificatePem.$keyPem);
+
+        return $path;
+    }
+
+    /**
+     * @dataProvider cryptoMethodMaskProvider
+     */
+    public function testSetsCryptoMethodMaskWhenProtoConstantsUnavailable(int $cryptoMethod, int $expected)
+    {
+        if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('PHP supports ssl.min_proto_version; degradation path not applicable.');
+        }
+
+        $res = $this->getSendResult(['crypto_method' => $cryptoMethod]);
+        $opts = \stream_context_get_options($res->getBody()->detach());
+        self::assertSame($expected, $opts['ssl']['crypto_method']);
+    }
+
+    public static function cryptoMethodMaskProvider(): iterable
+    {
+        yield 'TLS 1.0' => [\STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT, (1 << 6) | \STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT | \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT | \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT];
+        yield 'TLS 1.1' => [\STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT, (1 << 6) | \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT | \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT];
+        yield 'TLS 1.2' => [\STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT, (1 << 6) | \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT];
+    }
+
+    /**
+     * @dataProvider proxiedCryptoMethodProvider
+     */
+    public function testRejectsProxiedStreamCryptoMethodWhenProtoConstantsUnavailable(array $options)
+    {
+        if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('PHP supports ssl.min_proto_version; degradation path not applicable.');
+        }
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid crypto_method request option: minimum TLS version control through a proxy is not supported by your version of PHP');
+
+        $handler = new StreamHandler();
+        $handler(new Request('GET', 'https://example.com'), $options + [
+            'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+        ])->wait();
+    }
+
+    public static function proxiedCryptoMethodProvider(): iterable
+    {
+        yield 'proxy' => [['proxy' => 'http://127.0.0.1:8125']];
+        yield 'proxy by scheme' => [['proxy' => ['https' => 'http://127.0.0.1:8125']]];
+        yield 'stream context proxy' => [['stream_context' => ['http' => ['proxy' => 'tcp://127.0.0.1:8125']]]];
+    }
+
+    public function testAllowsProxiedStreamCryptoMethodTls10WhenProtoConstantsUnavailable()
+    {
+        if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('PHP supports ssl.min_proto_version; degradation path not applicable.');
+        }
+
+        $this->expectException(ConnectException::class);
+
+        $handler = new StreamHandler();
+        $handler(new Request('GET', 'https://example.com'), [
+            'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT,
+            'proxy' => 'http://127.0.0.1:8125',
+        ])->wait();
+    }
+
+    public function testAllowsProxiedHttpStreamCryptoMethodWhenProtoConstantsUnavailable()
+    {
+        if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('PHP supports ssl.min_proto_version; degradation path not applicable.');
+        }
+
+        $res = $this->getSendResult([
+            'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+            'proxy' => Server::$url,
+        ]);
+        $opts = \stream_context_get_options($res->getBody()->detach());
+        self::assertArrayHasKey('proxy', $opts['http']);
+    }
+
+    /**
+     * @dataProvider rawStreamContextTlsVersionProvider
+     */
+    public function testKeepsCryptoMethodMinimumWithRawStreamContextTlsVersions(array $ssl, string $expected)
+    {
+        if (!\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('ssl.min_proto_version / STREAM_CRYPTO_PROTO_* require PHP 7.3+.');
+        }
+
+        \set_error_handler(static function (): bool {
+            return true;
+        }, \E_USER_DEPRECATED);
+
+        try {
+            $res = $this->getSendResult([
+                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT,
+                'stream_context' => ['ssl' => \array_map('constant', $ssl)],
+            ]);
+        } finally {
+            \restore_error_handler();
+        }
+
+        $opts = \stream_context_get_options($res->getBody()->detach());
+        self::assertSame(\constant($expected), $opts['ssl']['min_proto_version']);
+    }
+
+    public static function rawStreamContextTlsVersionProvider(): iterable
+    {
+        yield 'lower min_proto_version' => [['min_proto_version' => 'STREAM_CRYPTO_PROTO_TLSv1_0'], 'STREAM_CRYPTO_PROTO_TLSv1_1'];
+        yield 'higher min_proto_version' => [['min_proto_version' => 'STREAM_CRYPTO_PROTO_TLSv1_2'], 'STREAM_CRYPTO_PROTO_TLSv1_2'];
+        yield 'max_proto_version' => [['max_proto_version' => 'STREAM_CRYPTO_PROTO_TLSv1_1'], 'STREAM_CRYPTO_PROTO_TLSv1_1'];
+        yield 'lower crypto_method' => [['crypto_method' => 'STREAM_CRYPTO_METHOD_SSLv23_CLIENT'], 'STREAM_CRYPTO_PROTO_TLSv1_1'];
+        yield 'higher crypto_method' => [['crypto_method' => 'STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT'], 'STREAM_CRYPTO_PROTO_TLSv1_2'];
+        yield 'higher crypto_method with min_proto_version' => [['crypto_method' => 'STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT', 'min_proto_version' => 'STREAM_CRYPTO_PROTO_TLSv1_1'], 'STREAM_CRYPTO_PROTO_TLSv1_1'];
+    }
+
+    /**
+     * @dataProvider rawStreamContextCryptoMethodProvider
+     */
+    public function testKeepsCryptoMethodMinimumWithRawStreamContextCryptoMethodWhenProtoConstantsUnavailable(int $raw, int $expected)
+    {
+        if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('PHP supports ssl.min_proto_version; degradation path not applicable.');
+        }
+
+        \set_error_handler(static function (): bool {
+            return true;
+        }, \E_USER_DEPRECATED);
+
+        try {
+            $res = $this->getSendResult([
+                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT,
+                'stream_context' => ['ssl' => ['crypto_method' => $raw]],
+            ]);
+        } finally {
+            \restore_error_handler();
+        }
+
+        $opts = \stream_context_get_options($res->getBody()->detach());
+        self::assertSame($expected, $opts['ssl']['crypto_method']);
+    }
+
+    public static function rawStreamContextCryptoMethodProvider(): iterable
+    {
+        yield 'lower versions' => [\STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT | \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT, (1 << 6) | \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT];
+        yield 'higher version' => [\STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT, \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT];
+    }
+
+    /**
+     * @dataProvider rawStreamContextTlsMaximumProvider
+     */
+    public function testRejectsCryptoMethodAboveRawStreamContextTlsVersions(string $key, string $value)
+    {
+        if (!\defined($value)) {
+            self::markTestSkipped('ssl.max_proto_version / STREAM_CRYPTO_PROTO_* require PHP 7.3+.');
+        }
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid crypto_method request option: minimum TLS version must be less than or equal to the maximum TLS version allowed by stream_context');
+
+        \set_error_handler(static function (): bool {
+            return true;
+        }, \E_USER_DEPRECATED);
+
+        try {
+            $this->getSendResult([
+                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+                'stream_context' => ['ssl' => [$key => \constant($value)]],
+            ]);
+        } finally {
+            \restore_error_handler();
+        }
+    }
+
+    public static function rawStreamContextTlsMaximumProvider(): iterable
+    {
+        yield 'max_proto_version' => ['max_proto_version', 'STREAM_CRYPTO_PROTO_TLSv1_1'];
+        yield 'crypto_method' => ['crypto_method', 'STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT'];
     }
 
     public function testSetsCryptoMethodMaxTls12()
@@ -1377,10 +1723,10 @@ class StreamHandlerTest extends TestCase
         ]);
     }
 
-    public function testSetsCryptoMethodMinAndMaxAcrossNamespaces()
+    public function testSetsCryptoMethodMinAndMax()
     {
         if (!\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
-            self::markTestSkipped('ssl.max_proto_version / STREAM_CRYPTO_PROTO_* require PHP 7.3+.');
+            self::markTestSkipped('ssl.min_proto_version / ssl.max_proto_version / STREAM_CRYPTO_PROTO_* require PHP 7.3+.');
         }
 
         $res = $this->getSendResult([
@@ -1390,7 +1736,7 @@ class StreamHandlerTest extends TestCase
 
         $opts = \stream_context_get_options($res->getBody()->detach());
 
-        self::assertSame(\STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT, $opts['http']['crypto_method']);
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_0, $opts['ssl']['min_proto_version']);
         self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_2, $opts['ssl']['max_proto_version']);
     }
 
