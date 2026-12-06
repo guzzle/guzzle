@@ -495,8 +495,7 @@ class StreamHandler
             }
         }
 
-        // PHP 7.2 ignores ssl.crypto_method when it tunnels through a proxy,
-        // where it never negotiates less than TLS 1.0.
+        // PHP 7.2 cannot enforce a minimum TLS version above 1.0 through a proxy.
         if (
             $scheme === 'https'
             && !\defined('STREAM_CRYPTO_PROTO_TLSv1_2')
