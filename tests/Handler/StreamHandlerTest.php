@@ -767,6 +767,41 @@ class StreamHandlerTest extends TestCase
         self::assertSame((string) \strlen($gzip), $response->getHeaderLine('x-encoded-content-length'));
     }
 
+    public function testDecodedGzipWithMixedCaseContentLengthsReturnsFullBodyAndDropsContentLength()
+    {
+        $decoded = \str_repeat('A', 1000);
+        $gzip = \gzencode($decoded);
+        self::assertIsString($gzip);
+
+        $resource = \fopen('php://temp', 'r+');
+        self::assertIsResource($resource);
+        \fwrite($resource, $gzip);
+        \rewind($resource);
+
+        $handler = new StreamHandler();
+        $request = new Request('GET', 'http://example.com');
+
+        $headers = [
+            'HTTP/1.1 200 OK',
+            'Content-Encoding: gzip',
+            'Content-Length: '.\strlen($gzip),
+            'content-length: '.\strlen($gzip),
+        ];
+
+        $ref = new \ReflectionObject($handler);
+        $createResponse = $ref->getMethod('createResponse');
+        if (\PHP_VERSION_ID < 80100) {
+            $createResponse->setAccessible(true);
+        }
+
+        /** @var ResponseInterface $response */
+        $response = $createResponse->invoke($handler, $request, ['decode_content' => true], $resource, $headers, null)->wait();
+
+        self::assertSame($decoded, (string) $response->getBody());
+        self::assertFalse($response->hasHeader('Content-Length'));
+        self::assertSame((string) \strlen($gzip), $response->getHeaderLine('x-encoded-content-length'));
+    }
+
     public function testAutomaticallyDecompressGzipHead()
     {
         Server::flush();
