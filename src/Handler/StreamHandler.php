@@ -233,6 +233,11 @@ class StreamHandler
     {
         try {
             [$ver, $status, $reason, $headers] = HeaderProcessor::parseHeaders($hdrs);
+
+            // PHP skips only the first interim response.
+            while (self::isInterimStatus($status) && null !== ($next = self::readResponseHeaders($stream))) {
+                [$ver, $status, $reason, $headers] = $next;
+            }
         } catch (\Throwable $e) {
             return $this->rejectResponseCreation($options, $request, $startTime, $e);
         }
@@ -288,6 +293,49 @@ class StreamHandler
         $this->invokeStats($options, $request, $startTime, null, $reason);
 
         return P\Create::rejectionFor($reason);
+    }
+
+    private static function isInterimStatus(int $status): bool
+    {
+        return $status >= 100 && $status < 200 && $status !== 101;
+    }
+
+    /**
+     * Reads the next response header block from the transport, decoding a
+     * chunked body the way PHP does for the header block it reads itself.
+     *
+     * @param resource $stream
+     *
+     * @return array{0:string, 1:int, 2:?string, 3:array}|null
+     */
+    private static function readResponseHeaders($stream): ?array
+    {
+        $lines = [];
+        $chunked = false;
+
+        // A line that was cut off must not pass for a header.
+        while (false !== ($line = \fgets($stream)) && "\n" === \substr($line, -1) && '' !== ($line = \rtrim($line, "\r\n"))) {
+            $parts = \explode(':', Psr7\Utils::asciiToLower($line), 2);
+
+            // PHP hides the header line it dechunks for.
+            if ($parts[0] === 'transfer-encoding' && \strncmp(\ltrim($parts[1] ?? '', " \t"), 'chunked', 7) === 0) {
+                $chunked = true;
+            } else {
+                $lines[] = $line;
+            }
+        }
+
+        if ($lines === []) {
+            return null;
+        }
+
+        $parsed = HeaderProcessor::parseHeaders($lines);
+
+        if ($chunked && !self::isInterimStatus($parsed[1])) {
+            \stream_filter_append($stream, 'dechunk', \STREAM_FILTER_READ);
+        }
+
+        return $parsed;
     }
 
     private function createSink(StreamInterface $stream, array $options): StreamInterface
