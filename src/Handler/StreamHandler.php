@@ -244,14 +244,14 @@ final class StreamHandler
             }
 
             $deadline = null;
-            $stream = $this->createStream($request, $options, $body, $deadline);
-            $headers = \stream_get_meta_data($stream)['wrapper_data'];
+            $headers = [];
+            $stream = $this->createStream($request, $options, $body, $deadline, $headers);
 
             return $this->createResponse(
                 $request,
                 $options,
                 $stream,
-                \is_array($headers) ? $headers : [],
+                $headers,
                 $startTime,
                 $deadline
             );
@@ -924,6 +924,8 @@ final class StreamHandler
     }
 
     /**
+     * @param string[] $headers
+     *
      * @return resource
      */
     private function createStream(
@@ -932,7 +934,9 @@ final class StreamHandler
         #[\SensitiveParameter]
         array $options,
         string $body,
-        ?float &$deadline
+        ?float &$deadline,
+        #[\SensitiveParameter]
+        array &$headers
     ) {
         // Report a stream-open failure against the request passed here, not the
         // Connection: close clone built for the wire.
@@ -1023,7 +1027,7 @@ final class StreamHandler
         );
 
         try {
-            $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline) {
+            $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline, &$headers) {
                 $deadline = $timeout > 0 ? Clock::now() + $timeout / 1000 : null;
 
                 // Blank the from ini setting for the transfer so ambient
@@ -1050,6 +1054,9 @@ final class StreamHandler
                 if (false === $resource) {
                     return false;
                 }
+
+                // Any further header blocks are read under the context timeout.
+                $headers = self::readResponseHeaders($resource, $deadline);
 
                 // Arm reads with the idle timeout, replacing the context
                 // value the deadline may have tightened; -1 disables it.
@@ -1080,6 +1087,49 @@ final class StreamHandler
         }
 
         return $resource;
+    }
+
+    /**
+     * Returns the header lines of the response. PHP's HTTP wrapper skips only
+     * the first interim response, so the ones that follow it are read past
+     * here. When no final response follows, the lines the wrapper returned are
+     * kept.
+     *
+     * @param resource $stream
+     *
+     * @return string[]
+     */
+    private static function readResponseHeaders($stream, ?float $deadline): array
+    {
+        $headers = \stream_get_meta_data($stream)['wrapper_data'];
+        /** @var string[] $headers */
+        $headers = \is_array($headers) ? $headers : [];
+        $block = $headers;
+
+        do {
+            try {
+                [, $status] = HeaderProcessor::parseHeaders($block);
+            } catch (\RuntimeException $e) {
+                // Left for createResponse() to reject.
+                return $block;
+            }
+
+            if ($status >= 200 || $status === 101) {
+                return $block;
+            }
+
+            $block = [];
+            while (($deadline === null || Clock::now() < $deadline) && ($line = \fgets($stream)) !== false) {
+                $line = \rtrim($line, "\r\n");
+                if ($line !== '') {
+                    $block[] = $line;
+                } elseif ($block !== []) {
+                    break;
+                }
+            }
+        } while ($block !== []);
+
+        return $headers;
     }
 
     /**
