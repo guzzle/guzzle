@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.6.3 - Upcoming
+
+### Fixed
+
+- Stop the cURL handlers replaying requests when a response header block is cut off
+
+
 ## 8.6.2 - 2026-12-01
 
 ### Fixed
