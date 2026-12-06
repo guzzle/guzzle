@@ -8,6 +8,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 ### Fixed
 
 - Stop the cURL handlers replaying requests when a response header block is cut off
+- Stop the cURL handlers adding a stale `Content-Length` to decoded responses
 
 ### Changed
 
