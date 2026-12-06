@@ -483,16 +483,12 @@ class StreamHandler
             self::triggerConflictingStreamContextOptionDeprecations($options['stream_context']);
             self::triggerUnsupportedStreamContextOptionDeprecations($options['stream_context']);
             $context = \array_replace_recursive($context, $options['stream_context']);
+        }
 
-            // A caller that sets the TLS version range itself keeps it as given.
-            $ssl = $options['stream_context']['ssl'] ?? null;
-            if (
-                \is_array($ssl)
-                && !\array_key_exists('min_proto_version', $ssl)
-                && (\array_key_exists('crypto_method', $ssl) || \array_key_exists('max_proto_version', $ssl))
-            ) {
-                unset($context['ssl']['min_proto_version']);
-            }
+        // TLS version options given through stream_context can narrow the
+        // range of versions, not lower the crypto_method minimum.
+        if (isset($options['crypto_method']) && \is_array($context['ssl'])) {
+            $context['ssl'] = TlsVersion::withStreamMinimum('crypto_method', $options['crypto_method'], $context['ssl']);
         }
 
         // PHP 7.2 cannot enforce a minimum TLS version above 1.0 through a proxy.
@@ -1107,13 +1103,8 @@ class StreamHandler
      */
     private function add_crypto_method(RequestInterface $request, array &$options, $value, array &$params): void
     {
-        if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
-            $options['ssl']['min_proto_version'] = TlsVersion::streamProtocolVersion('crypto_method', $value);
-
-            return;
-        }
-
-        $options['ssl']['crypto_method'] = TlsVersion::streamMinimumMethod('crypto_method', $value);
+        // The minimum is applied once the stream_context option is merged.
+        TlsVersion::ordinal('crypto_method', $value);
     }
 
     /**

@@ -1419,15 +1419,13 @@ class StreamHandlerTest extends TestCase
     }
 
     /**
-     * @dataProvider rawStreamContextTlsRangeProvider
+     * @dataProvider rawStreamContextTlsVersionProvider
      */
-    public function testKeepsRawStreamContextTlsRangeWithCryptoMethod(string $key)
+    public function testKeepsCryptoMethodMinimumWithRawStreamContextTlsVersions(array $ssl, string $expected)
     {
         if (!\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
             self::markTestSkipped('ssl.min_proto_version / STREAM_CRYPTO_PROTO_* require PHP 7.3+.');
         }
-
-        $value = $key === 'crypto_method' ? \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT : \STREAM_CRYPTO_PROTO_TLSv1_2;
 
         \set_error_handler(static function (): bool {
             return true;
@@ -1435,21 +1433,89 @@ class StreamHandlerTest extends TestCase
 
         try {
             $res = $this->getSendResult([
-                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
-                'stream_context' => ['ssl' => [$key => $value]],
+                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT,
+                'stream_context' => ['ssl' => \array_map('constant', $ssl)],
             ]);
         } finally {
             \restore_error_handler();
         }
 
         $opts = \stream_context_get_options($res->getBody()->detach());
-        self::assertArrayNotHasKey('min_proto_version', $opts['ssl']);
+        self::assertSame(\constant($expected), $opts['ssl']['min_proto_version']);
     }
 
-    public static function rawStreamContextTlsRangeProvider(): iterable
+    public static function rawStreamContextTlsVersionProvider(): iterable
     {
-        yield 'crypto_method' => ['crypto_method'];
-        yield 'max_proto_version' => ['max_proto_version'];
+        yield 'lower min_proto_version' => [['min_proto_version' => 'STREAM_CRYPTO_PROTO_TLSv1_0'], 'STREAM_CRYPTO_PROTO_TLSv1_1'];
+        yield 'higher min_proto_version' => [['min_proto_version' => 'STREAM_CRYPTO_PROTO_TLSv1_2'], 'STREAM_CRYPTO_PROTO_TLSv1_2'];
+        yield 'max_proto_version' => [['max_proto_version' => 'STREAM_CRYPTO_PROTO_TLSv1_1'], 'STREAM_CRYPTO_PROTO_TLSv1_1'];
+        yield 'lower crypto_method' => [['crypto_method' => 'STREAM_CRYPTO_METHOD_SSLv23_CLIENT'], 'STREAM_CRYPTO_PROTO_TLSv1_1'];
+        yield 'higher crypto_method' => [['crypto_method' => 'STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT'], 'STREAM_CRYPTO_PROTO_TLSv1_2'];
+        yield 'higher crypto_method with min_proto_version' => [['crypto_method' => 'STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT', 'min_proto_version' => 'STREAM_CRYPTO_PROTO_TLSv1_1'], 'STREAM_CRYPTO_PROTO_TLSv1_1'];
+    }
+
+    /**
+     * @dataProvider rawStreamContextCryptoMethodProvider
+     */
+    public function testKeepsCryptoMethodMinimumWithRawStreamContextCryptoMethodWhenProtoConstantsUnavailable(int $raw, int $expected)
+    {
+        if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            self::markTestSkipped('PHP supports ssl.min_proto_version; degradation path not applicable.');
+        }
+
+        \set_error_handler(static function (): bool {
+            return true;
+        }, \E_USER_DEPRECATED);
+
+        try {
+            $res = $this->getSendResult([
+                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT,
+                'stream_context' => ['ssl' => ['crypto_method' => $raw]],
+            ]);
+        } finally {
+            \restore_error_handler();
+        }
+
+        $opts = \stream_context_get_options($res->getBody()->detach());
+        self::assertSame($expected, $opts['ssl']['crypto_method']);
+    }
+
+    public static function rawStreamContextCryptoMethodProvider(): iterable
+    {
+        yield 'lower versions' => [\STREAM_CRYPTO_METHOD_TLSv1_0_CLIENT | \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT, (1 << 6) | \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT];
+        yield 'higher version' => [\STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT, \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT];
+    }
+
+    /**
+     * @dataProvider rawStreamContextTlsMaximumProvider
+     */
+    public function testRejectsCryptoMethodAboveRawStreamContextTlsVersions(string $key, string $value)
+    {
+        if (!\defined($value)) {
+            self::markTestSkipped('ssl.max_proto_version / STREAM_CRYPTO_PROTO_* require PHP 7.3+.');
+        }
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid crypto_method request option: minimum TLS version must be less than or equal to the maximum TLS version allowed by stream_context');
+
+        \set_error_handler(static function (): bool {
+            return true;
+        }, \E_USER_DEPRECATED);
+
+        try {
+            $this->getSendResult([
+                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+                'stream_context' => ['ssl' => [$key => \constant($value)]],
+            ]);
+        } finally {
+            \restore_error_handler();
+        }
+    }
+
+    public static function rawStreamContextTlsMaximumProvider(): iterable
+    {
+        yield 'max_proto_version' => ['max_proto_version', 'STREAM_CRYPTO_PROTO_TLSv1_1'];
+        yield 'crypto_method' => ['crypto_method', 'STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT'];
     }
 
     public function testSetsCryptoMethodMaxTls12()

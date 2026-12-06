@@ -88,6 +88,38 @@ final class TlsVersion
     }
 
     /**
+     * Applies a minimum TLS version to ssl context options that may carry
+     * TLS version options given through stream_context. Those can narrow
+     * the range of versions, not lower the minimum.
+     *
+     * @param mixed $value
+     */
+    public static function withStreamMinimum(string $option, $value, array $ssl): array
+    {
+        if (\defined('STREAM_CRYPTO_PROTO_TLSv1_2')) {
+            $minimum = self::streamProtocolVersion($option, $value);
+            $method = (int) ($ssl['crypto_method'] ?? 0) & \STREAM_CRYPTO_METHOD_TLS_CLIENT & ~1;
+            $maximum = (int) ($ssl['max_proto_version'] ?? 0) ?: $method;
+            $allowed = $maximum === 0 || $maximum >= $minimum;
+            $ssl['min_proto_version'] = \max($minimum, (int) ($ssl['min_proto_version'] ?? 0) ?: ($method & -$method));
+        } else {
+            $minimum = self::streamMinimumMethod($option, $value);
+            $method = (int) ($ssl['crypto_method'] ?? $minimum) & ~1;
+            $allowed = ($method & $minimum & ~(1 << 6)) !== 0;
+            // A single version bit selects that exact version and stays.
+            if (($method & ($method - 1)) !== 0) {
+                $ssl['crypto_method'] = $method & $minimum | (1 << 6) | 1;
+            }
+        }
+
+        if (!$allowed) {
+            throw new \InvalidArgumentException(\sprintf('Invalid %s request option: minimum TLS version must be less than or equal to the maximum TLS version allowed by stream_context', $option));
+        }
+
+        return $ssl;
+    }
+
+    /**
      * Resolves a STREAM_CRYPTO_PROTO_* constant. The ssl.max_proto_version
      * context option and these constants were added in PHP 7.3.0 (TLS 1.3 in
      * 7.4.0); on older runtimes the option cannot be honored, so reject loudly.

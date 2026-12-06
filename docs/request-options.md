@@ -343,7 +343,7 @@ $client->request('GET', '/foo', ['crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2
 ```
 
 > [!NOTE]
-> This setting must be set to one of the `STREAM_CRYPTO_METHOD_TLS*_CLIENT` constants. PHP 7.4 or higher is required in order to use TLS 1.3, and cURL 7.34.0 or higher is required in order to specify a crypto method, with cURL 7.52.0 or higher being required to use TLS 1.3. On the stream handler, PHP 7.3 or higher is required to set a minimum above TLS 1.0 for HTTPS requests sent through a proxy.
+> This setting must be set to one of the `STREAM_CRYPTO_METHOD_TLS*_CLIENT` constants. PHP 7.4 or higher is required in order to use TLS 1.3, and cURL 7.34.0 or higher is required in order to specify a crypto method, with cURL 7.52.0 or higher being required to use TLS 1.3. On the stream handler, PHP 7.3 or higher is required to set a minimum above TLS 1.0 for HTTPS requests sent through a proxy. TLS version options passed to the stream handler through `stream_context` can narrow the allowed versions but cannot lower this minimum.
 
 ## crypto_method_max
 
