@@ -2,6 +2,7 @@
 
 namespace GuzzleHttp\Handler;
 
+use GuzzleHttp\Psr7;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Utils;
 use Psr\Http\Message\RequestInterface;
@@ -103,7 +104,11 @@ final class EasyHandle
             unset($headers[$normalizedKeys['content-encoding']]);
             if (isset($normalizedKeys['content-length'])) {
                 $headers['x-encoded-content-length'] = $headers[$normalizedKeys['content-length']];
-                unset($headers[$normalizedKeys['content-length']]);
+                foreach (\array_keys($headers) as $name) {
+                    if (Psr7\Utils::caselessEquals((string) $name, 'Content-Length')) {
+                        unset($headers[$name]);
+                    }
+                }
             }
         }
 
