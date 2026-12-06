@@ -103,13 +103,7 @@ final class EasyHandle
             unset($headers[$normalizedKeys['content-encoding']]);
             if (isset($normalizedKeys['content-length'])) {
                 $headers['x-encoded-content-length'] = $headers[$normalizedKeys['content-length']];
-
-                $bodyLength = (int) $this->sink->getSize();
-                if ($bodyLength) {
-                    $headers[$normalizedKeys['content-length']] = [(string) $bodyLength];
-                } else {
-                    unset($headers[$normalizedKeys['content-length']]);
-                }
+                unset($headers[$normalizedKeys['content-length']]);
             }
         }
 
