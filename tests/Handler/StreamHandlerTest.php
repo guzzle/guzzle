@@ -2094,6 +2094,33 @@ class StreamHandlerTest extends TestCase
     }
 
     /**
+     * @dataProvider undecodedContentCodingProvider
+     */
+    public function testLeavesOtherContentCodingsEncoded(string $coding): void
+    {
+        Server::flush();
+        $content = \gzencode('test');
+        Server::enqueue([
+            new Response(200, [
+                'Content-Encoding' => $coding,
+                'Content-Length' => (string) \strlen($content),
+            ], $content),
+        ]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $response = $handler($request, ['decode_content' => true])->wait();
+        self::assertSame($content, (string) $response->getBody());
+        self::assertSame($coding, $response->getHeaderLine('content-encoding'));
+        self::assertFalse($response->hasHeader('x-encoded-content-encoding'));
+    }
+
+    public static function undecodedContentCodingProvider(): iterable
+    {
+        yield 'x-gzip' => ['x-gzip'];
+        yield 'list' => ['gzip, identity'];
+    }
+
+    /**
      * @dataProvider streamOptionProvider
      */
     public function testDecodedGzipLargerThanEncodedReturnsFullBodyAndDropsContentLength(bool $stream): void
