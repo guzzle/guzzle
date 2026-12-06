@@ -9,6 +9,10 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 - Stop the cURL handlers replaying requests when a response header block is cut off
 
+### Changed
+
+- Adjusted `guzzlehttp/psr7` version constraint to `^3.6.1`
+
 
 ## 8.6.2 - 2026-12-01
 
