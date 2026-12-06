@@ -515,7 +515,7 @@ Default
 Constant
 `GuzzleHttp\RequestOptions::DECODE_CONTENT`
 
-This option can be used to control how content-encoded response bodies are handled. By default, `decode_content` is set to true, meaning any gzipped or deflated response will be decoded by Guzzle.
+This option can be used to control how content-encoded response bodies are handled. By default, `decode_content` is set to true, meaning a response is decoded when the handler supports its content coding. The cURL handlers decode every coding the installed libcurl supports and fail the request on any other. The stream handler decodes `gzip` and `deflate` (zlib format only, not raw deflate), returns a response with any other coding as it was received, and reads a decoded body until the server closes the connection. A decoded response has no `Content-Encoding` or `Content-Length` header; the original values are kept in the `x-encoded-content-encoding` and `x-encoded-content-length` headers.
 
 When set to `false`, the body of a response is never decoded, meaning the bytes pass through the handler unchanged.
 
@@ -537,7 +537,7 @@ $client->request('GET', '/foo.js', ['decode_content' => 'gzip']);
 > [!WARNING]
 > The `Accept-Encoding` header will not be sent unless you provide it explicitly, or pass a string value to `decode_content`. That is [equivalent](https://www.rfc-editor.org/rfc/rfc9110#field.accept-encoding) to sending `Accept-Encoding: *`. Most servers will probably return an uncompressed body in response to that but some might opt to use a compression method that is not supported by your system.
 >
-> In order to enable compression, and to ensure that only supported encoding methods will be used, you should let curl send the `Accept-Encoding` header:
+> In order to enable compression, and to ensure that only supported encoding methods will be used, you should let curl send the `Accept-Encoding` header when using the cURL handlers:
 >
 > ```php
 > // Delegate choosing compression method to curl
@@ -1075,6 +1075,9 @@ HTTPS proxies (an `https://` proxy URL, where the connection to the proxy itself
 
 The cURL handlers also reject a proxy URL that some libcurl releases silently skip or misread: one whose username or password contains a percent-encoded control character (`%00` through `%1F`), such as the `%0A` left by a secret that ends with a newline, one without a host, one whose host is `.`, one with more than one `@`, and, on libcurl before 7.31.0, one with an empty username. Write an `@` in the credentials as `%40`, and pass credentials that really contain a control character, percent-encoded in the form `username:password`, as the raw `CURLOPT_PROXYUSERPWD` cURL option through the [`curl`](#curl) request option. These rules also apply to the deprecated raw `CURLOPT_PROXY` and `CURLOPT_PRE_PROXY` cURL options.
 
+> [!WARNING]
+> The stream handler sends a proxied "http" request with an origin-form request target (`GET /path HTTP/1.1`), which some proxies, such as Squid, reject with `400 Bad Request`. Setting the `http.request_fulluri` [`stream_context`](#stream_context) option to `true` sends the absolute form (`GET http://example.com/path HTTP/1.1`), as the cURL handlers do. Set it only on "http" requests that go through a proxy, because PHP applies it to every request, including one sent directly to an origin.
+
 ### Proxy environment variables
 
 The cURL handlers always configure libcurl's proxy options explicitly, so libcurl never reads proxy environment variables itself. When the `proxy` request option makes a decision for a request — a string proxy, or an array whose key matches the request scheme (including a `no` list match) — that decision is final, and proxy environment variables are ignored for the request. In particular, the `no_proxy`/`NO_PROXY` environment variables do not bypass an explicitly configured proxy; add the hosts to the option's `no` list instead.
@@ -1328,6 +1331,15 @@ If you need to keep using a resource after the response is no longer referenced,
 $response = $client->request('GET', '/stream/20', ['sink' => $resource]);
 $resource = $response->getBody()->detach();
 ```
+
+A resource is closed in the same way when a redirect is followed or a request is retried, which leaves the returned body unreadable. Wrap the resource in a stream to keep it open:
+
+```php
+$stream = \GuzzleHttp\Psr7\Utils::streamFor($resource);
+$response = $client->request('GET', '/redirect/3', ['sink' => $stream]);
+```
+
+The bodies of followed redirects and retried responses are also written to a resource or stream sink. A seekable sink is rewound between responses, so a shorter final body is followed by the tail of a longer earlier one; a string path avoids this.
 
 > [!NOTE]
 > `save_to` was deprecated in Guzzle 6 and removed in Guzzle 7. Use `sink`.
