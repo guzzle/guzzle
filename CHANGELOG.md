@@ -13,6 +13,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Reject stream handler `crypto_method` above TLS 1.0 through a proxy on PHP 7.2
 - Decode stream handler gzip and deflate bodies regardless of case
 - Stop the cURL handlers adding a stale `Content-Length` to decoded responses
+- Fix stream handler truncating decoded bodies on mixed-case `Content-Length`
 
 ### Changed
 
