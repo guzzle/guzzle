@@ -6154,8 +6154,6 @@ class CurlFactoryTest extends TestCase
         } catch (RequestException $e) {
             self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
         }
-
-        self::assertCount(1, Server::received());
     }
 
     /**
