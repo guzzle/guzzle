@@ -668,14 +668,18 @@ class StreamHandlerTest extends TestCase
      * Creates a response from the header lines PHP hands over and the bytes
      * it left on the transport.
      *
-     * @param list<string> $headers
+     * @param list<string>    $headers
+     * @param string|resource $transport
      */
-    private static function createResponseFromTransport(array $headers, string $transport, array $options = []): PromiseInterface
+    private static function createResponseFromTransport(array $headers, $transport, array $options = []): PromiseInterface
     {
-        $resource = \fopen('php://temp', 'r+');
-        self::assertIsResource($resource);
-        \fwrite($resource, $transport);
-        \rewind($resource);
+        $resource = $transport;
+        if (\is_string($transport)) {
+            $resource = \fopen('php://temp', 'r+');
+            self::assertIsResource($resource);
+            \fwrite($resource, $transport);
+            \rewind($resource);
+        }
 
         $handler = new StreamHandler();
         $request = new Request('GET', 'http://example.com');
@@ -719,6 +723,10 @@ class StreamHandlerTest extends TestCase
             ['HTTP/1.1 103 Early Hints', 'Link: </style.css>; rel=preload'],
             "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
         ];
+        yield 'blank line before the final response' => [
+            ['HTTP/1.1 103 Early Hints', 'Link: </style.css>; rel=preload'],
+            "\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+        ];
         yield 'three interim responses' => [
             ['HTTP/1.1 100 Continue'],
             "HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
@@ -757,29 +765,72 @@ class StreamHandlerTest extends TestCase
         }
     }
 
-    public function testDropsCutOffHeaderLineAfterSeveralInterimResponses()
+    /**
+     * @dataProvider incompleteFinalResponseProvider
+     */
+    public function testRejectsInterimResponseWithoutCompleteFinalResponse(string $transport)
     {
-        /** @var ResponseInterface $response */
-        $response = self::createResponseFromTransport(
-            ['HTTP/1.1 100 Continue'],
-            "HTTP/1.1 200 OK\r\nFoo: Bar\r\nContent-Len"
-        )->wait();
-
-        self::assertSame(200, $response->getStatusCode());
-        self::assertSame(['Foo' => ['Bar']], $response->getHeaders());
+        try {
+            self::createResponseFromTransport(
+                ['HTTP/1.1 103 Early Hints', 'Link: </style.css>; rel=preload'],
+                $transport
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('The connection closed before a complete response header block was received', $e->getMessage());
+        }
     }
 
-    public function testReturnsInterimResponseWhenTransportEndsAfterIt()
+    public static function incompleteFinalResponseProvider(): iterable
     {
-        /** @var ResponseInterface $response */
-        $response = self::createResponseFromTransport(
-            ['HTTP/1.1 103 Early Hints', 'Link: </style.css>; rel=preload'],
-            ''
-        )->wait();
+        yield 'no final response' => [''];
+        yield 'cut off after a header line' => ["HTTP/1.1 200 OK\r\nFoo: Bar\r\n"];
+        yield 'cut off inside the empty line' => ["HTTP/1.1 200 OK\r\nFoo: Bar\r\n\r"];
+    }
 
-        self::assertSame(103, $response->getStatusCode());
-        self::assertSame('</style.css>; rel=preload', $response->getHeaderLine('Link'));
-        self::assertSame('', (string) $response->getBody());
+    public function testRejectsInterimResponseWhenFinalResponseTimesOut()
+    {
+        Server::flush();
+        $handler = new StreamHandler();
+        $transport = $handler(
+            new Request('GET', Server::$url.'guzzle-server/read-timeout'),
+            [
+                RequestOptions::READ_TIMEOUT => 1,
+                RequestOptions::STREAM => true,
+            ]
+        )->wait()->getBody()->detach();
+        self::assertSame("sleeping 60 seconds ...\n", \fgets($transport));
+
+        try {
+            self::createResponseFromTransport(['HTTP/1.1 103 Early Hints'], $transport)->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('Timed out while receiving the response headers', $e->getMessage());
+        }
+    }
+
+    /**
+     * @dataProvider malformedHeaderLinesProvider
+     */
+    public function testRejectsMalformedHeaderLineAfterSeveralInterimResponses(string $lines)
+    {
+        try {
+            self::createResponseFromTransport(
+                ['HTTP/1.1 100 Continue'],
+                "HTTP/1.1 200 OK\r\n{$lines}\r\n"
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('An error was encountered while creating the response', $e->getMessage());
+            self::assertSame('HTTP header line is invalid', $e->getPrevious()->getMessage());
+        }
+    }
+
+    public static function malformedHeaderLinesProvider(): iterable
+    {
+        yield 'second status line' => ["Foo: Bar\r\nHTTP/1.1 500 Internal Server Error\r\n"];
+        yield 'whitespace before the colon' => ["Foo : Bar\r\n"];
+        yield 'line of carriage returns' => ["Foo: Bar\r\n\r\r\nBaz: Qux\r\n"];
     }
 
     public function testDoesNotReadPastSwitchingProtocolsResponse()

@@ -235,9 +235,11 @@ class StreamHandler
             [$ver, $status, $reason, $headers] = HeaderProcessor::parseHeaders($hdrs);
 
             // PHP skips only the first interim response.
-            while (self::isInterimStatus($status) && null !== ($next = self::readResponseHeaders($stream))) {
-                [$ver, $status, $reason, $headers] = $next;
+            while (self::isInterimStatus($status)) {
+                [$ver, $status, $reason, $headers] = self::readResponseHeaders($request, $stream);
             }
+        } catch (TransferException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             return $this->rejectResponseCreation($options, $request, $startTime, $e);
         }
@@ -306,30 +308,59 @@ class StreamHandler
      *
      * @param resource $stream
      *
-     * @return array{0:string, 1:int, 2:?string, 3:array}|null
+     * @return array{0:string, 1:int, 2:?string, 3:array}
+     *
+     * @throws RequestException when the block is incomplete.
      */
-    private static function readResponseHeaders($stream): ?array
+    private static function readResponseHeaders(RequestInterface $request, $stream): array
     {
         $lines = [];
-        $chunked = false;
 
-        // A line that was cut off must not pass for a header.
-        while (false !== ($line = \fgets($stream)) && "\n" === \substr($line, -1) && '' !== ($line = \rtrim($line, "\r\n"))) {
-            $parts = \explode(':', Psr7\Utils::asciiToLower($line), 2);
+        do {
+            $line = \fgets($stream);
+            if (false === $line || "\n" !== \substr($line, -1)) {
+                $meta = \stream_get_meta_data($stream);
 
-            // PHP hides the header line it dechunks for.
-            if ($parts[0] === 'transfer-encoding' && \strncmp(\ltrim($parts[1] ?? '', " \t"), 'chunked', 7) === 0) {
-                $chunked = true;
-            } else {
+                // A TLS transport keeps timed_out set after an earlier timeout.
+                throw !empty($meta['eof']) || empty($meta['timed_out'])
+                    ? new RequestException('The connection closed before a complete response header block was received', $request)
+                    : new RequestException('Timed out while receiving the response headers', $request);
+            }
+
+            // Only the line ending is removed, so a stray CR stays visible.
+            $line = (string) \substr($line, 0, "\r\n" === \substr($line, -2) ? -2 : -1);
+            if ('' !== $line) {
+                // PHP validates the header lines it reads itself.
+                if ($lines !== [] && !HeaderProcessor::isValidHeaderFieldLine($line)) {
+                    throw new \RuntimeException('HTTP header line is invalid');
+                }
+
                 $lines[] = $line;
             }
-        }
-
-        if ($lines === []) {
-            return null;
-        }
+        } while ('' !== $line || $lines === []);
 
         $parsed = HeaderProcessor::parseHeaders($lines);
+        $chunked = false;
+
+        // PHP hides the header line it dechunks for.
+        foreach ($parsed[3] as $name => $values) {
+            if (Psr7\Utils::asciiToLower((string) $name) !== 'transfer-encoding') {
+                continue;
+            }
+
+            $parsed[3][$name] = [];
+            foreach ($values as $value) {
+                if (\strncasecmp((string) $value, 'chunked', 7) === 0) {
+                    $chunked = true;
+                } else {
+                    $parsed[3][$name][] = $value;
+                }
+            }
+
+            if ($parsed[3][$name] === []) {
+                unset($parsed[3][$name]);
+            }
+        }
 
         if ($chunked && !self::isInterimStatus($parsed[1])) {
             \stream_filter_append($stream, 'dechunk', \STREAM_FILTER_READ);
