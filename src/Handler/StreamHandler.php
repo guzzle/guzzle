@@ -251,14 +251,14 @@ final class StreamHandler
             }
 
             $deadline = null;
-            $stream = $this->createStream($request, $options, $body, $deadline);
-            $headers = \stream_get_meta_data($stream)['wrapper_data'];
+            $headers = [];
+            $stream = $this->createStream($request, $options, $body, $deadline, $headers);
 
             return $this->createResponse(
                 $request,
                 $options,
                 $stream,
-                \is_array($headers) ? $headers : [],
+                $headers,
                 $startTime,
                 $deadline
             );
@@ -938,6 +938,8 @@ final class StreamHandler
     }
 
     /**
+     * @param string[] $headers
+     *
      * @return resource
      */
     private function createStream(
@@ -946,7 +948,9 @@ final class StreamHandler
         #[\SensitiveParameter]
         array $options,
         string $body,
-        ?float &$deadline
+        ?float &$deadline,
+        #[\SensitiveParameter]
+        array &$headers
     ) {
         // Report a stream-open failure against the request passed here, not the
         // Connection: close clone built for the wire.
@@ -1037,7 +1041,7 @@ final class StreamHandler
         );
 
         try {
-            $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline, $callerRequest) {
+            $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline, &$headers, $callerRequest) {
                 $deadline = $timeout > 0 ? Clock::now() + $timeout / 1000 : null;
 
                 // Blank the from ini setting for the transfer so ambient
@@ -1070,6 +1074,9 @@ final class StreamHandler
                 if (\stream_get_meta_data($resource)['eof']) {
                     throw new NetworkException('The connection closed before a complete response header block was received', $callerRequest);
                 }
+
+                // Any further header blocks are read under the context timeout.
+                $headers = self::readResponseHeaders($callerRequest, $resource, $deadline);
 
                 // Arm reads with the idle timeout, replacing the context
                 // value the deadline may have tightened; -1 disables it.
@@ -1110,6 +1117,61 @@ final class StreamHandler
         }
 
         return $resource;
+    }
+
+    /**
+     * Returns the header lines of the response. PHP's HTTP wrapper skips only
+     * the first interim response, so the ones that follow it are read past
+     * here.
+     *
+     * @param resource $stream
+     *
+     * @return string[]
+     *
+     * @throws NetworkException when no complete final response follows.
+     */
+    private static function readResponseHeaders(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        $stream,
+        ?float $deadline
+    ): array {
+        $block = \stream_get_meta_data($stream)['wrapper_data'];
+        /** @var string[] $block */
+        $block = \is_array($block) ? $block : [];
+
+        while (true) {
+            try {
+                [, $status] = HeaderProcessor::parseHeaders($block);
+            } catch (\RuntimeException $e) {
+                // Left for createResponse() to reject.
+                return $block;
+            }
+
+            if ($status >= 200 || $status === 101) {
+                return $block;
+            }
+
+            $block = [];
+            do {
+                $line = $deadline === null || Clock::now() < $deadline ? \fgets($stream) : false;
+                if ($line === false || \substr($line, -1) !== "\n") {
+                    $closed = \stream_get_meta_data($stream)['eof'];
+                    \fclose($stream);
+
+                    throw $closed
+                        ? new NetworkException('The connection closed before a complete response header block was received', $request)
+                        : new NetworkTimeoutException('Timed out while receiving the response headers', $request);
+                }
+
+                // Only the line ending is removed: the header parser reads
+                // leading whitespace as a fold, and a stray CR stays visible.
+                $line = (string) \substr($line, 0, \substr($line, -2) === "\r\n" ? -2 : -1);
+                if ($line !== '') {
+                    $block[] = $line;
+                }
+            } while ($line !== '' || $block === []);
+        }
     }
 
     /**

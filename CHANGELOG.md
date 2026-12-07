@@ -14,6 +14,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 ### Fixed
 
 - Stop libcurl resending streamed request bodies without rewinding them
+- Fix the stream handler returning a 1xx response after several interim responses
 
 
 ## 8.6.5 - Upcoming

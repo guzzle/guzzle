@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GuzzleHttp\Tests\Handler;
 
+use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\ConnectTimeoutException;
 use GuzzleHttp\Exception\InvalidArgumentException;
@@ -13,12 +14,14 @@ use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Exception\ResponseTimeoutException;
 use GuzzleHttp\Exception\ResponseTransferException;
+use GuzzleHttp\Exception\ServerException;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Handler\Clock;
 use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\Handler\StreamTlsSessionCache;
 use GuzzleHttp\Handler\TlsVersion;
 use GuzzleHttp\Handler\TransferByteCounter;
+use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Multiplexing;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\ProxyOptions;
@@ -2083,6 +2086,104 @@ class StreamHandlerTest extends TestCase
 
         self::assertSame(204, $response->getStatusCode());
         self::assertSame('', (string) $response->getBody());
+    }
+
+    /**
+     * @dataProvider interimResponsesProvider
+     */
+    public function testReturnsFinalResponseAfterSeveralInterimResponses(string $bytes, bool $stream): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes($bytes);
+        $handler = new StreamHandler();
+        $statuses = [];
+        $response = $handler(new Request('GET', Server::$url), [
+            'stream' => $stream,
+            'on_headers' => static function (ResponseInterface $response) use (&$statuses): void {
+                $statuses[] = $response->getStatusCode();
+            },
+        ])->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('OK', $response->getReasonPhrase());
+        self::assertFalse($response->hasHeader('Link'));
+        self::assertSame(0, $response->getBody()->tell());
+        self::assertSame('hello', (string) $response->getBody());
+        self::assertSame([200], $statuses);
+    }
+
+    public static function interimResponsesProvider(): iterable
+    {
+        $continue = "HTTP/1.1 100 Continue\r\n\r\n";
+        $processing = "HTTP/1.1 102 Processing\r\n\r\n";
+        $earlyHints = "HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\n";
+        $responses = [
+            'two 103' => $earlyHints.$earlyHints."HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+            '100, then 103' => $continue.$earlyHints."HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+            'two 103, then a blank line' => $earlyHints.$earlyHints."\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+            'two 103, bare line feeds' => $earlyHints.$earlyHints."HTTP/1.1 200 OK\nContent-Length: 5\n\nhello",
+            'four 102' => \str_repeat($processing, 4)."HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+            'two 100, chunked' => $continue.$continue."HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
+        ];
+
+        foreach ($responses as $name => $bytes) {
+            yield $name.', buffered' => [$bytes, false];
+            yield $name.', streamed' => [$bytes, true];
+        }
+    }
+
+    public function testHttpErrorsApplyToFinalResponseAfterSeveralInterimResponses(): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes("HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 500 Internal Server Error\r\nContent-Length: 5\r\n\r\nerror");
+        $client = new Client(['handler' => HandlerStack::create(new StreamHandler())]);
+
+        try {
+            $client->send(new Request('GET', Server::$url));
+            self::fail('Expected ServerException');
+        } catch (ServerException $e) {
+            self::assertSame(500, $e->getResponse()->getStatusCode());
+            self::assertSame('error', (string) $e->getResponse()->getBody());
+        }
+    }
+
+    public function testSwitchingProtocolsResponseStaysFinalAfterInterimResponses(): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes("HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 101 Switching Protocols\r\nUpgrade: test\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+        $handler = new StreamHandler();
+        $response = $handler(new Request('GET', Server::$url), [])->wait();
+
+        self::assertSame(101, $response->getStatusCode());
+        self::assertSame('test', $response->getHeaderLine('Upgrade'));
+        self::assertSame('', (string) $response->getBody());
+    }
+
+    public function testUnfoldsResponseHeaderLinesAfterSeveralInterimResponses(): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes("HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r\nX-Foo: bar\r\n Set-Cookie: a=b\r\n \r\n\tbaz\r\nContent-Length: 5\r\n\r\nhello");
+        $handler = new StreamHandler();
+        $response = $handler(new Request('GET', Server::$url), [])->wait();
+
+        self::assertSame(['X-Foo' => ['bar Set-Cookie: a=b baz'], 'Content-Length' => ['5']], $response->getHeaders());
+        self::assertSame('hello', (string) $response->getBody());
+    }
+
+    public function testRejectsMalformedHeaderLineAfterSeveralInterimResponses(): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes("HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r\nFoo: Bar\r\n\r\r\nBaz: Qux\r\n\r\n");
+        $handler = new StreamHandler();
+
+        try {
+            $handler(new Request('GET', Server::$url), [])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('An error was encountered while creating the response', $e->getMessage());
+            self::assertInstanceOf(\RuntimeException::class, $e->getPrevious());
+            self::assertSame('HTTP header line is invalid', $e->getPrevious()->getMessage());
+        }
     }
 
     public function testAutomaticallyDecompressGzip(): void
@@ -6588,6 +6689,31 @@ class StreamHandlerTest extends TestCase
         self::assertLessThan(5, Clock::now() - $start);
     }
 
+    /**
+     * @dataProvider responseHeaderTimeoutProvider
+     */
+    public function testTimeoutRejectsInterimResponsesWithoutFinalResponse(string $option): void
+    {
+        Server::flush();
+        Server::enqueueRawByteParts(["HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 103 Early Hints\r\n\r\n", 3000]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+
+        try {
+            $handler($request, [$option => 0.5])->wait();
+            self::fail('Expected NetworkTimeoutException');
+        } catch (NetworkTimeoutException $e) {
+            self::assertSame($request, $e->getRequest());
+            self::assertSame('Timed out while receiving the response headers', $e->getMessage());
+        }
+    }
+
+    public static function responseHeaderTimeoutProvider(): iterable
+    {
+        yield 'timeout' => [RequestOptions::TIMEOUT];
+        yield 'read_timeout' => [RequestOptions::READ_TIMEOUT];
+    }
+
     public function testNestedRequestDoesNotClearResponseDeadline(): void
     {
         $this->queueRes();
@@ -6697,8 +6823,13 @@ class StreamHandlerTest extends TestCase
 
     public static function cutOffResponseHeadersProvider(): iterable
     {
+        $earlyHints = "HTTP/1.1 103 Early Hints\r\n\r\n";
+
         yield 'inside a header line' => ["HTTP/1.1 200 OK\r\nFoo: Ba"];
         yield 'before the empty line' => ["HTTP/1.1 200 OK\r\nFoo: Bar\r\n"];
+        yield 'after two interim responses' => [$earlyHints.$earlyHints];
+        yield 'before the empty line, after two interim responses' => [$earlyHints.$earlyHints."HTTP/1.1 200 OK\r\nFoo: Bar\r\n"];
+        yield 'inside the empty line, after two interim responses' => [$earlyHints.$earlyHints."HTTP/1.1 200 OK\r\nFoo: Bar\r\n\r"];
     }
 
     public function testRejectsNonHttpSchemes(): void
