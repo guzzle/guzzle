@@ -1123,6 +1123,8 @@ final class CurlFactory implements CurlFactoryInterface
         if ($easy->bodyRewindSkipped) {
             // The failure libcurl did not report.
             $easy->errno = self::CURLE_SEND_FAIL_REWIND;
+            // The resent request may have drawn an interim response by now.
+            $easy->response = $easy->response ?? $easy->clearedResponse;
         }
 
         /** @var (callable(TransferStats): mixed)|null $onStats */

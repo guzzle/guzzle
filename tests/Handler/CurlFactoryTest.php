@@ -6129,6 +6129,59 @@ class CurlFactoryTest extends TestCase
         self::assertEquals('200', $res->getStatusCode());
     }
 
+    public function testFailsWithChallengeWhenCurlResendsBodyWithoutRewindingAfterInterimResponse(): void
+    {
+        $callHandler = false;
+
+        $fn = static function (RequestInterface $r, array $options) use (&$callHandler): P\PromiseInterface {
+            $callHandler = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $bd = Psr7\FnStream::decorate(Psr7\Utils::streamFor('test'), [
+            'getSize' => static function (): ?int {
+                return null;
+            },
+        ]);
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], $bd), []);
+        $read = $_SERVER['_curl'][\CURLOPT_READFUNCTION];
+
+        self::assertSame('te', $read($easy->handle, null, 2));
+        $header = self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Basic realm=\"fixture\"\r\n",
+            "\r\n",
+        ]);
+        $challenge = $easy->response;
+        self::assertNotNull($challenge);
+        // The request libcurl resends draws interim responses of its own
+        // before the body is read again.
+        $easy->handle = self::createRedirectedHandle();
+        $header($easy->handle, "HTTP/1.1 103 Early Hints\r\n");
+        $header($easy->handle, "\r\n");
+        $header($easy->handle, "HTTP/1.1 100 Continue\r\n");
+        $header($easy->handle, "\r\n");
+        self::assertNull($easy->response);
+        self::assertSame(0x10000000, $read($easy->handle, null, 2));
+
+        $easy->errno = \CURLE_ABORTED_BY_CALLBACK;
+
+        try {
+            CurlFactory::finish($fn, $easy, $factory)->wait();
+
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertSame($challenge, $e->getResponse());
+            self::assertStringContainsString('cURL error 65', $e->getMessage());
+            self::assertStringContainsString('The request was not retried because a retry replays the same challenge', $e->getMessage());
+        }
+
+        self::assertFalse($callHandler);
+    }
+
     public function testAllowsCurlToResendBodyWhenNoBytesWereRead(): void
     {
         $bd = Psr7\FnStream::decorate(Psr7\Utils::streamFor(''), [
@@ -6847,6 +6900,36 @@ class CurlFactoryTest extends TestCase
         $request = new Psr7\Request('GET', Server::$url);
         $easy = $factory->create($request, []);
         $easy->headers = ['HTTP/1.1 103 Early Hints', 'Link: </a.css>; rel=preload'];
+        $easy->createResponse();
+        self::assertNull($easy->response);
+        $easy->errno = \CURLE_GOT_NOTHING;
+
+        $promise = CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        );
+
+        try {
+            $promise->wait();
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
+            self::assertInstanceOf(NetworkExceptionInterface::class, $e);
+            self::assertNotInstanceOf(RequestExceptionInterface::class, $e);
+            self::assertSame($request, $e->getRequest());
+        }
+    }
+
+    public function testInterimResponseAfterResponseFollowedByEmptyReplyIsNetworkException(): void
+    {
+        $factory = new CurlFactory(1);
+        $request = new Psr7\Request('GET', Server::$url);
+        $easy = $factory->create($request, []);
+        $easy->headers = ['HTTP/1.1 401 Unauthorized', 'WWW-Authenticate: Basic realm="fixture"'];
+        $easy->createResponse();
+        self::assertNotNull($easy->response);
+        $easy->headers = ['HTTP/1.1 100 Continue'];
         $easy->createResponse();
         self::assertNull($easy->response);
         $easy->errno = \CURLE_GOT_NOTHING;
