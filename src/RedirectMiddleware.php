@@ -107,8 +107,12 @@ class RedirectMiddleware
      *
      * @internal
      */
-    public static function handlesResponse(array $options, int $statusCode, array $headers): bool
-    {
+    public static function handlesResponse(
+        #[\SensitiveParameter]
+        array $options,
+        int $statusCode,
+        array $headers
+    ): bool {
         if (empty($options['__guzzle_handles_redirects']) || !self::isRedirectStatusCode($statusCode)) {
             return false;
         }

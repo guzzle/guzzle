@@ -2193,10 +2193,10 @@ While `allow_redirects` is enabled, the built-in handlers keep the body of a
 redirect response, meaning a 301, 302, 303, 307, or 308 response with a
 `Location` header, out of the sink, and a string path sink is not opened for it.
 That body is available from the response passed to `on_redirect`, and from the
-exception that Guzzle throws when it does not follow the redirect, for example
-because the `max` limit was reached. When `allow_redirects` is `false`, or its
-`max` is `0`, a redirect response is the final response and its body is written
-to the sink.
+`ResponseException` that Guzzle throws when it does not follow the redirect, for
+example because the `max` limit was reached. When `allow_redirects` is `false`,
+or its `max` is `0`, a redirect response is the final response and its body is
+written to the sink.
 
 Digest authentication buffers intermediate challenge bodies away from a
 configured sink. A terminal 401 response, such as authentication failure or no
