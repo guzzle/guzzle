@@ -1398,7 +1398,7 @@ final class StreamHandler
             return;
         }
 
-        // PHP caps a proxy tunnel at TLS 1.2 unless a maximum is set.
+        // PHP caps a proxy tunnel at TLS 1.2 by default.
         $context['ssl']['max_proto_version'] = \STREAM_CRYPTO_PROTO_TLSv1_3;
     }
 
