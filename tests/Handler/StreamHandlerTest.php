@@ -6690,6 +6690,8 @@ class StreamHandlerTest extends TestCase
         } catch (NetworkException $e) {
             self::assertSame($request, $e->getRequest());
             self::assertSame('The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNotInstanceOf(ConnectException::class, $e);
+            self::assertNotInstanceOf(NetworkTimeoutException::class, $e);
         }
     }
 
