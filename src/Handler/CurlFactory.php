@@ -1153,6 +1153,20 @@ class CurlFactory implements CurlFactoryInterface
         $ctx[self::CURL_VERSION_STR] = CurlVersion::getVersion() ?? '';
         $factory->release($easy);
 
+        if ($easy->bodyRewindSkipped && (\PHP_VERSION_ID < 80117 || (\PHP_VERSION_ID >= 80200 && \PHP_VERSION_ID < 80204))) {
+            // Before PHP 8.1.17 and 8.2.4, ext-curl took the read callback's
+            // abort for the end of the body
+            // (https://github.com/php/php-src/pull/10607), so the request may
+            // have gone out again with an empty body. A retry would follow a
+            // request the server may have processed.
+            $ctx['error'] = 'libcurl restarted the request without rewinding the '
+                .'request body, which PHP before 8.1.17 and 8.2.4 cannot stop. '
+                .'The request was not retried because the server may have '
+                .'processed it with an empty body.';
+
+            return self::createRejection($easy, $ctx);
+        }
+
         // Retry when nothing was received or when curl failed to rewind. A
         // response that was cut off is not retried, as the server had started
         // to answer.
