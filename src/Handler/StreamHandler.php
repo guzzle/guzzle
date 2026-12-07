@@ -1173,7 +1173,7 @@ final class StreamHandler
     ): void {
         foreach ($options as $key => $value) {
             if ($key === 'crypto_method') {
-                $this->applyCryptoMethodOption($context, $value);
+                $this->applyCryptoMethodOption($request, $context, $value);
             } elseif ($key === 'crypto_method_max') {
                 $this->applyCryptoMethodMaxOption($context, $value);
             } elseif ($key === 'verify') {
@@ -1876,9 +1876,20 @@ final class StreamHandler
      */
     private function applyCryptoMethodOption(
         #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
         array &$context,
         $value
     ): void {
+        // PHP lowers a TLS 1.3 minimum to TLS 1.2 when built without TLS 1.3.
+        if (
+            $value === \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT
+            && 'https' === $request->getUri()->getScheme()
+            && !TlsVersion::streamSupportsTls13()
+        ) {
+            throw new RequestException('Invalid crypto_method request option: TLS 1.3 not supported by your version of PHP', $request);
+        }
+
         $context['ssl']['min_proto_version'] = TlsVersion::streamProtocolVersion('crypto_method', $value);
     }
 

@@ -601,7 +601,7 @@ expected types.
 A few build- or version-specific rejections that previously threw
 `InvalidArgumentException` now throw `RequestException`, matching how the
 HTTP-version capability checks already behave: requesting `crypto_method` TLS
-1.3 on a libcurl built without it, and a stream-handler proxy whose raw
+1.3 on a libcurl or PHP built without it, and a stream-handler proxy whose raw
 transport this PHP build's `stream_get_transports()` does not provide (for
 example `tls://` on a build without OpenSSL). The same input works on another
 build, so it is a request failure rather than a caller error; a scheme invalid

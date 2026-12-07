@@ -120,7 +120,8 @@ final class RequestOptions
      *
      * This setting must be set to one of the
      * ``STREAM_CRYPTO_METHOD_TLS*_CLIENT`` constants. cURL 7.52.0 or higher
-     * is required to use TLS 1.3 with the cURL handler.
+     * is required to use TLS 1.3 with the cURL handler, and a PHP build with
+     * TLS 1.3 support to use it with the stream handler.
      */
     public const CRYPTO_METHOD = 'crypto_method';
 
