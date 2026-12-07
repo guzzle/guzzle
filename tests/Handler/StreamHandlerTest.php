@@ -2170,10 +2170,13 @@ class StreamHandlerTest extends TestCase
         self::assertSame('hello', (string) $response->getBody());
     }
 
-    public function testRejectsMalformedHeaderLineAfterSeveralInterimResponses(): void
+    /**
+     * @dataProvider malformedHeaderLinesProvider
+     */
+    public function testRejectsMalformedHeaderLineAfterSeveralInterimResponses(string $bytes): void
     {
         Server::flush();
-        Server::enqueueRawBytes("HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r\nFoo: Bar\r\n\r\r\nBaz: Qux\r\n\r\n");
+        Server::enqueueRawBytes($bytes);
         $handler = new StreamHandler();
 
         try {
@@ -2184,6 +2187,14 @@ class StreamHandlerTest extends TestCase
             self::assertInstanceOf(\RuntimeException::class, $e->getPrevious());
             self::assertSame('HTTP header line is invalid', $e->getPrevious()->getMessage());
         }
+    }
+
+    public static function malformedHeaderLinesProvider(): iterable
+    {
+        $earlyHints = "HTTP/1.1 103 Early Hints\r\n\r\n";
+
+        yield 'line of carriage returns' => [$earlyHints.$earlyHints."HTTP/1.1 200 OK\r\nFoo: Bar\r\n\r\r\nBaz: Qux\r\n\r\n"];
+        yield 'line before the status line' => [$earlyHints.$earlyHints."junk\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello"];
     }
 
     public function testAutomaticallyDecompressGzip(): void
@@ -7223,7 +7234,7 @@ class StreamHandlerTest extends TestCase
             $method->setAccessible(true);
         }
 
-        return $method->invoke($handler, $request, $options, $stream, $headers, Clock::now(), null);
+        return $method->invoke($handler, $request, $options, $stream, 0, $headers, Clock::now(), null);
     }
 
     public function testProtocolsOptionRejectsDisallowedStreamScheme(): void

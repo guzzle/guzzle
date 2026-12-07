@@ -258,6 +258,7 @@ final class StreamHandler
                 $request,
                 $options,
                 $stream,
+                (int) \ftell($stream),
                 $headers,
                 $startTime,
                 $deadline
@@ -420,6 +421,7 @@ final class StreamHandler
         #[\SensitiveParameter]
         array $options,
         $stream,
+        int $offset,
         #[\SensitiveParameter]
         array $hdrs,
         ?float $startTime,
@@ -464,7 +466,7 @@ final class StreamHandler
             $stream = self::createDeadlineSource($stream, $resource, $deadline, $options);
         }
         if ($chunked || !empty($options['stream'])) {
-            $stream = new TransportStream($stream);
+            $stream = new TransportStream($stream, $offset);
         }
         if ($chunked) {
             $stream = new ChunkedBodyStream($stream);
@@ -1076,7 +1078,14 @@ final class StreamHandler
                 }
 
                 // Any further header blocks are read under the context timeout.
-                $headers = self::readResponseHeaders($callerRequest, $resource, $deadline);
+                try {
+                    $headers = self::readResponseHeaders($callerRequest, $resource, $deadline);
+                } catch (\Throwable $e) {
+                    // The exception's trace would keep the connection open.
+                    \fclose($resource);
+
+                    throw $e;
+                }
 
                 // Arm reads with the idle timeout, replacing the context
                 // value the deadline may have tightened; -1 disables it.
@@ -1156,17 +1165,14 @@ final class StreamHandler
             do {
                 $line = $deadline === null || Clock::now() < $deadline ? \fgets($stream) : false;
                 if ($line === false || \substr($line, -1) !== "\n") {
-                    $closed = \stream_get_meta_data($stream)['eof'];
-                    \fclose($stream);
-
-                    throw $closed
+                    throw \stream_get_meta_data($stream)['eof']
                         ? new NetworkException('The connection closed before a complete response header block was received', $request)
                         : new NetworkTimeoutException('Timed out while receiving the response headers', $request);
                 }
 
                 // Only the line ending is removed: the header parser reads
                 // leading whitespace as a fold, and a stray CR stays visible.
-                $line = (string) \substr($line, 0, \substr($line, -2) === "\r\n" ? -2 : -1);
+                $line = \substr($line, 0, \substr($line, -2) === "\r\n" ? -2 : -1);
                 if ($line !== '') {
                     $block[] = $line;
                 }
