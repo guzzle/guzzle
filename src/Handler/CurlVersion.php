@@ -49,6 +49,13 @@ final class CurlVersion
     // connection.
     private const REQUIRED_MULTIPLEX_VERSION = '8.14.0';
 
+    // libcurl 8.7.0 and 8.7.1 chunk-encode an HTTP/2 upload when given a
+    // Transfer-Encoding: chunked header (curl #13229). A build of a git tag,
+    // such as PHP's own for Windows, reports a -DEV version.
+    private const HTTP2_CHUNKED_HEADER_REGRESSION = '8.7.0-DEV';
+
+    private const HTTP2_CHUNKED_HEADER_RESTORED = '8.8.0-DEV';
+
     // curl 7.52.0 introduced HTTPS proxy support, advertised by a feature bit
     // (a build can meet the version yet lack the feature). Earlier libcurl
     // mishandles an https:// proxy: before 7.50.2 it silently downgrades to a
@@ -197,6 +204,18 @@ final class CurlVersion
             && $version !== null
             && self::supportsHttp2()
             && \version_compare($version, self::REQUIRED_MULTIPLEX_VERSION, '>=');
+    }
+
+    public static function supportsChunkedHeaderOverHttp2(): bool
+    {
+        $version = self::getVersion();
+
+        if ($version === null) {
+            return false;
+        }
+
+        return \version_compare($version, self::HTTP2_CHUNKED_HEADER_REGRESSION, '<')
+            || \version_compare($version, self::HTTP2_CHUNKED_HEADER_RESTORED, '>=');
     }
 
     public static function supportsHttpsProxy(): bool

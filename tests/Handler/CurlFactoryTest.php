@@ -5759,6 +5759,36 @@ class CurlFactoryTest extends TestCase
         self::assertNotContains('CONTENT-LENGTH: 1', $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
     }
 
+    public function testRemovesChunkedHeaderFromHttp2UploadOnAffectedCurlVersion(): void
+    {
+        if (!\defined('CURL_SSLVERSION_TLSv1_2') || !\defined('CURL_VERSION_HTTP2') || !\defined('CURL_VERSION_SSL')) {
+            self::markTestSkipped('HTTP/2 cURL constants are unavailable.');
+        }
+
+        $features = \CURL_VERSION_HTTP2 | \CURL_VERSION_SSL;
+        $body = new Psr7\PumpStream(static function () {
+            return false;
+        });
+        $request = new Psr7\Request('PUT', Server::$url, ['Transfer-Encoding' => 'chunked'], $body, '2.0');
+        $factory = new CurlFactory(3);
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.7.1', 'features' => $features]);
+
+        try {
+            $factory->release($factory->create($request, []));
+            self::assertTrue($_SERVER['_curl'][\CURLOPT_UPLOAD]);
+            self::assertNotContains('Transfer-Encoding: chunked', $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
+
+            $factory->release($factory->create($request->withProtocolVersion('1.1'), []));
+            self::assertContains('Transfer-Encoding: chunked', $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
+
+            self::setCurlVersionInfo(['version' => '8.8.0', 'features' => $features]);
+            $factory->release($factory->create($request, []));
+            self::assertContains('Transfer-Encoding: chunked', $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+    }
+
     public function testSendsPostWithNoBodyOrDefaultContentType()
     {
         Server::flush();

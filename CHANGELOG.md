@@ -18,6 +18,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the cURL handlers returning an earlier response when the next is cut off
 - Stop the cURL handlers replaying unanswered tunneled requests
 - Fix the cURL handlers returning a proxy's CONNECT response as the result
+- Stop libcurl 8.7.0 and 8.7.1 chunk-encoding HTTP/2 request bodies
 
 
 ## 7.17.5 - Upcoming

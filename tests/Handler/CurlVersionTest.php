@@ -217,6 +217,35 @@ class CurlVersionTest extends TestCase
         }
     }
 
+    public function testSupportsChunkedHeaderOverHttp2UsesRegressionWindow(): void
+    {
+        $previous = self::setCurlVersionInfo(['version' => '8.6.0', 'features' => 0]);
+
+        try {
+            self::assertTrue(CurlVersion::supportsChunkedHeaderOverHttp2());
+
+            self::setCurlVersionInfo(['version' => '8.7.0-DEV', 'features' => 0]);
+            self::assertFalse(CurlVersion::supportsChunkedHeaderOverHttp2());
+
+            self::setCurlVersionInfo(['version' => '8.7.0', 'features' => 0]);
+            self::assertFalse(CurlVersion::supportsChunkedHeaderOverHttp2());
+
+            self::setCurlVersionInfo(['version' => '8.7.1', 'features' => 0]);
+            self::assertFalse(CurlVersion::supportsChunkedHeaderOverHttp2());
+
+            self::setCurlVersionInfo(['version' => '8.8.0-DEV', 'features' => 0]);
+            self::assertTrue(CurlVersion::supportsChunkedHeaderOverHttp2());
+
+            self::setCurlVersionInfo(['version' => '8.8.0', 'features' => 0]);
+            self::assertTrue(CurlVersion::supportsChunkedHeaderOverHttp2());
+
+            self::setCurlVersionInfo(false);
+            self::assertFalse(CurlVersion::supportsChunkedHeaderOverHttp2());
+        } finally {
+            self::setCurlVersionInfo($previous);
+        }
+    }
+
     public function testSupportsHttpsProxyUsesMinimumVersionAndFeature(): void
     {
         $httpsProxyFeature = \defined('CURL_VERSION_HTTPS_PROXY') ? \CURL_VERSION_HTTPS_PROXY : (1 << 21);

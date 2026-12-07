@@ -2344,6 +2344,11 @@ class CurlFactory implements CurlFactoryInterface
                 $conf[\CURLOPT_INFILESIZE] = $size;
                 $this->removeHeader('Content-Length', $conf);
             }
+            $version = $request->getProtocolVersion();
+            if (('2' === $version || '2.0' === $version) && !CurlVersion::supportsChunkedHeaderOverHttp2()) {
+                // libcurl adds its own if the request falls back to HTTP/1.1.
+                $this->removeHeader('Transfer-Encoding', $conf);
+            }
             $body = $request->getBody();
             if ($body->isSeekable()) {
                 $body->rewind();
