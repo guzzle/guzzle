@@ -6095,6 +6095,10 @@ class CurlFactoryTest extends TestCase
 
     public function testRetriesWhenCurlResendsBodyWithoutRewinding(): void
     {
+        if (\PHP_VERSION_ID < 80117 || (\PHP_VERSION_ID >= 80200 && \PHP_VERSION_ID < 80204)) {
+            self::markTestSkipped('The read callback cannot abort a transfer on this PHP version.');
+        }
+
         $callHandler = false;
 
         $fn = static function (RequestInterface $r, array $options) use (&$callHandler): P\PromiseInterface {
@@ -6127,6 +6131,59 @@ class CurlFactoryTest extends TestCase
         self::assertTrue($callHandler);
         self::assertSame(0, $bd->tell());
         self::assertEquals('200', $res->getStatusCode());
+    }
+
+    public function testDoesNotRetryWhenCurlResendsBodyWithoutRewindingAndReadCallbackCannotAbort(): void
+    {
+        if (\PHP_VERSION_ID >= 80204 || (\PHP_VERSION_ID >= 80117 && \PHP_VERSION_ID < 80200)) {
+            self::markTestSkipped('The read callback can abort a transfer on this PHP version.');
+        }
+
+        $callHandler = false;
+        $stats = [];
+
+        $fn = static function (RequestInterface $r, array $options) use (&$callHandler): P\PromiseInterface {
+            $callHandler = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $bd = Psr7\FnStream::decorate(Psr7\Utils::streamFor('test'), [
+            'getSize' => static function (): ?int {
+                return null;
+            },
+        ]);
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], $bd), [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats[] = $transferStats->getHandlerErrorData();
+            },
+        ]);
+        $read = $_SERVER['_curl'][\CURLOPT_READFUNCTION];
+        $progress = $_SERVER['_curl'][self::progressCallbackOption()];
+
+        self::assertSame('te', $read($easy->handle, null, 2));
+        $easy->handle = self::createRedirectedHandle();
+        // PHP takes this for the end of the body, so the request goes out
+        // again with an empty body before the progress callback stops it.
+        self::assertSame(0x10000000, $read($easy->handle, null, 2));
+        self::assertSame(1, $progress($easy->handle, 0, 0, 0, 0));
+
+        $easy->errno = \CURLE_ABORTED_BY_CALLBACK;
+
+        try {
+            CurlFactory::finish($fn, $easy, $factory)->wait();
+
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 65', $e->getMessage());
+            self::assertStringContainsString('The request was not retried because the server may have processed it with an empty body', $e->getMessage());
+        }
+
+        self::assertFalse($callHandler);
+        self::assertSame([65], $stats);
+        self::assertFalse(isset($easy->handle));
     }
 
     public function testFailsWithChallengeWhenCurlResendsBodyWithoutRewindingAfterInterimResponse(): void
@@ -6198,6 +6255,24 @@ class CurlFactoryTest extends TestCase
         $easy->handle = self::createRedirectedHandle();
         self::assertSame('', $read($easy->handle, null, 2));
         self::assertFalse($easy->bodyRewindSkipped);
+    }
+
+    public function testStopsCurlResendingBodyThatWasReadToItsDeclaredLength(): void
+    {
+        $bd = Psr7\FnStream::decorate(Psr7\Utils::streamFor('test'), [
+            'getSize' => static function (): ?int {
+                return null;
+            },
+        ]);
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Content-Length' => '4'], $bd), []);
+        $read = $_SERVER['_curl'][\CURLOPT_READFUNCTION];
+
+        self::assertSame('test', $read($easy->handle, null, 4));
+        $easy->handle = self::createRedirectedHandle();
+        self::assertSame(0x10000000, $read($easy->handle, null, 4));
+        self::assertTrue($easy->bodyRewindSkipped);
     }
 
     public function testHoldsTheEasyHandleOutOfThePoolUntilTheRetryIsDispatched(): void
