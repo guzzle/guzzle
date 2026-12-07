@@ -2669,6 +2669,30 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    /**
+     * @dataProvider cutOffResponseHeadersProvider
+     */
+    public function testRejectsResponseHeadersCutOffByConnectionClose(string $bytes)
+    {
+        Server::flush();
+        Server::enqueueRawBytes($bytes);
+        $handler = new StreamHandler();
+
+        try {
+            $handler(new Request('GET', Server::$url), [])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNull($e->getResponse());
+        }
+    }
+
+    public static function cutOffResponseHeadersProvider(): iterable
+    {
+        yield 'inside a header line' => ["HTTP/1.1 200 OK\r\nFoo: Ba"];
+        yield 'before the empty line' => ["HTTP/1.1 200 OK\r\nFoo: Bar\r\n"];
+    }
+
     public function testHandlesInvalidStatusCodeGracefully()
     {
         $handler = new StreamHandler();
