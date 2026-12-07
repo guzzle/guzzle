@@ -6282,6 +6282,26 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testUnfoldsResponseHeaderLines()
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        try {
+            self::receiveCurlHeaders($easy, [
+                "HTTP/1.1 200 OK\r\n",
+                "X-Foo: bar\r\n",
+                " Set-Cookie: a=b\r\n",
+                "\r\n",
+            ]);
+
+            self::assertNotNull($easy->response);
+            self::assertSame(['X-Foo' => ['bar Set-Cookie: a=b']], $easy->response->getHeaders());
+        } finally {
+            $factory->release($easy);
+        }
+    }
+
     public function testStartsFreshHeaderBlockAfterIntermediateTrailerFields()
     {
         $factory = new CurlFactory(1);

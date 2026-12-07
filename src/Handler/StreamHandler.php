@@ -231,6 +231,17 @@ class StreamHandler
      */
     private function createResponse(RequestInterface $request, array $options, $stream, array $hdrs, ?float $startTime): PromiseInterface
     {
+        // When PHP follows redirects itself, it returns the headers of every hop.
+        if (!empty($options['stream_context']['http']['follow_location'])) {
+            for ($i = \count($hdrs) - 1; $i > 0; --$i) {
+                if (HeaderProcessor::isStatusLineCandidate($hdrs[$i])) {
+                    $hdrs = \array_slice($hdrs, $i);
+
+                    break;
+                }
+            }
+        }
+
         try {
             [$ver, $status, $reason, $headers] = HeaderProcessor::parseHeaders($hdrs);
         } catch (\Throwable $e) {

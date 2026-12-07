@@ -2142,6 +2142,57 @@ class StreamHandlerTest extends TestCase
         self::assertSame(Server::$url.'foo?baz=bar', $response->getBody()->getMetadata('uri'));
     }
 
+    public function testReturnsLastResponseWhenRawStreamContextFollowsRedirects(): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(301, ['Location' => Server::$url.'first', 'Content-Length' => '0']),
+            new Response(302, ['Location' => Server::$url.'second', 'Content-Length' => '0']),
+            new Response(200, ['Foo' => 'Bar', 'Content-Length' => '8'], 'hi there'),
+        ]);
+        $handler = new StreamHandler();
+
+        $deprecation = self::captureDeprecation(static function () use ($handler): void {
+            $response = $handler(
+                new Request('GET', Server::$url),
+                ['stream_context' => ['http' => ['follow_location' => 1]]]
+            )->wait();
+
+            self::assertSame(200, $response->getStatusCode());
+            self::assertSame('Bar', $response->getHeaderLine('Foo'));
+            self::assertFalse($response->hasHeader('Location'));
+            self::assertSame('hi there', (string) $response->getBody());
+        });
+
+        self::assertNotNull($deprecation);
+        self::assertStringContainsString('stream_context.http.follow_location', $deprecation);
+        self::assertCount(3, Server::received());
+    }
+
+    public function testRejectsSecondFinalResponseWhenRawStreamContextDoesNotFollowRedirects(): void
+    {
+        $handler = new StreamHandler();
+        $ref = new \ReflectionObject($handler);
+        $createResponse = $ref->getMethod('createResponse');
+        if (\PHP_VERSION_ID < 80100) {
+            $createResponse->setAccessible(true);
+        }
+
+        $promise = $createResponse->invoke(
+            $handler,
+            new Request('GET', 'http://example.com'),
+            ['stream_context' => ['http' => ['follow_location' => 0]]],
+            \fopen('php://temp', 'r+'),
+            ['HTTP/1.1 302 Found', 'Location: /', 'HTTP/1.1 200 OK'],
+            null
+        );
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('An error was encountered while creating the response');
+
+        $promise->wait();
+    }
+
     public function testEnsuresThatStreamContextIsAnArray()
     {
         $this->expectException(\InvalidArgumentException::class);
