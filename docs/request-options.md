@@ -393,6 +393,11 @@ integer cURL option constants and values are passed to cURL after Guzzle
 applies request options. Raw cURL options that conflict with Guzzle-managed
 request handling are deprecated.
 
+Set `body_as_string` to `true` to have the cURL handlers read the whole request
+body into memory and pass it to libcurl as a string instead of streaming it, so
+that libcurl can send it again by itself where a streamed body may fail with
+cURL error 65.
+
 Raw `CURLOPT_PROXY`, `CURLOPT_NOPROXY`, and `CURLOPT_PRE_PROXY` values must be
 strings, and raw `CURLOPT_PROXYTYPE` values must be integers. Guzzle rejects
 other types rather than classify a value differently from ext-curl. The checks
