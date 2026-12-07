@@ -5,6 +5,7 @@ namespace GuzzleHttp\Tests\Handler;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Handler\StreamHandler;
+use GuzzleHttp\Handler\TlsVersion;
 use GuzzleHttp\Multiplexing;
 use GuzzleHttp\Psr7;
 use GuzzleHttp\Psr7\FnStream;
@@ -1433,12 +1434,108 @@ class StreamHandlerTest extends TestCase
     }
 
     /**
+     * @requires PHP >=7.4
+     */
+    public function testAllowsHttpsCryptoMethodTls13()
+    {
+        if (@\stream_socket_client('tlsv1.3://127.0.0.1:0', $errno, $errstr, 0.0, 0) === false) {
+            self::markTestSkipped('TLS 1.3 requires PHP built with TLS 1.3 support.');
+        }
+
+        $this->expectException(ConnectException::class);
+
+        $handler = new StreamHandler();
+        $handler(new Request('GET', 'https://127.0.0.1:8125'), [
+            'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
+        ])->wait();
+    }
+
+    /**
+     * @requires PHP >=7.4
+     */
+    public function testStreamSupportsTls13WithDisabledFunctions()
+    {
+        if (!\function_exists('proc_open')) {
+            self::markTestSkipped('Disabling functions requires proc_open().');
+        }
+
+        $process = \proc_open(
+            [\PHP_BINARY, '-d', 'disable_functions=stream_get_transports,stream_socket_client', '-r', 'require $argv[1]; exit(GuzzleHttp\Handler\TlsVersion::streamSupportsTls13() ? 0 : 1);', __DIR__.'/../../src/Handler/TlsVersion.php'],
+            [],
+            $pipes
+        );
+        self::assertIsResource($process);
+
+        self::assertSame(0, \proc_close($process));
+    }
+
+    /**
+     * @requires PHP >=7.4
+     */
+    public function testRejectsHttpsCryptoMethodTls13WhenTls13Unavailable()
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid crypto_method request option: TLS 1.3 not supported by your version of PHP');
+
+        $previous = self::setStreamSupportsTls13(false);
+
+        try {
+            $handler = new StreamHandler();
+            $handler(new Request('GET', 'https://127.0.0.1:8125'), [
+                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
+            ])->wait();
+        } finally {
+            self::setStreamSupportsTls13($previous);
+        }
+    }
+
+    /**
+     * @requires PHP >=7.4
+     *
+     * @dataProvider cryptoMethodWithoutTls13Provider
+     */
+    public function testAllowsCryptoMethodWhenTls13Unavailable(string $uri, string $cryptoMethod)
+    {
+        $this->expectException(ConnectException::class);
+
+        $previous = self::setStreamSupportsTls13(false);
+
+        try {
+            $handler = new StreamHandler();
+            $handler(new Request('GET', $uri), [
+                'crypto_method' => \constant($cryptoMethod),
+            ])->wait();
+        } finally {
+            self::setStreamSupportsTls13($previous);
+        }
+    }
+
+    public static function cryptoMethodWithoutTls13Provider(): iterable
+    {
+        yield 'TLS 1.3 for HTTP' => ['http://127.0.0.1:8125', 'STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT'];
+        yield 'TLS 1.2 for HTTPS' => ['https://127.0.0.1:8125', 'STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT'];
+    }
+
+    private static function setStreamSupportsTls13(?bool $supported): ?bool
+    {
+        $property = new \ReflectionProperty(TlsVersion::class, 'streamSupportsTls13');
+        if (\PHP_VERSION_ID < 80100) {
+            $property->setAccessible(true);
+        }
+
+        $previous = $property->getValue();
+        $property->setValue(null, $supported);
+
+        return $previous;
+    }
+
+    /**
      * @dataProvider tlsHandshakeStreamContextProvider
      */
     public function testCryptoMethodRefusesLowerTlsVersion(array $streamContext)
     {
-        if (!\defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') || !\in_array('tlsv1.3', \stream_get_transports(), true)) {
-            self::markTestSkipped('TLS 1.3 requires PHP 7.4+ linked against OpenSSL 1.1.1+.');
+        if (!\defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') || @\stream_socket_client('tlsv1.3://127.0.0.1:0', $errno, $errstr, 0.0, 0) === false) {
+            self::markTestSkipped('TLS 1.3 requires PHP 7.4+ built with TLS 1.3 support.');
         }
         $this->skipIfTlsHttpServerIsUnavailable();
 

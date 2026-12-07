@@ -8,6 +8,11 @@ namespace GuzzleHttp\Handler;
 final class TlsVersion
 {
     /**
+     * @var bool|null
+     */
+    private static $streamSupportsTls13;
+
+    /**
      * @param mixed $value
      */
     public static function ordinal(string $option, $value): int
@@ -41,6 +46,20 @@ final class TlsVersion
         if (self::ordinal('crypto_method_max', $max) < self::ordinal('crypto_method', $min)) {
             throw new \InvalidArgumentException('Invalid crypto_method_max request option: maximum TLS version must be greater than or equal to crypto_method');
         }
+    }
+
+    /**
+     * PHP built without TLS 1.3 has no tlsv1.3 transport, or has one that
+     * cannot create a client, which is tried here without connecting.
+     */
+    public static function streamSupportsTls13(): bool
+    {
+        if (null === self::$streamSupportsTls13) {
+            self::$streamSupportsTls13 = (!\function_exists('stream_get_transports') || \in_array('tlsv1.3', \stream_get_transports(), true))
+                && (!\function_exists('stream_socket_client') || false !== @\stream_socket_client('tlsv1.3://127.0.0.1:0', $errno, $errstr, 0.0, 0));
+        }
+
+        return self::$streamSupportsTls13;
     }
 
     /**

@@ -518,6 +518,16 @@ class StreamHandler
             throw new \InvalidArgumentException('Invalid crypto_method request option: minimum TLS version control through a proxy is not supported by your version of PHP');
         }
 
+        // PHP lowers a TLS 1.3 minimum to TLS 1.2 when built without TLS 1.3.
+        if (
+            $scheme === 'https'
+            && isset($options['crypto_method'])
+            && TlsVersion::ordinal('crypto_method', $options['crypto_method']) === 13
+            && !TlsVersion::streamSupportsTls13()
+        ) {
+            throw new \InvalidArgumentException('Invalid crypto_method request option: TLS 1.3 not supported by your version of PHP');
+        }
+
         // Microsoft NTLM authentication only supported with curl handler
         if (isset($options['auth'][2]) && 'ntlm' === $options['auth'][2]) {
             throw new \InvalidArgumentException('Microsoft NTLM authentication only supported with curl handler');

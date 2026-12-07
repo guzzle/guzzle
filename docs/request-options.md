@@ -343,7 +343,7 @@ $client->request('GET', '/foo', ['crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2
 ```
 
 > [!NOTE]
-> This setting must be set to one of the `STREAM_CRYPTO_METHOD_TLS*_CLIENT` constants. PHP 7.4 or higher is required in order to use TLS 1.3, and cURL 7.34.0 or higher is required in order to specify a crypto method, with cURL 7.52.0 or higher being required to use TLS 1.3. On the stream handler, PHP 7.3 or higher is required to set a minimum above TLS 1.0 for HTTPS requests sent through a proxy. TLS version options passed to the stream handler through `stream_context` can narrow the allowed versions but cannot lower this minimum.
+> This setting must be set to one of the `STREAM_CRYPTO_METHOD_TLS*_CLIENT` constants. PHP 7.4 or higher is required in order to use TLS 1.3, and cURL 7.34.0 or higher is required in order to specify a crypto method, with cURL 7.52.0 or higher being required to use TLS 1.3. On the stream handler, PHP 7.3 or higher is required to set a minimum above TLS 1.0 for HTTPS requests sent through a proxy, and a PHP build with TLS 1.3 support is required to use TLS 1.3. TLS version options passed to the stream handler through `stream_context` can narrow the allowed versions but cannot lower this minimum.
 
 ## crypto_method_max
 
@@ -1077,6 +1077,8 @@ $client->request('GET', '/', [
 > You can provide proxy URLs that contain a scheme, username, and password. For example, `"http://username:password@192.168.16.1:10"`. The username and password are percent-decoded, so reserved characters and percent signs in them must be percent-encoded.
 
 HTTPS proxies (an `https://` proxy URL, where the connection to the proxy itself is encrypted) require libcurl 7.52.0 or newer built with HTTPS-proxy support. When libcurl lacks that support, it mishandles such a proxy: versions before 7.50.2 silently downgrade it to a plaintext HTTP proxy, and later versions fail at connect time with a cryptic error. To avoid both outcomes, the cURL handlers reject the request up front. They also reject a proxy URL with a malformed scheme, such as one with junk before the scheme, which libcurl would otherwise downgrade to a plaintext HTTP proxy.
+
+The `verify`, `cert`, `cert_type`, `ssl_key`, `ssl_key_type`, `crypto_method` and `crypto_method_max` request options configure the connection to the origin server, also when it is tunneled through a proxy, and not the connection to an HTTPS proxy. The stream handler is the exception for an "http" request sent through a proxy given as an `ssl://` or `tls://` transport: PHP has one TLS configuration for a request, so those options are then used for the connection to the proxy, whose certificate is checked against the request's host name.
 
 The cURL handlers also reject a proxy URL that some libcurl releases silently skip or misread: one whose username or password contains a percent-encoded control character (`%00` through `%1F`), such as the `%0A` left by a secret that ends with a newline, one without a host, one whose host is `.`, one with more than one `@`, and, on libcurl before 7.31.0, one with an empty username. Write an `@` in the credentials as `%40`, and pass credentials that really contain a control character, percent-encoded in the form `username:password`, as the raw `CURLOPT_PROXYUSERPWD` cURL option through the [`curl`](#curl) request option. These rules also apply to the deprecated raw `CURLOPT_PROXY` and `CURLOPT_PRE_PROXY` cURL options.
 
