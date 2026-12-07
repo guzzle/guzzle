@@ -1566,7 +1566,7 @@ final class CurlFactory implements CurlFactoryInterface
                 : new ResponseException($message, $easy->request, $easy->response, $previous);
         } elseif (self::isConnectionError($easy->errno)) {
             $error = new ConnectException($message, $easy->request, $previous);
-        } elseif (self::isNetworkError($easy->errno) || ($easy->errno === 0 && ($ctx['header_size'] ?? 0) > 0)) {
+        } elseif (self::isNetworkError($easy->errno) || ($easy->errno === 0 && $easy->responseBodyBytes === 0 && ($ctx['header_size'] ?? 0) > 0)) {
             // libcurl reports no error when the connection closes after header
             // bytes but before the end of a header block.
             $error = new NetworkException($message, $easy->request, $previous);

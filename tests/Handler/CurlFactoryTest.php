@@ -6368,6 +6368,31 @@ class CurlFactoryTest extends TestCase
         self::assertFalse($called);
     }
 
+    public function testReplyDeliveredAsBodyAfterKeptHeadersIsRequestException(): void
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response(204)]);
+        $fn = static function (RequestInterface $request, array $options): P\PromiseInterface {
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+        \curl_setopt($easy->handle, \CURLOPT_HEADERFUNCTION, static function ($ch, string $h): int {
+            return \strlen($h);
+        });
+        \curl_exec($easy->handle);
+        // libcurl before 7.66.0 delivers a reply that is not HTTP as a body.
+        $easy->responseBodyBytes = 21;
+
+        try {
+            CurlFactory::finish($fn, $easy, $factory)->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+        }
+    }
+
     /**
      * Regression coverage for the CURLE_SEND_FAIL_REWIND (errno 65) arm of
      * shouldRetryFailedRewind()/retryFailedRewind(). libcurl returns errno 65
