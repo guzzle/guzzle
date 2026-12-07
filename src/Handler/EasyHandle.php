@@ -191,15 +191,6 @@ final class EasyHandle
             $encodedContentLength = HeaderProcessor::removeHeader('Content-Length', $headers);
             if ($encodedContentLength !== []) {
                 $headers['x-encoded-content-length'] = $encodedContentLength;
-
-                try {
-                    $bodyLength = $this->sink->getSize();
-                } catch (\Exception $e) {
-                    $bodyLength = null;
-                }
-                if ($bodyLength) {
-                    $headers['Content-Length'] = [(string) $bodyLength];
-                }
             }
         }
 

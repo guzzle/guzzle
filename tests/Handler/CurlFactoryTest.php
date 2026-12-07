@@ -6035,6 +6035,36 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testDoesNotRetryWhenHeadersKeptFromTheHeaderCallbackWereReceived(): void
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response(204)]);
+        $called = false;
+        $fn = static function (RequestInterface $request, array $options) use (&$called): P\PromiseInterface {
+            $called = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), []);
+        // libcurl counts these header bytes but the handle never sees them,
+        // as with a proxy's CONNECT reply.
+        \curl_setopt($easy->handle, \CURLOPT_HEADERFUNCTION, static function ($ch, string $h): int {
+            return \strlen($h);
+        });
+        \curl_exec($easy->handle);
+
+        try {
+            CurlFactory::finish($fn, $easy, $factory)->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+        }
+
+        self::assertFalse($called);
+    }
+
     /**
      * Regression coverage for the CURLE_SEND_FAIL_REWIND (errno 65) arm of
      * shouldRetryFailedRewind()/retryFailedRewind(). libcurl returns errno 65
@@ -7763,6 +7793,28 @@ class CurlFactoryTest extends TestCase
             self::assertNotNull($easy->response, '101 is kept as a response');
             self::assertSame(101, $easy->response->getStatusCode());
             self::assertSame([101], $statuses, 'on_headers fires for a 101 response');
+        } finally {
+            if (\array_key_exists('handle', \get_object_vars($easy))) {
+                $factory->release($easy);
+            }
+        }
+    }
+
+    public function testUnfoldsResponseHeaderLines(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        try {
+            self::receiveCurlHeaders($easy, [
+                "HTTP/1.1 200 OK\r\n",
+                "X-Foo: bar\r\n",
+                " Set-Cookie: a=b\r\n",
+                "\r\n",
+            ]);
+
+            self::assertNotNull($easy->response);
+            self::assertSame(['X-Foo' => ['bar Set-Cookie: a=b']], $easy->response->getHeaders());
         } finally {
             if (\array_key_exists('handle', \get_object_vars($easy))) {
                 $factory->release($easy);
