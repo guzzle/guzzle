@@ -55,7 +55,7 @@ final class TlsVersion
     public static function streamSupportsTls13(): bool
     {
         if (null === self::$streamSupportsTls13) {
-            self::$streamSupportsTls13 = \in_array('tlsv1.3', \stream_get_transports(), true)
+            self::$streamSupportsTls13 = (!\function_exists('stream_get_transports') || \in_array('tlsv1.3', \stream_get_transports(), true))
                 && (!\function_exists('stream_socket_client') || false !== @\stream_socket_client('tlsv1.3://127.0.0.1:0', $errno, $errstr, 0.0, 0));
         }
 

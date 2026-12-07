@@ -1453,6 +1453,25 @@ class StreamHandlerTest extends TestCase
     /**
      * @requires PHP >=7.4
      */
+    public function testStreamSupportsTls13WithDisabledFunctions()
+    {
+        if (!\function_exists('proc_open')) {
+            self::markTestSkipped('Disabling functions requires proc_open().');
+        }
+
+        $process = \proc_open(
+            [\PHP_BINARY, '-d', 'disable_functions=stream_get_transports,stream_socket_client', '-r', 'require $argv[1]; exit(GuzzleHttp\Handler\TlsVersion::streamSupportsTls13() ? 0 : 1);', __DIR__.'/../../src/Handler/TlsVersion.php'],
+            [],
+            $pipes
+        );
+        self::assertIsResource($process);
+
+        self::assertSame(0, \proc_close($process));
+    }
+
+    /**
+     * @requires PHP >=7.4
+     */
     public function testRejectsHttpsCryptoMethodTls13WhenTls13Unavailable()
     {
         $this->expectException(\InvalidArgumentException::class);
