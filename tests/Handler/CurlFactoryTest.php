@@ -6870,6 +6870,91 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    /**
+     * @dataProvider interimOrProxyConnectResponseProvider
+     *
+     * @param array<string, mixed> $options
+     * @param list<string>         $lines
+     */
+    public function testDoesNotAttachInterimOrProxyConnectResponseToException(array $options, array $lines)
+    {
+        $factory = new CurlFactory(1);
+        $stats = null;
+        $easy = $factory->create(new Psr7\Request('GET', 'https://example.com'), $options + [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats) {
+                $stats = $transferStats;
+            },
+        ]);
+
+        self::receiveCurlHeaders($easy, $lines);
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertNull($e->getResponse());
+            self::assertFalse($stats->hasResponse());
+        }
+    }
+
+    public function testAttachesProxyResponseToExceptionWhenTunnelIsRefused()
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'https://example.com'), ['proxy' => 'http://127.0.0.1:8125']);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 407 Proxy Authentication Required\r\n",
+            "\r\n",
+        ]);
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame(407, $e->getResponse()->getStatusCode());
+        }
+    }
+
+    public function testAttachesInterimResponseToExceptionWhenOnHeadersFails()
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), [
+            'on_headers' => static function () {
+                throw new \Exception('test');
+            },
+        ]);
+
+        $header = $_SERVER['_curl'][\CURLOPT_HEADERFUNCTION];
+        $header($easy->handle, "HTTP/1.1 103 Early Hints\r\n");
+        self::assertSame(-1, $header($easy->handle, "\r\n"));
+        $easy->errno = \CURLE_WRITE_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('An error was encountered during the on_headers event', $e->getMessage());
+            self::assertSame(103, $e->getResponse()->getStatusCode());
+        }
+    }
+
     public static function finalResponseProvider(): iterable
     {
         yield 'switching protocols' => [

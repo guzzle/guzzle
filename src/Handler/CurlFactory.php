@@ -1070,9 +1070,9 @@ class CurlFactory implements CurlFactoryInterface
             $easy->errno = 65;
         }
 
-        if (!$easy->errno && !self::hasFinalResponse($easy)) {
-            // libcurl can report success for a request the server never
-            // answered.
+        // A response that on_headers rejected stays, as that exception is
+        // about it.
+        if (!$easy->onHeadersException && !self::hasFinalResponse($easy)) {
             $easy->response = null;
         }
 
