@@ -7,7 +7,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 ### Fixed
 
-- Fix every later request failing after cURL error 65 on libcurl 8.14 and 8.15
+- Fix every later request failing with cURL error 65 on libcurl 8.14 and 8.15
 
 
 ## 8.6.4 - 2026-12-07
