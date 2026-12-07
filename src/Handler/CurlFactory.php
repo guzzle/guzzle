@@ -1120,6 +1120,13 @@ final class CurlFactory implements CurlFactoryInterface
             $easy->errno = 0;
         }
 
+        if ($easy->bodyRewindSkipped) {
+            // The failure libcurl did not report.
+            $easy->errno = self::CURLE_SEND_FAIL_REWIND;
+            // The resent request may have drawn an interim response by now.
+            $easy->response = $easy->response ?? $easy->clearedResponse;
+        }
+
         /** @var (callable(TransferStats): mixed)|null $onStats */
         $onStats = $easy->options['on_stats'] ?? null;
         $stats = $onStats !== null ? self::createStats($easy) : null;
@@ -1279,6 +1286,11 @@ final class CurlFactory implements CurlFactoryInterface
                     .'libcurl\'s automatic retry. The request was not retried '
                     .'because a retry replays the same response. See '
                     .'https://bugs.php.net/bug.php?id=47204 for more information.';
+        } elseif (self::mayHaveResentEmptyBody($easy)) {
+            $ctx['error'] = 'libcurl restarted the request without rewinding the '
+                .'request body, which PHP before 8.1.17 and 8.2.4 cannot stop. '
+                .'The request was not retried because the server may have '
+                .'processed it with an empty body.';
         } elseif ($easy->errno === 0 && $easy->response === null) {
             $ctx['error'] = 'The connection closed before a complete response header block was received';
         }
@@ -1316,6 +1328,11 @@ final class CurlFactory implements CurlFactoryInterface
             // Re-issuing the identical request replays the same response and
             // the same in-transfer rewind, so retrying is futile and the
             // received response is surfaced instead.
+            return false;
+        }
+
+        if (self::mayHaveResentEmptyBody($easy)) {
+            // A retry would follow a request the server may have processed.
             return false;
         }
 
@@ -1362,6 +1379,19 @@ final class CurlFactory implements CurlFactoryInterface
         return $easy->errno === self::CURLE_SEND_FAIL_REWIND
             && $easy->response !== null
             && !self::hasLocalFailure($easy);
+    }
+
+    /**
+     * Whether libcurl resent the request without rewinding its body where the
+     * read callback could not stop it: before PHP 8.1.17 and 8.2.4, ext-curl
+     * took the callback's abort for the end of the body
+     * (https://github.com/php/php-src/pull/10607), so the request may have
+     * gone out again with an empty body.
+     */
+    private static function mayHaveResentEmptyBody(EasyHandle $easy): bool
+    {
+        return $easy->bodyRewindSkipped
+            && (\PHP_VERSION_ID < 80117 || (\PHP_VERSION_ID >= 80200 && \PHP_VERSION_ID < 80204));
     }
 
     /**
@@ -2504,6 +2534,10 @@ final class CurlFactory implements CurlFactoryInterface
 
                 throw new RequestException($message, $request, 0, $e);
             }
+            // libcurl can restart a request and carry on with a body it could
+            // not rewind, as 8.7.0 to 8.13.0 always do. A restart moves the
+            // redirect time, which tells the attempts apart.
+            $readAttempt = null;
             /**
              * @return int|string
              */
@@ -2514,8 +2548,15 @@ final class CurlFactory implements CurlFactoryInterface
                 #[\SensitiveParameter]
                 $fd,
                 int $length
-            ) use ($easy, $body, &$remaining) {
+            ) use ($easy, $body, &$remaining, &$readAttempt) {
                 $easy->bodyRewindPending = true;
+
+                $attempt = \curl_getinfo($easy->handle, \CURLINFO_REDIRECT_TIME);
+                if ($readAttempt !== null && $readAttempt !== $attempt) {
+                    $easy->bodyRewindSkipped = true;
+
+                    return self::CURL_READFUNC_ABORT;
+                }
 
                 if ($remaining === 0) {
                     return '';
@@ -2552,6 +2593,10 @@ final class CurlFactory implements CurlFactoryInterface
                     $remaining -= $dataLength;
                 }
 
+                if ($dataLength > 0) {
+                    $readAttempt = $attempt;
+                }
+
                 return $data;
             };
             if (\defined('CURLOPT_SEEKFUNCTION')) {
@@ -2569,7 +2614,7 @@ final class CurlFactory implements CurlFactoryInterface
                     $ch,
                     int $offset,
                     int $origin
-                ) use ($easy, $body, $contentLength, &$remaining, &$successfulSeeks): int {
+                ) use ($easy, $body, $contentLength, &$remaining, &$readAttempt, &$successfulSeeks): int {
                     if ($origin !== \SEEK_SET) {
                         return self::CURL_SEEKFUNC_CANTSEEK;
                     }
@@ -2599,6 +2644,7 @@ final class CurlFactory implements CurlFactoryInterface
                     }
 
                     $remaining = $contentLength === null ? null : $contentLength - $offset;
+                    $readAttempt = null;
                     ++$successfulSeeks;
 
                     return self::CURL_SEEKFUNC_OK;
@@ -2968,8 +3014,8 @@ final class CurlFactory implements CurlFactoryInterface
                 // failed (the cross-version abort path, since older PHP
                 // ignores the read callback's return). progressAborted is left
                 // unset so the failure is classified from the stored
-                // request-body exception.
-                if ($easy->bodyReadTimeoutException !== null || $easy->bodyRewindTimeoutException !== null || $easy->bodyRewindException !== null || $easy->bodyReadException !== null) {
+                // request-body failure.
+                if ($easy->bodyReadTimeoutException !== null || $easy->bodyRewindTimeoutException !== null || $easy->bodyRewindException !== null || $easy->bodyRewindSkipped || $easy->bodyReadException !== null) {
                     return 1;
                 }
 
