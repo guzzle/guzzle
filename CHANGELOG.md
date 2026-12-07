@@ -3,7 +3,14 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
-## 8.6.3 - Upcoming
+## 8.6.4 - 2026-12-07
+
+### Security
+
+- Prevent folded or malformed response header lines from being parsed as headers (GHSA-q8xj-qg45-4pvq)
+
+
+## 8.6.3 - 2026-12-07
 
 ### Fixed
 
