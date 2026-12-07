@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Minimal HTTPS server fixture for the stream handler TLS tests. Serves a fixed
+ * Minimal HTTPS server fixture for the handler TLS tests. It serves a fixed
  * body to each connection until it is terminated and reports whether the
  * handshake resumed a TLS session in the X-TLS-Session-Reused response header.
  * In tunnel mode, the server listens in plain text as an HTTP proxy, accepts

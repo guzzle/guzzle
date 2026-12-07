@@ -3904,6 +3904,19 @@ class CurlFactoryTest extends TestCase
         $f->create(new Psr7\Request('GET', Server::$url), ['crypto_method' => 123]);
     }
 
+    public function testValidatesCryptoMethodInvalidMethodWithCryptoGroups(): void
+    {
+        if (!CurlVersion::supportsTlsGroups()) {
+            self::markTestSkipped('TLS groups are not supported by this cURL installation.');
+        }
+
+        $f = new CurlFactory(3);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid crypto_method request option: unknown version provided');
+        $f->create(new Psr7\Request('GET', 'https://example.com'), ['crypto_groups' => ['X25519MLKEM768'], 'crypto_method' => 999]);
+    }
+
     public function testAddsCryptoMethodTls10(): void
     {
         $f = new CurlFactory(3);
@@ -4095,6 +4108,188 @@ class CurlFactoryTest extends TestCase
             \CURL_SSLVERSION_DEFAULT | \CURL_SSLVERSION_MAX_TLSv1_2,
             $_SERVER['_curl'][\CURLOPT_SSLVERSION]
         );
+    }
+
+    public function testAddsCryptoGroups(): void
+    {
+        if (!CurlVersion::supportsTlsGroups()) {
+            self::markTestSkipped('TLS groups are not supported by this cURL installation.');
+        }
+
+        $f = new CurlFactory(3);
+        $f->create(new Psr7\Request('GET', 'https://example.com'), [
+            'crypto_groups' => ['X25519MLKEM768', 'SecP256r1MLKEM768', 'SecP384r1MLKEM1024', 'MLKEM512', 'MLKEM768', 'MLKEM1024', 'x25519', 'x448', 'secp256r1', 'secp384r1', 'secp521r1', 'SECP384R1'],
+            'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+        ]);
+
+        self::assertSame('X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:MLKEM512:MLKEM768:MLKEM1024:X25519:X448:P-256:P-384:P-521', $_SERVER['_curl'][(int) \constant('CURLOPT_SSL_EC_CURVES')]);
+        self::assertSame(\CURL_SSLVERSION_TLSv1_3, $_SERVER['_curl'][\CURLOPT_SSLVERSION]);
+    }
+
+    public static function invalidCryptoGroupsProvider(): array
+    {
+        return [
+            'string' => ['X25519MLKEM768', 'a non-empty list of group names is required'],
+            'empty list' => [[], 'a non-empty list of group names is required'],
+            'non-string group' => [[29], 'unknown group provided'],
+            'unknown group' => [['X25519Kyber768Draft00'], 'unknown group provided'],
+            'OpenSSL list syntax' => [['?X25519MLKEM768'], 'unknown group provided'],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidCryptoGroupsProvider
+     *
+     * @param mixed $groups
+     */
+    public function testValidatesCryptoGroups($groups, string $message): void
+    {
+        $f = new CurlFactory(3);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid crypto_groups request option: '.$message);
+
+        $f->create(new Psr7\Request('GET', Server::$url), ['crypto_groups' => $groups]);
+    }
+
+    public function testRejectsCryptoGroupsWithCryptoMethodMaxBelowTls13(): void
+    {
+        $f = new CurlFactory(3);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid crypto_method_max request option: crypto_groups requires TLS 1.3');
+
+        $f->create(new Psr7\Request('GET', 'https://example.com'), [
+            'crypto_groups' => ['X25519MLKEM768'],
+            'crypto_method_max' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+        ]);
+    }
+
+    public function testRejectsCryptoGroupsWithRawCurlEcCurvesOption(): void
+    {
+        if (!\defined('CURLOPT_SSL_EC_CURVES')) {
+            self::markTestSkipped('CURLOPT_SSL_EC_CURVES is unavailable.');
+        }
+
+        $f = new CurlFactory(3);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The CURLOPT_SSL_EC_CURVES cURL option cannot be combined with the "crypto_groups" request option.');
+
+        $f->create(new Psr7\Request('GET', 'https://example.com'), [
+            'crypto_groups' => ['X25519MLKEM768'],
+            'curl' => [(int) \constant('CURLOPT_SSL_EC_CURVES') => null],
+        ]);
+    }
+
+    public static function cryptoGroupsEarlyDataProvider(): array
+    {
+        // PHP has no constant for libcurl's CURLSSLOPT_EARLYDATA (64).
+        return [
+            'beside another bit' => [\CURLSSLOPT_ALLOW_BEAST | 64],
+            'numeric string' => ['64'],
+        ];
+    }
+
+    /**
+     * @dataProvider cryptoGroupsEarlyDataProvider
+     *
+     * @param mixed $sslOptions
+     */
+    public function testRejectsCryptoGroupsWithRawCurlEarlyDataOption($sslOptions): void
+    {
+        $f = new CurlFactory(3);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The CURLSSLOPT_EARLYDATA bit of the CURLOPT_SSL_OPTIONS cURL option cannot be combined with the "crypto_groups" request option.');
+
+        $f->create(new Psr7\Request('GET', 'https://example.com'), [
+            'crypto_groups' => ['X25519MLKEM768'],
+            'curl' => [\CURLOPT_SSL_OPTIONS => $sslOptions],
+        ]);
+    }
+
+    public static function cryptoGroupsHttpsProxyUriProvider(): array
+    {
+        return [
+            'https' => ['https://example.com', 'X25519MLKEM768'],
+            'http' => ['http://example.com', null],
+        ];
+    }
+
+    /**
+     * @dataProvider cryptoGroupsHttpsProxyUriProvider
+     */
+    public function testCryptoGroupsThroughHttpsProxyRestrictTheOriginOnly(string $uri, ?string $curves): void
+    {
+        if (!CurlVersion::supportsHttpsProxy() || !CurlVersion::supportsTlsGroups()) {
+            self::markTestSkipped('HTTPS proxies or TLS groups are not supported by this cURL installation.');
+        }
+
+        $f = new CurlFactory(3);
+        $f->create(new Psr7\Request('GET', $uri), [
+            'crypto_groups' => ['X25519MLKEM768'],
+            'proxy' => 'https://proxy.example.com:3128',
+        ]);
+
+        self::assertSame('https://proxy.example.com:3128', $_SERVER['_curl'][\CURLOPT_PROXY]);
+        self::assertSame($curves, $_SERVER['_curl'][(int) \constant('CURLOPT_SSL_EC_CURVES')] ?? null);
+    }
+
+    public function testCryptoGroupsThrowRequestExceptionOnUnsupportedCurl(): void
+    {
+        // A build that cannot restrict the groups is build-specific (another
+        // build runs the same request), so it is a RequestException.
+        $previousVersionInfo = self::setCurlVersionInfo([
+            'version' => '8.14.1',
+            'features' => self::curlSslFeature(),
+            'ssl_version' => 'GnuTLS/3.8.9',
+        ]);
+
+        try {
+            $factory = new CurlFactory(3);
+            // Without TLS there are no groups to restrict.
+            $factory->create(new Psr7\Request('GET', 'http://example.com'), [
+                'crypto_groups' => ['X25519MLKEM768'],
+                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+            ]);
+            self::assertSame(\CURL_SSLVERSION_TLSv1_2, $_SERVER['_curl'][\CURLOPT_SSLVERSION]);
+
+            $this->expectException(RequestException::class);
+            $this->expectExceptionMessage('Invalid crypto_groups request option: TLS groups require PHP 8.2 or newer and libcurl 7.73.0 or newer built with OpenSSL 1.1.1 or newer');
+
+            $factory->create(new Psr7\Request('GET', 'https://example.com'), [
+                'crypto_groups' => ['X25519MLKEM768'],
+            ]);
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+    }
+
+    public function testCryptoGroupsThrowRequestExceptionForHttp3OnUnsupportedCurl(): void
+    {
+        if (!\defined('CURLOPT_SSL_EC_CURVES')) {
+            self::markTestSkipped('CURLOPT_SSL_EC_CURVES is unavailable.');
+        }
+
+        $previousVersionInfo = self::setCurlVersionInfo([
+            'version' => '8.15.0',
+            'features' => self::http3FeatureMask(false),
+            'ssl_version' => 'OpenSSL/3.5.0',
+        ]);
+
+        try {
+            $factory = new CurlFactory(3);
+
+            $this->expectException(RequestException::class);
+            $this->expectExceptionMessage('Invalid crypto_groups request option: TLS groups require libcurl 8.16.0 or newer for HTTP/3 requests');
+
+            $factory->create(new Psr7\Request('GET', 'https://example.com', [], null, '3.0'), [
+                'crypto_groups' => ['X25519MLKEM768'],
+            ]);
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
     }
 
     public function testValidatesSslKey(): void
@@ -11376,9 +11571,9 @@ class CurlFactoryTest extends TestCase
     }
 
     /**
-     * @param array{version: string, features: int}|false|null $versionInfo
+     * @param array{version: string, features: int, ssl_version?: string}|false|null $versionInfo
      *
-     * @return array{version: string, features: int}|false|null
+     * @return array{version: string, features: int, ssl_version?: string}|false|null
      */
     private static function setCurlVersionInfo($versionInfo)
     {

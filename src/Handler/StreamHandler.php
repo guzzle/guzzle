@@ -994,6 +994,7 @@ final class StreamHandler
         // Resolve the proxy unconditionally (option first, then environment),
         // so an env-configured proxy applies even when no proxy option is set.
         $this->applyProxy($request, $context, $options['proxy'] ?? null);
+        self::rejectCryptoGroups($callerRequest, $options);
 
         if (isset($options['stream_context'])) {
             $streamContext = $options['stream_context'];
@@ -2034,6 +2035,28 @@ final class StreamHandler
         $value
     ): void {
         $context['ssl']['max_proto_version'] = TlsVersion::streamProtocolVersion('crypto_method_max', $value);
+    }
+
+    /**
+     * PHP cannot restrict the groups of a TLS handshake, and ignores stream
+     * context options it does not know.
+     */
+    private static function rejectCryptoGroups(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array $options
+    ): void {
+        if (!isset($options['crypto_groups'])) {
+            return;
+        }
+
+        TlsGroups::normalize($options['crypto_groups']);
+        TlsGroups::assertRange($options['crypto_method_max'] ?? null);
+
+        if ('https' === $request->getUri()->getScheme()) {
+            throw new RequestException('Invalid crypto_groups request option: TLS groups not supported by the stream handler', $request);
+        }
     }
 
     private static function assertTlsVersionRangeForOptions(

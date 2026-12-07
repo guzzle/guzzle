@@ -53,6 +53,8 @@ use Psr\Http\Message\StreamInterface;
  */
 class StreamHandlerTest extends TestCase
 {
+    use TlsHttpServerFixtureTrait;
+
     private function queueRes(): void
     {
         Server::flush();
@@ -4056,6 +4058,44 @@ class StreamHandlerTest extends TestCase
         self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_2, $context['ssl']['max_proto_version']);
     }
 
+    public function testRejectsCryptoGroupsForHttpsRequests(): void
+    {
+        $options = ['crypto_groups' => ['X25519MLKEM768']];
+
+        // Without TLS there are no groups to restrict.
+        self::assertSame(200, $this->getSendResult($options)->getStatusCode());
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('Invalid crypto_groups request option: TLS groups not supported by the stream handler');
+
+        (new StreamHandler())(new Request('GET', 'https://example.com'), $options)->wait();
+    }
+
+    public static function invalidCryptoGroupsProvider(): array
+    {
+        return [
+            'unknown group' => [
+                ['crypto_groups' => ['?X25519MLKEM768']],
+                'Invalid crypto_groups request option: unknown group provided',
+            ],
+            'maximum below TLS 1.3' => [
+                ['crypto_groups' => ['X25519MLKEM768'], 'crypto_method_max' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT],
+                'Invalid crypto_method_max request option: crypto_groups requires TLS 1.3',
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidCryptoGroupsProvider
+     */
+    public function testValidatesCryptoGroups(array $options, string $message): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->getSendResult($options);
+    }
+
     /**
      * @dataProvider conflictingStreamContextProvider
      *
@@ -6013,90 +6053,6 @@ class StreamHandlerTest extends TestCase
         } finally {
             $this->stopTlsHttpServer($process, $pipes, $certificate);
         }
-    }
-
-    private function skipIfTlsHttpServerIsUnavailable(): void
-    {
-        if (\DIRECTORY_SEPARATOR === '\\') {
-            self::markTestSkipped('The TLS server fixture requires a POSIX environment.');
-        }
-        if (!\function_exists('proc_open')) {
-            self::markTestSkipped('The TLS server fixture requires proc_open().');
-        }
-        if (!\filter_var(\ini_get('allow_url_fopen'), \FILTER_VALIDATE_BOOLEAN)) {
-            self::markTestSkipped('The TLS server fixture requires allow_url_fopen.');
-        }
-    }
-
-    /**
-     * @return array{0: string, 1: string, 2: resource, 3: array<int, resource>}
-     */
-    private function startTlsHttpServer(?string $mode = null): array
-    {
-        $certificate = LoopbackTlsSession::createSelfSignedCertificate();
-        $command = [\PHP_BINARY, __DIR__.'/tls-http-server.php', $certificate];
-        if ($mode !== null) {
-            $command[] = $mode;
-        }
-
-        $process = \proc_open(
-            $command,
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes
-        );
-        if (!\is_resource($process)) {
-            @\unlink($certificate);
-            self::fail('Unable to start the TLS server fixture.');
-        }
-
-        \stream_set_blocking($pipes[1], false);
-        \stream_set_blocking($pipes[2], false);
-        $output = '';
-        $lineEnd = false;
-        $deadline = \microtime(true) + 10;
-        while (\microtime(true) < $deadline) {
-            $chunk = \fread($pipes[1], 8192);
-            if ($chunk !== false) {
-                $output .= $chunk;
-                $lineEnd = \strpos($output, "\n");
-                if ($lineEnd !== false) {
-                    break;
-                }
-            }
-
-            $status = \proc_get_status($process);
-            if (!$status['running']) {
-                break;
-            }
-
-            \usleep(1000);
-        }
-
-        $address = $lineEnd === false
-            ? ''
-            : \trim(\substr($output, 0, $lineEnd), " \r\n");
-        if ($address === '') {
-            $error = \trim((string) \stream_get_contents($pipes[2]), " \r\n");
-            $this->stopTlsHttpServer($process, $pipes, $certificate);
-
-            self::fail('The TLS server fixture did not report an address'.($error !== '' ? ': '.\json_encode($error) : '.'));
-        }
-
-        return [$address, $certificate, $process, $pipes];
-    }
-
-    /**
-     * @param resource             $process
-     * @param array<int, resource> $pipes
-     */
-    private function stopTlsHttpServer($process, array $pipes, string $certificate): void
-    {
-        \proc_terminate($process);
-        foreach ($pipes as $pipe) {
-            \fclose($pipe);
-        }
-        \proc_close($process);
-        @\unlink($certificate);
     }
 
     /**

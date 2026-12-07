@@ -2186,6 +2186,11 @@ class ClientTest extends TestCase
             'Passing string to request option "connect_timeout" is invalid; expected int|float.',
         ];
 
+        yield 'crypto_groups' => [
+            ['crypto_groups' => 'X25519MLKEM768'],
+            'Passing string to request option "crypto_groups" is invalid; expected non-empty-array<array-key, string>.',
+        ];
+
         yield 'crypto_method' => [
             ['crypto_method' => '1'],
             'Passing string to request option "crypto_method" is invalid; expected int.',
