@@ -133,6 +133,36 @@ class CurlVersionTest extends TestCase
         self::assertFalse(CurlVersion::supportsHttpVersionReuseMatching());
     }
 
+    public function testSupportsHandleReuseAfterPendingRewindUsesRegressionWindow(): void
+    {
+        self::setVersionInfo([
+            'version' => '8.13.0',
+            'features' => 0,
+        ]);
+        self::assertTrue(CurlVersion::supportsHandleReuseAfterPendingRewind());
+
+        self::setVersionInfo([
+            'version' => '8.14.0',
+            'features' => 0,
+        ]);
+        self::assertFalse(CurlVersion::supportsHandleReuseAfterPendingRewind());
+
+        self::setVersionInfo([
+            'version' => '8.15.0',
+            'features' => 0,
+        ]);
+        self::assertFalse(CurlVersion::supportsHandleReuseAfterPendingRewind());
+
+        self::setVersionInfo([
+            'version' => '8.16.0',
+            'features' => 0,
+        ]);
+        self::assertTrue(CurlVersion::supportsHandleReuseAfterPendingRewind());
+
+        self::setVersionInfo(false);
+        self::assertFalse(CurlVersion::supportsHandleReuseAfterPendingRewind());
+    }
+
     public function testSupportsRequiredHttp2MultiplexUsesRuntimeVersion(): void
     {
         if (!\defined('CURL_HTTP_VERSION_2_PRIOR_KNOWLEDGE') || !\defined('CURL_VERSION_HTTP2')) {

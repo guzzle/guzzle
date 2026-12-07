@@ -7783,6 +7783,70 @@ class CurlFactoryTest extends TestCase
         self::assertCount(3, self::readIdleHandles($f));
     }
 
+    public static function failedRewindProvider(): iterable
+    {
+        yield 'libcurl that keeps failing' => ['8.14.1', 0];
+        yield 'libcurl that forgets the rewind' => ['8.16.0', 1];
+    }
+
+    /**
+     * @dataProvider failedRewindProvider
+     */
+    public function testPoolsHandleAfterFailedRewindUnlessLibcurlKeepsFailing(string $curlVersion, int $pooled): void
+    {
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => $curlVersion, 'features' => self::curlSslFeature()]);
+
+        try {
+            $f = new CurlFactory(3);
+            $easy = $f->create(new Psr7\Request('GET', Server::$url), []);
+            $easy->errno = 65;
+            $f->release($easy);
+            self::assertCount($pooled, self::readIdleHandles($f));
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+    }
+
+    public static function streamedUploadOutcomeProvider(): iterable
+    {
+        yield 'completed' => ['8.14.1', true, 0, new Psr7\Response(), 1];
+        yield 'failed' => ['8.14.1', true, \CURLE_OPERATION_TIMEOUTED, null, 0];
+        yield 'replay refused' => ['8.14.1', true, \CURLE_TOO_MANY_REDIRECTS, new Psr7\Response(417), 0];
+        yield 'replay refused before the body was read' => ['8.14.1', false, \CURLE_TOO_MANY_REDIRECTS, new Psr7\Response(417), 1];
+        yield 'failed on a libcurl that forgets the rewind' => ['8.16.0', true, \CURLE_OPERATION_TIMEOUTED, null, 1];
+    }
+
+    /**
+     * @dataProvider streamedUploadOutcomeProvider
+     */
+    public function testPoolsHandleUnlessLibcurlMayKeepRewindPending(string $curlVersion, bool $bodyRead, int $errno, ?ResponseInterface $response, int $pooled): void
+    {
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => $curlVersion, 'features' => self::curlSslFeature()]);
+
+        try {
+            $f = new CurlFactory(3);
+            $handler = static function (): P\PromiseInterface {
+                return P\Create::promiseFor(new Psr7\Response());
+            };
+            $body = Psr7\FnStream::decorate(Psr7\Utils::streamFor('test'), [
+                'getSize' => static function (): ?int {
+                    return null;
+                },
+            ]);
+            $easy = $f->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], $body), []);
+            if ($bodyRead) {
+                // Simulate libcurl reading from the body before the transfer ended.
+                $_SERVER['_curl'][\CURLOPT_READFUNCTION]($easy->handle, null, 2);
+            }
+            $easy->errno = $errno;
+            $easy->response = $response;
+            CurlFactory::finish($handler, $easy, $f)->wait(false);
+            self::assertCount($pooled, self::readIdleHandles($f));
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+    }
+
     public function testRejectsPromiseWhenCreateResponseFails(): void
     {
         Server::flush();
