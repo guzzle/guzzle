@@ -759,8 +759,13 @@ Constant
 `GuzzleHttp\RequestOptions::DECODE_CONTENT`
 
 This option can be used to control how content-encoded response bodies are
-handled. By default, `decode_content` is set to true, meaning any gzipped or
-deflated response will be decoded by Guzzle.
+handled. By default, `decode_content` is set to true, meaning a response is
+decoded when the handler supports its content coding. The cURL handlers decode
+every coding the installed libcurl supports and fail the request on any other.
+The stream handler decodes `gzip` and `deflate` and returns a response with any
+other coding as it was received. A decoded response has no `Content-Encoding`
+or `Content-Length` header; the original values are kept in the
+`x-encoded-content-encoding` and `x-encoded-content-length` headers.
 
 When set to `false`, the body of a response is never decoded, meaning the bytes
 pass through the handler unchanged.
@@ -791,7 +796,8 @@ $client->request('GET', '/foo.js', ['decode_content' => 'gzip']);
 > method that is not supported by your system.
 >
 > In order to enable compression, and to ensure that only supported encoding
-> methods will be used, you should let curl send the `Accept-Encoding` header:
+> methods will be used, you should let curl send the `Accept-Encoding` header
+> when using the cURL handlers:
 >
 > ```php
 > // Delegate choosing compression method to curl
@@ -1643,6 +1649,15 @@ scheme rejections above apply identically to an environment-resolved proxy. A
 proxy given without an explicit port defaults to port 1080, libcurl's default
 HTTP proxy port.
 
+> [!WARNING]
+> The stream handler sends a proxied "http" request with an origin-form request
+> target (`GET /path HTTP/1.1`), which some proxies, such as Squid, reject with
+> `400 Bad Request`. Setting the `http.request_fulluri`
+> [`stream_context`](#stream_context) option to `true` sends the absolute form
+> (`GET http://example.com/path HTTP/1.1`), as the cURL handlers do. Set it only
+> on "http" requests that go through a proxy, because PHP applies it to every
+> request, including one sent directly to an origin.
+
 HTTPS proxies (an `https://` proxy URL, where the connection to the proxy itself
 is encrypted) require libcurl 7.54.0 or newer built with HTTPS-proxy support.
 The cURL handlers reject a request using an HTTPS proxy on anything older up
@@ -2149,10 +2164,26 @@ EOF.
 Digest authentication buffers intermediate challenge bodies away from a
 configured sink. A terminal 401 response, such as authentication failure or no
 usable Digest challenge, is the final response and its body is restored into the
-configured sink. Non-challenge response bodies, including redirect-hop bodies,
-follow normal sink behavior; with resource or stream sinks, redirect-hop bodies
-may be written before the final response body for Digest and non-Digest requests
-alike.
+configured sink.
+
+Every other response body is written to the sink, including the body of a
+redirect that is followed and of a response that is retried. A resource or
+stream sink is not emptied between responses: a seekable sink is rewound, so a
+shorter final body is followed by the tail of a longer earlier one. Pass a
+string path to avoid this, or empty the sink before each redirect is followed:
+
+```php
+$resource = \GuzzleHttp\Psr7\Utils::tryFopen('/path/to/file', 'w');
+$client->request('GET', '/redirect/1', [
+    'sink' => $resource,
+    'allow_redirects' => [
+        'on_redirect' => static function () use ($resource): void {
+            \ftruncate($resource, 0);
+            \rewind($resource);
+        },
+    ],
+]);
+```
 
 If `sink` is a string path, Guzzle opens the file and owns that stream.
 

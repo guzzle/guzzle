@@ -728,8 +728,8 @@ callback) complete successfully; the `sink` option is not opened or written
 rather than the live transport stream. In particular, `stream => true` no longer
 exposes the live transport for a 2xx CONNECT response. Per RFC 9110 these
 responses cannot carry content, so any bytes a misbehaving server sends after
-the header section are never read. The cURL handler already behaved this way via
-libcurl.
+the header section are never read. The cURL handlers already ignored such bytes
+via libcurl.
 
 #### HTTP/2 Multiplexing
 
