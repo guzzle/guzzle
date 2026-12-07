@@ -346,8 +346,8 @@ class CurlMultiHandler
         // Nothing can drive these transfers once the multi handle is gone.
         $this->handles = [];
         $this->delays = [];
-        $this->deferredAdds = [];
         $this->deferredCancels = [];
+        $this->deferredAdds = [];
         $this->activeProxyTunnelSignatures = [];
         $this->activeProxyTunnelHandles = [];
         $this->active = 0;

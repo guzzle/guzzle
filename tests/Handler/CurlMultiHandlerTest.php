@@ -2024,12 +2024,15 @@ class CurlMultiHandlerTest extends TestCase
         ]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
+        $started = false;
         $destroying = false;
         $depthDuringClose = null;
 
         $handler(new Request('GET', Server::$url), [
             'timeout' => 5,
-            'progress' => static function () use ($handler, &$destroying, &$depthDuringClose): void {
+            'progress' => static function () use ($handler, &$started, &$destroying, &$depthDuringClose): void {
+                $started = true;
+
                 if ($destroying && $depthDuringClose === null) {
                     $depthDuringClose = self::readMultiProperty($handler, 'multiExecDepth');
                 }
@@ -2038,7 +2041,7 @@ class CurlMultiHandlerTest extends TestCase
 
         try {
             $deadline = \microtime(true) + 5;
-            while (self::readMultiProperty($handler, 'active') === 0) {
+            while (!$started) {
                 if (\microtime(true) >= $deadline) {
                     self::fail('Timed out waiting for the transfer to start.');
                 }
