@@ -116,8 +116,8 @@ class CurlMultiHandler
     private $_mh;
 
     /**
-     * @var int Depth of nested guarded native operations (execution and
-     *          handle removal, both of which can run user callbacks). A
+     * @var int Depth of nested guarded native operations (execution, handle
+     *          removal and closing, all of which can run user callbacks). A
      *          callback can re-enter tick(), and the nested frame must not
      *          clear the outer frame's guard; deferred work stays parked
      *          until the outermost frame unwinds.
@@ -329,11 +329,16 @@ class CurlMultiHandler
     public function __destruct()
     {
         if (isset($this->_mh)) {
+            // Closing performs the final progress update of every transfer
+            // still in flight, so it is guarded like native execution.
+            ++$this->multiExecDepth;
+
             try {
                 \curl_multi_close($this->_mh);
             } catch (\Throwable $e) {
                 // Destructors must not throw.
             } finally {
+                --$this->multiExecDepth;
                 unset($this->_mh);
             }
         }
@@ -342,6 +347,7 @@ class CurlMultiHandler
         $this->handles = [];
         $this->delays = [];
         $this->deferredAdds = [];
+        $this->deferredCancels = [];
         $this->activeProxyTunnelSignatures = [];
         $this->activeProxyTunnelHandles = [];
         $this->active = 0;
