@@ -6777,6 +6777,79 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public static function interimOrProxyConnectResponseProvider(): iterable
+    {
+        yield 'interim response' => [
+            [],
+            ["HTTP/1.1 103 Early Hints\r\n", "Link: </style.css>; rel=preload\r\n", "\r\n"],
+        ];
+        yield 'proxy connect response' => [
+            ['proxy' => 'http://127.0.0.1:8125'],
+            ["HTTP/1.1 200 Connection established\r\n", "\r\n"],
+        ];
+    }
+
+    /**
+     * @dataProvider interimOrProxyConnectResponseProvider
+     *
+     * @param array<string, mixed> $options
+     * @param list<string>         $lines
+     */
+    public function testDoesNotReturnInterimOrProxyConnectResponseAsTheResult(array $options, array $lines)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'https://example.com'), $options);
+
+        self::receiveCurlHeaders($easy, $lines);
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNull($e->getResponse());
+        }
+    }
+
+    public static function finalResponseProvider(): iterable
+    {
+        yield 'switching protocols' => [
+            ["HTTP/1.1 101 Switching Protocols\r\n", "Upgrade: websocket\r\n", "\r\n"],
+            101,
+        ];
+        yield 'proxy authentication required' => [
+            ["HTTP/1.1 407 Proxy Authentication Required\r\n", "\r\n"],
+            407,
+        ];
+    }
+
+    /**
+     * @dataProvider finalResponseProvider
+     *
+     * @param list<string> $lines
+     */
+    public function testReturnsFinalResponseThroughProxy(array $lines, int $status)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'http://example.com'), ['proxy' => 'http://127.0.0.1:8125']);
+
+        self::receiveCurlHeaders($easy, $lines);
+
+        $response = CurlFactory::finish(
+            static function () {
+            },
+            $easy,
+            $factory
+        )->wait();
+
+        self::assertSame($status, $response->getStatusCode());
+    }
+
     public function testUnfoldsResponseHeaderLines()
     {
         $factory = new CurlFactory(1);

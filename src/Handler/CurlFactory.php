@@ -1070,6 +1070,12 @@ class CurlFactory implements CurlFactoryInterface
             $easy->errno = 65;
         }
 
+        if (!$easy->errno && !self::hasFinalResponse($easy)) {
+            // libcurl can report success for a request the server never
+            // answered.
+            $easy->response = null;
+        }
+
         if ($easy->errno === 65) {
             // A later header block may have cleared the response by now.
             $easy->response = $easy->response ?? $easy->clearedResponse;
@@ -1130,6 +1136,28 @@ class CurlFactory implements CurlFactoryInterface
             && $easy->response !== null
             && $easy->response->getStatusCode() === 417
             && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue');
+    }
+
+    /**
+     * Whether the handle holds the server's final response, rather than an
+     * interim response or a proxy's reply to CONNECT.
+     */
+    private static function hasFinalResponse(EasyHandle $easy): bool
+    {
+        if ($easy->response === null) {
+            return false;
+        }
+
+        $status = $easy->response->getStatusCode();
+        if ($status < 200) {
+            return $status === 101;
+        }
+
+        // Only a 2xx reply to CONNECT lets a transfer go on, and libcurl
+        // never reports a proxy's status as the response code.
+        return $status >= 300
+            || $easy->effectiveProxy === null
+            || \curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE) === $status;
     }
 
     private static function invokeStats(EasyHandle $easy): void

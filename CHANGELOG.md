@@ -16,6 +16,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop libcurl resending streamed request bodies without rewinding them
 - Stop the cURL handlers returning an earlier response when the next is cut off
 - Stop the cURL handlers replaying unanswered tunneled requests
+- Fix the cURL handlers returning a proxy's CONNECT response as the result
 
 
 ## 7.17.5 - Upcoming
