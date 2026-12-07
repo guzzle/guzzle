@@ -524,7 +524,8 @@ $client->request('GET', '/foo', ['crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2
 > [!NOTE]
 > This setting must be set to one of the `STREAM_CRYPTO_METHOD_TLS*_CLIENT`
 > constants. It controls the minimum TLS protocol version. cURL 7.52.0 or higher
-> is required to use TLS 1.3 with the cURL handler.
+> is required to use TLS 1.3 with the cURL handler, and a PHP build with TLS 1.3
+> support to use it with the stream handler.
 
 ## crypto_method_max
 
