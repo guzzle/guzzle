@@ -1325,9 +1325,17 @@ final class CurlFactory implements CurlFactoryInterface
         //   CURLE_SEND_FAIL_REWIND instead (curl/curl@d6cf930), so this arm is
         //   only load-bearing for libcurl < 7.61.1 and may be removed once the
         //   minimum supported libcurl is >= 7.61.1. A response that was cut
-        //   off is not retried, as the server had started to answer.
+        //   off is not retried, as the server had started to answer. Nor is
+        //   a tunnelled request that got no answer, which libcurl < 7.73.0
+        //   reports as success: the header size counts the proxy's CONNECT
+        //   reply that is kept from the header callback.
         return $easy->errno === self::CURLE_SEND_FAIL_REWIND
-            || ($easy->errno === 0 && $easy->headers === [] && $easy->responseBodyBytes === 0);
+            || (
+                $easy->errno === 0
+                && $easy->headers === []
+                && $easy->responseBodyBytes === 0
+                && \curl_getinfo($easy->handle, \CURLINFO_HEADER_SIZE) === 0
+            );
     }
 
     /**
