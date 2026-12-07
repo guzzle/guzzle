@@ -11,10 +11,13 @@ use GuzzleHttp\NonSerializableTrait;
 use GuzzleHttp\Psr7\DiagnosticValue;
 use GuzzleHttp\Psr7\Exception\TimeoutException;
 use GuzzleHttp\Psr7\HttpFactory;
+use GuzzleHttp\Psr7\Utils;
+use GuzzleHttp\RedirectMiddleware;
 use GuzzleHttp\RequestOptions;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
 
 /**
@@ -32,6 +35,12 @@ final class EasyHandle
     public $handle;
 
     public StreamInterface $sink;
+
+    /**
+     * @var StreamInterface|null Configured sink while the body of a redirect
+     *                           response is kept out of it
+     */
+    private ?StreamInterface $configuredSink = null;
 
     public RequestInterface $request;
 
@@ -184,6 +193,11 @@ final class EasyHandle
         $this->responseBodySizeException = null;
         $this->responseHeaderException = null;
 
+        if ($this->configuredSink !== null) {
+            $this->sink = $this->configuredSink;
+            $this->configuredSink = null;
+        }
+
         [$ver, $status, $reason, $headers] = HeaderProcessor::parseHeaders($this->headers);
 
         // Non-101 informational responses precede the final response. Do not
@@ -222,6 +236,13 @@ final class EasyHandle
         foreach ($headers as $name => $value) {
             $response = $response->withAddedHeader((string) $name, $value);
         }
+
+        if (RedirectMiddleware::handlesResponse($this->options, $status, $headers)) {
+            $streamFactory = self::requireStreamFactory($this->options[RequestOptions::STREAM_FACTORY] ?? new HttpFactory());
+            $this->configuredSink = $this->sink;
+            $this->sink = $streamFactory->createStreamFromResource(Utils::tryFopen('php://temp', 'w+'));
+        }
+
         $this->response = $response->withBody($this->sink);
 
         if ($framingFailure instanceof \OverflowException) {
@@ -248,6 +269,22 @@ final class EasyHandle
                 '%s must be an instance of %s',
                 RequestOptions::RESPONSE_FACTORY,
                 ResponseFactoryInterface::class
+            ));
+        }
+
+        return $factory;
+    }
+
+    /**
+     * @param mixed $factory
+     */
+    private static function requireStreamFactory($factory): StreamFactoryInterface
+    {
+        if (!$factory instanceof StreamFactoryInterface) {
+            throw new InvalidArgumentException(\sprintf(
+                '%s must be an instance of %s',
+                RequestOptions::STREAM_FACTORY,
+                StreamFactoryInterface::class
             ));
         }
 

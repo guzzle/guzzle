@@ -10,6 +10,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\NonSerializableTrait;
 use GuzzleHttp\Promise as P;
 use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\RedirectMiddleware;
 use GuzzleHttp\TransferStats;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -166,7 +167,10 @@ final class MockHandler implements \Countable
                     ($this->onFulfilled)($value);
                 }
 
-                if ($value !== null && isset($options['sink'])) {
+                if ($value !== null
+                    && isset($options['sink'])
+                    && !RedirectMiddleware::handlesResponse($options, $value->getStatusCode(), $value->getHeaders())
+                ) {
                     $contents = (string) $value->getBody();
                     $sink = $options['sink'];
 

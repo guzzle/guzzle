@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace GuzzleHttp\Tests\Handler;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\ConnectTimeoutException;
 use GuzzleHttp\Exception\InvalidArgumentException;
@@ -10386,6 +10387,67 @@ class CurlFactoryTest extends TestCase
         self::assertTrue($stats->hasResponse());
         self::assertSame($response, $stats->getResponse());
         self::assertSame(0, $stats->getHandlerErrorData());
+    }
+
+    /**
+     * @dataProvider curlHandlerProvider
+     */
+    public function testKeepsRedirectResponseBodyOutOfSinkThroughCurlHandlers(callable $handlerFactory): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Psr7\Response(302, ['Location' => Server::$url, 'Content-Length' => '11'], 'redirecting'),
+            new Psr7\Response(200, ['Content-Length' => '5'], 'hello'),
+        ]);
+        $handler = $handlerFactory();
+        $sink = Psr7\Utils::streamFor();
+
+        try {
+            $client = new Client(['handler' => HandlerStack::create($handler)]);
+            $response = $client->get(Server::$url, ['sink' => $sink]);
+
+            self::assertSame($sink, $response->getBody());
+            self::assertSame('hello', (string) $sink);
+        } finally {
+            Server::flush();
+
+            if (\method_exists($handler, 'close')) {
+                $handler->close();
+            }
+        }
+    }
+
+    /**
+     * @dataProvider curlHandlerProvider
+     */
+    public function testRedirectResponseDoesNotCreateStringSinkFileThroughCurlHandlers(callable $handlerFactory): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Psr7\Response(302, ['Location' => Server::$url, 'Content-Length' => '11'], 'redirecting'),
+        ]);
+        $handler = $handlerFactory();
+        $tmpfname = \tempnam(\sys_get_temp_dir(), 'redirect');
+        self::assertIsString($tmpfname);
+        \unlink($tmpfname);
+
+        try {
+            $client = new Client(['handler' => HandlerStack::create($handler)]);
+            $client->get(Server::$url, ['sink' => $tmpfname, 'allow_redirects' => ['protocols' => ['https']]]);
+            self::fail('Expected BadResponseException');
+        } catch (BadResponseException $e) {
+            self::assertSame('redirecting', (string) $e->getResponse()->getBody());
+            self::assertFileDoesNotExist($tmpfname);
+        } finally {
+            Server::flush();
+
+            if (\method_exists($handler, 'close')) {
+                $handler->close();
+            }
+            if (\file_exists($tmpfname)) {
+                \unlink($tmpfname);
+            }
+        }
     }
 
     public function testSinkWritePsr7TimeoutRejectsAsRequestExceptionWithoutResponse(): void

@@ -3202,6 +3202,17 @@ class ClientTest extends TestCase
         $client->get('http://test.com', ['sink' => true]);
     }
 
+    public function testWritesRedirectResponseBodyToSinkWithoutRedirectMiddleware(): void
+    {
+        $mockHandler = new MockHandler([new Response(302, ['Location' => 'http://test.com/next'], 'body')]);
+        $client = new Client(['handler' => $mockHandler]);
+        $sink = Psr7\Utils::streamFor();
+
+        $client->get('http://test.com', ['sink' => $sink, '__guzzle_handles_redirects' => true]);
+
+        self::assertSame('body', (string) $sink);
+    }
+
     public function testHttpDefaultSchemeIfUriHasNone(): void
     {
         $mockHandler = new MockHandler([new Response()]);

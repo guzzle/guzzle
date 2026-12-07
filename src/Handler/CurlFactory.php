@@ -2793,7 +2793,7 @@ final class CurlFactory implements CurlFactoryInterface
             $sink = new LazyOpenStream($sink, 'w+');
         }
         $easy->sink = $sink;
-        $conf[\CURLOPT_WRITEFUNCTION] = static function ($ch, string $write) use ($easy, $sink): int {
+        $conf[\CURLOPT_WRITEFUNCTION] = static function ($ch, string $write) use ($easy): int {
             $length = \strlen($write);
 
             try {
@@ -2809,7 +2809,7 @@ final class CurlFactory implements CurlFactoryInterface
             }
 
             try {
-                $written = $sink->write($write);
+                $written = $easy->sink->write($write);
             } catch (TimeoutException $e) {
                 $easy->sinkWriteTimeoutException = $e;
 

@@ -909,6 +909,18 @@ response body is closed or garbage-collected by the built-in cURL and stream
 handlers. Applications that relied on Guzzle closing a raw resource sink should
 close the resource explicitly or pass a string path instead.
 
+#### Sink Contents After Redirects
+
+Guzzle 7 writes the body of every response in a transfer to a resource or stream
+`sink`, including a redirect response that is then followed, so such a sink can
+end up holding parts of several bodies. From Guzzle 8.7, the built-in handlers
+do not write the body of a redirect response to the sink while `allow_redirects`
+is enabled, and a string path sink is no longer created or emptied for one. The
+body remains available from the response passed to `on_redirect`, and from the
+exception that Guzzle throws when it does not follow the redirect; code that
+read it from the sink must read it from that response instead. Responses that
+the retry middleware retries are still written to the sink.
+
 #### Stream Handler Header Serialization
 
 The stream handler now trims only the trailing CRLF pair from the serialized

@@ -76,6 +76,27 @@ class EasyHandleTest extends TestCase
         self::assertSame(101, $easy->response->getStatusCode());
     }
 
+    public function testRedirectResponseBodyIsKeptOutOfSinkUntilNextResponse(): void
+    {
+        $sink = Psr7\Utils::streamFor('');
+        $easy = self::createEasyHandle();
+        $easy->sink = $sink;
+        $easy->options = ['__guzzle_handles_redirects' => true];
+        $easy->headers = ['HTTP/1.1 302 Found', 'location: /next'];
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response);
+        self::assertNotSame($sink, $easy->sink);
+        self::assertSame($easy->sink, $easy->response->getBody());
+
+        $easy->headers = ['HTTP/1.1 200 OK'];
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response);
+        self::assertSame($sink, $easy->sink);
+        self::assertSame($sink, $easy->response->getBody());
+    }
+
     public function testInvalidResponseFramingSkipsDecodedHeaderRewrites(): void
     {
         $easy = self::createEasyHandle();

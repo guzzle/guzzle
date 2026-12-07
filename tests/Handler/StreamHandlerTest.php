@@ -1956,6 +1956,47 @@ class StreamHandlerTest extends TestCase
         ];
     }
 
+    public function testKeepsRedirectResponseBodyOutOfSink(): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(302, ['Location' => Server::$url, 'Content-Length' => '11'], 'redirecting'),
+            new Response(200, ['Content-Length' => '5'], 'hello'),
+        ]);
+        $sink = Psr7\Utils::streamFor();
+        $handler = new RedirectMiddleware(new StreamHandler());
+        $request = new Request('GET', Server::$url);
+        $response = $handler($request, ['allow_redirects' => true, 'sink' => $sink])->wait();
+
+        self::assertSame($sink, $response->getBody());
+        self::assertSame('hello', (string) $sink);
+    }
+
+    public function testRedirectResponseDoesNotCreateStringSinkFile(): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(302, ['Location' => Server::$url, 'Content-Length' => '11'], 'redirecting'),
+            new Response(204),
+        ]);
+        $tmpfname = \tempnam(\sys_get_temp_dir(), 'redirect');
+        self::assertIsString($tmpfname);
+        \unlink($tmpfname);
+
+        try {
+            $handler = new RedirectMiddleware(new StreamHandler());
+            $request = new Request('GET', Server::$url);
+            $response = $handler($request, ['allow_redirects' => true, 'sink' => $tmpfname])->wait();
+
+            self::assertSame(204, $response->getStatusCode());
+            self::assertFileDoesNotExist($tmpfname);
+        } finally {
+            if (\file_exists($tmpfname)) {
+                \unlink($tmpfname);
+            }
+        }
+    }
+
     /**
      * @dataProvider noContentStreamOptionProvider
      */
