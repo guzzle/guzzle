@@ -996,6 +996,18 @@ class CurlFactory implements CurlFactoryInterface
         $resource = $easy->handle;
         unset($easy->handle);
 
+        // Remove all callback functions as they can hold onto references and
+        // are not cleaned up by curl_reset. Using curl_setopt_array does not
+        // work for some reason, so removing each one individually.
+        \curl_setopt($resource, \CURLOPT_HEADERFUNCTION, null);
+        \curl_setopt($resource, \CURLOPT_READFUNCTION, null);
+        \curl_setopt($resource, \CURLOPT_WRITEFUNCTION, null);
+        \curl_setopt($resource, \CURLOPT_PROGRESSFUNCTION, null);
+
+        if (\defined('CURLOPT_PREREQFUNCTION')) {
+            \curl_setopt($resource, (int) \constant('CURLOPT_PREREQFUNCTION'), null);
+        }
+
         if (
             \count($this->handles) >= $this->maxHandles
             || ($easy->proxyTunnelSignature !== null && $easy->proxyTunnelSignature !== $this->proxyTunnelOwner)
@@ -1017,18 +1029,6 @@ class CurlFactory implements CurlFactoryInterface
         if ($easy->proxyTunnelSignature !== null) {
             // A pooled handle now carries the current owner's tunnel.
             $this->poolMayHoldTunnels = true;
-        }
-
-        // Remove all callback functions as they can hold onto references and
-        // are not cleaned up by curl_reset. Using curl_setopt_array does not
-        // work for some reason, so removing each one individually.
-        \curl_setopt($resource, \CURLOPT_HEADERFUNCTION, null);
-        \curl_setopt($resource, \CURLOPT_READFUNCTION, null);
-        \curl_setopt($resource, \CURLOPT_WRITEFUNCTION, null);
-        \curl_setopt($resource, \CURLOPT_PROGRESSFUNCTION, null);
-
-        if (\defined('CURLOPT_PREREQFUNCTION')) {
-            \curl_setopt($resource, (int) \constant('CURLOPT_PREREQFUNCTION'), null);
         }
 
         \curl_reset($resource);

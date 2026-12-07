@@ -5998,6 +5998,24 @@ class CurlFactoryTest extends TestCase
         self::assertCount(3, self::readIdleHandles($f));
     }
 
+    public function testRemovesCallbacksFromDiscardedHandle(): void
+    {
+        $f = new CurlFactory(0);
+        $closed = false;
+        $body = Psr7\FnStream::decorate(Psr7\Utils::streamFor('test'), [
+            'close' => static function () use (&$closed): void {
+                $closed = true;
+            },
+        ]);
+        $easy = $f->create(new Psr7\Request('PUT', Server::$url, [], $body), []);
+        // Held, so that the body is only freed if the handle lost its callbacks.
+        $handle = $easy->handle;
+        $f->release($easy);
+        self::assertCount(0, self::readIdleHandles($f));
+        unset($easy, $body, $_SERVER['_curl']);
+        self::assertTrue($closed);
+    }
+
     public static function failedRewindProvider(): iterable
     {
         yield 'libcurl that keeps failing' => ['8.14.1', 0];
