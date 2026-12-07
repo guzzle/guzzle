@@ -8,6 +8,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 ### Changed
 
 - Classify cURL responses cut off inside the header block as `NetworkException`
+- Classify unanswered stream handler requests as `NetworkException`
 
 ### Fixed
 

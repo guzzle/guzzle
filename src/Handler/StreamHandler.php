@@ -77,6 +77,7 @@ final class StreamHandler
     ];
 
     private const NETWORK_ERRORS = [
+        'HTTP request failed!',
         'SSL: Connection reset by peer',
         'SSL: Broken pipe',
         'unexpected eof while reading',
@@ -103,6 +104,12 @@ final class StreamHandler
      * handler never consults.
      */
     private const DEFAULT_IDLE_TIMEOUT_MS = 60000;
+
+    /**
+     * Milliseconds by which a wait may end before its timeout and still count
+     * as timed out, as operating system timers can fire slightly early.
+     */
+    private const TIMER_SLACK_MS = 50;
 
     /**
      * Number of transfers currently opening, which share the from ini setting.
@@ -321,6 +328,12 @@ final class StreamHandler
         }
 
         return false;
+    }
+
+    private static function isNoResponseError(string $message): bool
+    {
+        // Reported on its own, PHP names no cause for the missing response.
+        return \substr_count($message, '[message]') === 1 && Psr7\Utils::caselessContains($message, 'HTTP request failed!');
     }
 
     /**
@@ -1023,6 +1036,8 @@ final class StreamHandler
             }
         );
 
+        $start = Clock::now();
+
         try {
             $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline) {
                 $deadline = $timeout > 0 ? Clock::now() + $timeout / 1000 : null;
@@ -1071,6 +1086,15 @@ final class StreamHandler
             // being reclassified against this request.
             throw $e;
         } catch (\RuntimeException $e) {
+            // An open that lasted the context timeout is taken to have timed out.
+            if (
+                self::isNoResponseError($e->getMessage())
+                && $context['http']['timeout'] > 0
+                && Clock::now() - $start >= $context['http']['timeout'] - self::TIMER_SLACK_MS / 1000
+            ) {
+                throw new NetworkTimeoutException('Timed out while receiving the response headers', $callerRequest, $e);
+            }
+
             throw self::createStreamFailureException($e->getMessage(), $callerRequest, $e, $streamErrorCodes);
         } finally {
             $captureStreamErrors = false;

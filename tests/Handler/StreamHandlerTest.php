@@ -576,6 +576,33 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    /**
+     * @dataProvider emptyReplyOptionsProvider
+     */
+    public function testEmptyReplyIsNetworkException(array $options): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes('');
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+
+        try {
+            $handler($request, $options)->wait();
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
+            self::assertSame($request, $e->getRequest());
+            self::assertStringContainsString('HTTP request failed!', $e->getMessage());
+            self::assertNotInstanceOf(ConnectException::class, $e);
+            self::assertNotInstanceOf(NetworkTimeoutException::class, $e);
+        }
+    }
+
+    public static function emptyReplyOptionsProvider(): iterable
+    {
+        yield 'timeout not reached' => [[RequestOptions::TIMEOUT => 10]];
+        yield 'timeouts disabled' => [[RequestOptions::TIMEOUT => 0, RequestOptions::READ_TIMEOUT => 0]];
+    }
+
     public function testClassifiesStreamTimeoutErrors(): void
     {
         self::assertTrue($this->matchesStreamHandlerError('isConnectTimeoutError', 'fopen(): SSL: Handshake timed out'));
@@ -615,6 +642,8 @@ class StreamHandlerTest extends TestCase
 
     public function testClassifiesStreamNetworkErrors(): void
     {
+        // PHP reports a request that got no response this way.
+        self::assertTrue($this->matchesStreamHandlerError('isNetworkError', 'fopen(http://example.test/): Failed to open stream: HTTP request failed!'));
         self::assertTrue($this->matchesStreamHandlerError('isNetworkError', 'SSL: Connection reset by peer'));
         self::assertTrue($this->matchesStreamHandlerError('isNetworkError', 'SSL: Broken pipe'));
         // OpenSSL 3.0+ reports a peer closing the connection without close_notify this way.
@@ -622,7 +651,14 @@ class StreamHandlerTest extends TestCase
         // A bare connect-phase reset (no "SSL:" prefix) is not a network error.
         self::assertFalse($this->matchesStreamHandlerError('isNetworkError', 'fopen(): Failed to open stream: Connection reset by peer'));
         self::assertFalse($this->matchesStreamHandlerError('isNetworkError', 'fopen(): Failed to open stream: Connection refused'));
-        self::assertFalse($this->matchesStreamHandlerError('isNetworkError', 'HTTP request failed!'));
+    }
+
+    public function testClassifiesStreamNoResponseErrors(): void
+    {
+        self::assertTrue($this->matchesStreamHandlerError('isNoResponseError', 'Error creating resource: [message] fopen(http://example.test/): Failed to open stream: HTTP request failed!; [file] StreamHandler.php; [line] 1'));
+        // A failure with a cause of its own is never judged by the clock.
+        self::assertFalse($this->matchesStreamHandlerError('isNoResponseError', 'Error creating resource: [message] fopen(): SSL operation failed with code 5; [file] StreamHandler.php; [line] 1; [message] fopen(https://example.test/): Failed to open stream: HTTP request failed!; [file] StreamHandler.php; [line] 1'));
+        self::assertFalse($this->matchesStreamHandlerError('isNoResponseError', 'Error creating resource: [message] fopen(http://example.test/): Failed to open stream: Connection refused; [file] StreamHandler.php; [line] 1'));
     }
 
     public function testClassifiesDirectStructuredSslUnsupportedError(): void
@@ -669,7 +705,7 @@ class StreamHandlerTest extends TestCase
 
     public function testIgnoresGenericStructuredStreamOpenError(): void
     {
-        $e = $this->createStreamFailureException('HTTP request failed!', ['OpenFailed']);
+        $e = $this->createStreamFailureException('stream failed', ['OpenFailed']);
 
         self::assertInstanceOf(RequestException::class, $e);
         self::assertNotInstanceOf(NetworkExceptionInterface::class, $e);
@@ -824,6 +860,7 @@ class StreamHandlerTest extends TestCase
             'send failure' => ['Send of 65536 bytes failed with errno=104 Connection reset by peer'],
             'windows timeout' => ['A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'],
             'windows send timeout' => ['Send of 65536 bytes failed with errno=10060 A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond'],
+            'no response' => ['fopen(): Failed to open stream: HTTP request failed!'],
             'tls reset' => ['SSL: Connection reset by peer'],
             'unexpected eof' => ['SSL operation failed with code 1. OpenSSL Error messages: error:0A000126:SSL routines::unexpected eof while reading'],
             'handshake eof' => ['SSL operation failed with code 1. OpenSSL Error messages: error:0A000126:SSL routines::unexpected eof while reading. Failed to enable crypto'],
@@ -6506,6 +6543,32 @@ class StreamHandlerTest extends TestCase
             self::assertSame('Timed out while receiving the response headers', $e->getMessage());
             self::assertFalse($e->getResponse()->getBody()->isReadable());
         }
+    }
+
+    /**
+     * @dataProvider responseHeaderTimeoutProvider
+     */
+    public function testTimeoutRejectsRequestWithoutResponse(string $option): void
+    {
+        Server::flush();
+        Server::enqueueRawByteParts([3000]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+
+        try {
+            $handler($request, [$option => 0.5])->wait();
+            self::fail('Expected NetworkTimeoutException');
+        } catch (NetworkTimeoutException $e) {
+            self::assertSame($request, $e->getRequest());
+            self::assertSame('Timed out while receiving the response headers', $e->getMessage());
+            self::assertInstanceOf(\RuntimeException::class, $e->getPrevious());
+        }
+    }
+
+    public static function responseHeaderTimeoutProvider(): iterable
+    {
+        yield 'timeout' => [RequestOptions::TIMEOUT];
+        yield 'read_timeout' => [RequestOptions::READ_TIMEOUT];
     }
 
     public function testNestedRequestDoesNotClearResponseDeadline(): void
