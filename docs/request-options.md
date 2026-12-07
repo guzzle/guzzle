@@ -554,7 +554,9 @@ $client->request('GET', '/foo', [
 > effective minimum version. For HTTPS requests, the built-in handlers default
 > the minimum to TLS 1.2 or newer unless `crypto_method` is explicitly set.
 > cURL 7.54.0 or higher is required to use maximum TLS-version bounds with the
-> cURL handler.
+> cURL handler. The stream handler allows TLS 1.3 for HTTPS requests sent
+> through a proxy, which PHP limits to TLS 1.2 by default; set this option to
+> `STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT` to keep those requests on TLS 1.2.
 
 ## curl
 

@@ -948,6 +948,19 @@ observes only origin responses, and a tunneled transfer failure is classified
 by its transport phase instead of as a response failure carrying the proxy's
 interim reply.
 
+The stream handler now allows TLS 1.3 for an `https://` request tunneled
+through a proxy, as it does for a direct request. PHP limits such a tunnel to
+TLS 1.2 by default, and Guzzle 7 leaves that limit in place. A request to an
+origin that only works over TLS 1.2, for example one that requests a client
+certificate after the handshake, can be kept on TLS 1.2 with the
+`crypto_method_max` request option:
+
+```php
+$client->request('GET', 'https://example.com', [
+    'crypto_method_max' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
+]);
+```
+
 #### Proxy-Authorization Headers
 
 In Guzzle 8, every first-class `Proxy-Authorization` field handled by a built-in

@@ -134,7 +134,10 @@ final class RequestOptions
      * This setting must be set to one of the
      * ``STREAM_CRYPTO_METHOD_TLS*_CLIENT`` constants. cURL 7.54.0 or higher
      * is required in order to specify a maximum TLS version with the cURL
-     * handler.
+     * handler. The stream handler allows TLS 1.3 for HTTPS requests sent
+     * through a proxy, which PHP limits to TLS 1.2 by default; set this option
+     * to ``STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT`` to keep those requests on
+     * TLS 1.2.
      */
     public const CRYPTO_METHOD_MAX = 'crypto_method_max';
 
