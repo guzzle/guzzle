@@ -1225,7 +1225,7 @@ class CurlFactory implements CurlFactoryInterface
 
         foreach (['url', 'redirect_url'] as $key) {
             if (isset($ctx[$key])) {
-                $ctx[$key] = self::redactUrlPassword((string) $ctx[$key]);
+                $ctx[$key] = self::redactUrlPassword((string) $ctx[$key], $key === 'url');
             }
         }
 
@@ -1401,11 +1401,17 @@ class CurlFactory implements CurlFactoryInterface
         return \str_replace([$rest.'@', $decoded.'@', \rawurldecode($decoded).'@'], '***@', $error);
     }
 
-    private static function redactUrlPassword(string $url): string
+    private static function redactUrlPassword(string $url, bool $schemeOptional): string
     {
         // libcurl 7.62.0 to 7.66.0 reports a URL set without a scheme as given.
         $scheme = \strpos($url, '://');
         $start = $scheme === false || $scheme > \strcspn($url, '/?#') ? 0 : $scheme + 3;
+
+        // A redirect URL without a scheme is a Location libcurl could not parse.
+        if ($start === 0 && !$schemeOptional) {
+            return $url;
+        }
+
         $authority = \substr($url, $start, \strcspn($url, '/?#', $start));
         $colon = \strpos($authority, ':');
         $at = \strrpos($authority, '@');
