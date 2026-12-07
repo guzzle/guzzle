@@ -823,13 +823,15 @@ class CurlMultiHandler
      * update that can run a user progress callback.
      *
      * @param resource|\CurlHandle $handle
+     *
+     * @return bool Whether libcurl detached the transfer
      */
-    private function removeHandleFromMulti($handle): void
+    private function removeHandleFromMulti($handle): bool
     {
         ++$this->multiExecDepth;
 
         try {
-            \curl_multi_remove_handle($this->_mh, $handle);
+            return \CURLM_OK === \curl_multi_remove_handle($this->_mh, $handle);
         } finally {
             --$this->multiExecDepth;
             $this->finishDeferredWork();
@@ -1344,11 +1346,12 @@ class CurlMultiHandler
     private function cleanupCancelledHandle(EasyHandle $easy, bool $attached): void
     {
         $handle = $easy->handle;
+        $detached = true;
         $failure = null;
 
         if ($attached) {
             try {
-                $this->removeHandleFromMulti($handle);
+                $detached = $this->removeHandleFromMulti($handle);
             } catch (\Throwable $e) {
                 // The native detach completes even when its final progress
                 // callback throws; finish this entry before rethrowing.
@@ -1357,6 +1360,20 @@ class CurlMultiHandler
         }
 
         $this->unmarkProxyTunnelActive($easy);
+
+        if ($detached) {
+            // The header and read callbacks capture the easy handle, which
+            // holds this handle, so the request would live until garbage
+            // collection. libcurl may still run a handle it would not detach.
+            \curl_setopt($handle, \CURLOPT_HEADERFUNCTION, null);
+            \curl_setopt($handle, \CURLOPT_READFUNCTION, null);
+            \curl_setopt($handle, \CURLOPT_WRITEFUNCTION, null);
+            \curl_setopt($handle, \CURLOPT_PROGRESSFUNCTION, null);
+
+            if (\defined('CURLOPT_PREREQFUNCTION')) {
+                \curl_setopt($handle, (int) \constant('CURLOPT_PREREQFUNCTION'), null);
+            }
+        }
 
         if (PHP_VERSION_ID < 80000) {
             try {
