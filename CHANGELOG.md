@@ -5,6 +5,10 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 ## 8.7.0 - Upcoming
 
+### Changed
+
+- Classify cURL responses cut off inside the header block as `NetworkException`
+
 ### Fixed
 
 - Stop libcurl resending streamed request bodies without rewinding them

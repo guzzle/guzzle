@@ -6332,8 +6332,8 @@ class CurlFactoryTest extends TestCase
 
         try {
             $handler(new Psr7\Request('POST', Server::$url, [], 'test'), [])->wait();
-            self::fail('Expected RequestException');
-        } catch (RequestException $e) {
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
             self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
         }
     }
@@ -6360,8 +6360,8 @@ class CurlFactoryTest extends TestCase
 
         try {
             CurlFactory::finish($fn, $easy, $factory)->wait();
-            self::fail('Expected RequestException');
-        } catch (RequestException $e) {
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
             self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
         }
 
@@ -6931,6 +6931,7 @@ class CurlFactoryTest extends TestCase
     public static function curlNetworkErrorWithoutResponseProvider(): iterable
     {
         yield 'http2 framing' => [16];
+        yield 'partial file' => [18];
         yield 'got nothing' => [52];
         yield 'send' => [55];
         yield 'receive' => [56];
@@ -7383,7 +7384,6 @@ class CurlFactoryTest extends TestCase
     public static function curlResponseTransferErrorProvider(): iterable
     {
         yield 'weird server reply' => [8];
-        yield 'partial file' => [18];
         yield 'write' => [23];
         yield 'bad content encoding' => [61];
     }
