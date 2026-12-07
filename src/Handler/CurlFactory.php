@@ -1120,6 +1120,11 @@ final class CurlFactory implements CurlFactoryInterface
             $easy->errno = 0;
         }
 
+        if ($easy->bodyRewindSkipped) {
+            // The failure libcurl did not report.
+            $easy->errno = self::CURLE_SEND_FAIL_REWIND;
+        }
+
         /** @var (callable(TransferStats): mixed)|null $onStats */
         $onStats = $easy->options['on_stats'] ?? null;
         $stats = $onStats !== null ? self::createStats($easy) : null;
@@ -2504,6 +2509,10 @@ final class CurlFactory implements CurlFactoryInterface
 
                 throw new RequestException($message, $request, 0, $e);
             }
+            // libcurl can restart a request and carry on with a body it could
+            // not rewind, as 8.7.0 to 8.13.0 always do. A restart moves the
+            // redirect time, which tells the attempts apart.
+            $readAttempt = null;
             /**
              * @return int|string
              */
@@ -2514,8 +2523,15 @@ final class CurlFactory implements CurlFactoryInterface
                 #[\SensitiveParameter]
                 $fd,
                 int $length
-            ) use ($easy, $body, &$remaining) {
+            ) use ($easy, $body, &$remaining, &$readAttempt) {
                 $easy->bodyRewindPending = true;
+
+                $attempt = \curl_getinfo($easy->handle, \CURLINFO_REDIRECT_TIME);
+                if ($readAttempt !== null && $readAttempt !== $attempt) {
+                    $easy->bodyRewindSkipped = true;
+
+                    return self::CURL_READFUNC_ABORT;
+                }
 
                 if ($remaining === 0) {
                     return '';
@@ -2552,6 +2568,10 @@ final class CurlFactory implements CurlFactoryInterface
                     $remaining -= $dataLength;
                 }
 
+                if ($dataLength > 0) {
+                    $readAttempt = $attempt;
+                }
+
                 return $data;
             };
             if (\defined('CURLOPT_SEEKFUNCTION')) {
@@ -2569,7 +2589,7 @@ final class CurlFactory implements CurlFactoryInterface
                     $ch,
                     int $offset,
                     int $origin
-                ) use ($easy, $body, $contentLength, &$remaining, &$successfulSeeks): int {
+                ) use ($easy, $body, $contentLength, &$remaining, &$readAttempt, &$successfulSeeks): int {
                     if ($origin !== \SEEK_SET) {
                         return self::CURL_SEEKFUNC_CANTSEEK;
                     }
@@ -2599,6 +2619,7 @@ final class CurlFactory implements CurlFactoryInterface
                     }
 
                     $remaining = $contentLength === null ? null : $contentLength - $offset;
+                    $readAttempt = null;
                     ++$successfulSeeks;
 
                     return self::CURL_SEEKFUNC_OK;
@@ -2969,7 +2990,7 @@ final class CurlFactory implements CurlFactoryInterface
                 // ignores the read callback's return). progressAborted is left
                 // unset so the failure is classified from the stored
                 // request-body exception.
-                if ($easy->bodyReadTimeoutException !== null || $easy->bodyRewindTimeoutException !== null || $easy->bodyRewindException !== null || $easy->bodyReadException !== null) {
+                if ($easy->bodyReadTimeoutException !== null || $easy->bodyRewindTimeoutException !== null || $easy->bodyRewindException !== null || $easy->bodyRewindSkipped || $easy->bodyReadException !== null) {
                     return 1;
                 }
 

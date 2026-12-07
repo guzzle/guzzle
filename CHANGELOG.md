@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.7.0 - Upcoming
+
+### Fixed
+
+- Stop libcurl resending streamed request bodies without rewinding them
+
+
 ## 8.6.5 - Upcoming
 
 ### Fixed

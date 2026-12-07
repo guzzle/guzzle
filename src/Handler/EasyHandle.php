@@ -124,6 +124,11 @@ final class EasyHandle
     public ?\Throwable $bodyRewindException = null;
 
     /**
+     * @var bool Whether libcurl resent the request body without rewinding it.
+     */
+    public bool $bodyRewindSkipped = false;
+
+    /**
      * @var \Throwable|null Exception during request body read.
      */
     public ?\Throwable $bodyReadException = null;
