@@ -107,7 +107,7 @@ final class StreamHandler
 
     /**
      * Milliseconds by which a wait may end before its timeout and still count
-     * as timed out, as operating system timers can fire slightly early.
+     * as timed out, as PHP can end a wait slightly before its timeout.
      */
     private const TIMER_SLACK_MS = 50;
 
