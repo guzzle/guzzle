@@ -18,6 +18,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the cURL handlers returning an earlier response when the next is cut off
 - Stop the cURL handlers replaying unanswered tunneled requests
 - Fix the cURL handlers returning a proxy's CONNECT response as the result
+- Stop reusing cURL connections after a 417 response to `Expect: 100-continue`
 
 
 ## 7.17.5 - Upcoming

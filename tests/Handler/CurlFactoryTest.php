@@ -6126,6 +6126,35 @@ class CurlFactoryTest extends TestCase
         CurlFactory::finish($handler, $easy, $factory)->wait();
     }
 
+    public function testForbidsConnectionReuseAfterExpectationFailedResponse()
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+
+        self::receiveCurlHeaders($easy, ["HTTP/1.1 417 Expectation Failed\r\n", "\r\n"]);
+
+        self::assertTrue($_SERVER['_curl'][\CURLOPT_FORBID_REUSE]);
+    }
+
+    public static function reusableConnectionResponseProvider(): iterable
+    {
+        yield 'no expectation' => [[], "HTTP/1.1 417 Expectation Failed\r\n"];
+        yield 'another status' => [['Expect' => '100-Continue'], "HTTP/1.1 401 Unauthorized\r\n"];
+    }
+
+    /**
+     * @dataProvider reusableConnectionResponseProvider
+     */
+    public function testKeepsConnectionReuseAfterResponse(array $headers, string $statusLine)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, $headers, 'test'), []);
+
+        self::receiveCurlHeaders($easy, [$statusLine, "\r\n"]);
+
+        self::assertArrayNotHasKey(\CURLOPT_FORBID_REUSE, $_SERVER['_curl']);
+    }
+
     public function testHandles100Continue()
     {
         Server::flush();
