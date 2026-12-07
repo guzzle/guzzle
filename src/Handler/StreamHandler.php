@@ -1037,7 +1037,7 @@ final class StreamHandler
         );
 
         try {
-            $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline) {
+            $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline, $callerRequest) {
                 $deadline = $timeout > 0 ? Clock::now() + $timeout / 1000 : null;
 
                 // Blank the from ini setting for the transfer so ambient
@@ -1063,6 +1063,12 @@ final class StreamHandler
 
                 if (false === $resource) {
                     return false;
+                }
+
+                // PHP's HTTP wrapper takes the end of the stream for the end of
+                // the header block.
+                if (\stream_get_meta_data($resource)['eof']) {
+                    throw new NetworkException('The connection closed before a complete response header block was received', $callerRequest);
                 }
 
                 // Arm reads with the idle timeout, replacing the context
