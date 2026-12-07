@@ -1438,8 +1438,8 @@ class StreamHandlerTest extends TestCase
      */
     public function testAllowsHttpsCryptoMethodTls13()
     {
-        if (!\in_array('tlsv1.3', \stream_get_transports(), true)) {
-            self::markTestSkipped('TLS 1.3 requires PHP linked against OpenSSL 1.1.1+.');
+        if (@\stream_socket_client('tlsv1.3://127.0.0.1:0', $errno, $errstr, 0.0, 0) === false) {
+            self::markTestSkipped('TLS 1.3 requires PHP built with TLS 1.3 support.');
         }
 
         $this->expectException(ConnectException::class);
@@ -1515,8 +1515,8 @@ class StreamHandlerTest extends TestCase
      */
     public function testCryptoMethodRefusesLowerTlsVersion(array $streamContext)
     {
-        if (!\defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') || !\in_array('tlsv1.3', \stream_get_transports(), true)) {
-            self::markTestSkipped('TLS 1.3 requires PHP 7.4+ linked against OpenSSL 1.1.1+.');
+        if (!\defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') || @\stream_socket_client('tlsv1.3://127.0.0.1:0', $errno, $errstr, 0.0, 0) === false) {
+            self::markTestSkipped('TLS 1.3 requires PHP 7.4+ built with TLS 1.3 support.');
         }
         $this->skipIfTlsHttpServerIsUnavailable();
 
