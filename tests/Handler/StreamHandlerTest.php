@@ -3650,8 +3650,8 @@ class StreamHandlerTest extends TestCase
 
     public function testSetsHttpsCryptoMethodTls13(): void
     {
-        if (!\in_array('tlsv1.3', \stream_get_transports(), true)) {
-            self::markTestSkipped('TLS 1.3 requires PHP linked against OpenSSL 1.1.1+.');
+        if (@\stream_socket_client('tlsv1.3://127.0.0.1:0', $errno, $errstr, 0.0, 0) === false) {
+            self::markTestSkipped('TLS 1.3 requires PHP built with TLS 1.3 support.');
         }
 
         $context = $this->buildHttpsTlsContext('https://example.com', [
