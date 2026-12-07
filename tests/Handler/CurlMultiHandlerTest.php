@@ -13,6 +13,7 @@ use GuzzleHttp\Handler\EasyHandle;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Multiplexing;
 use GuzzleHttp\Promise as P;
+use GuzzleHttp\Psr7;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\RequestOptions;
@@ -1997,6 +1998,21 @@ class CurlMultiHandlerTest extends TestCase
         foreach ($responses as $r) {
             self::assertTrue(P\State::isRejected($r));
         }
+    }
+
+    public function testRemovesCallbacksFromCancelledHandle(): void
+    {
+        $closed = false;
+        $body = Psr7\FnStream::decorate(Psr7\Utils::streamFor('test'), [
+            'close' => static function () use (&$closed): void {
+                $closed = true;
+            },
+        ]);
+        $a = new CurlMultiHandler();
+        $response = $a(new Request('PUT', Server::$url, [], $body), []);
+        $response->cancel();
+        unset($response, $body, $_SERVER['_curl']);
+        self::assertTrue($closed);
     }
 
     public function testCanCancelFromProgressCallback()
