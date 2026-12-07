@@ -415,6 +415,22 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testDoesNotAttachStreamContextToConnectionErrors(): void
+    {
+        $handler = new StreamHandler();
+        $promise = $handler(
+            new Request('GET', 'http://localhost:123'),
+            ['timeout' => 0.01]
+        );
+
+        try {
+            $promise->wait();
+            self::fail('Expected ConnectException');
+        } catch (ConnectException $e) {
+            self::assertSame([], $e->getHandlerContext());
+        }
+    }
+
     /**
      * @dataProvider forceIpResolveProvider
      */
