@@ -2243,6 +2243,39 @@ class CurlFactoryTest extends TestCase
     }
 
     /**
+     * @dataProvider handlerContextUrlProvider
+     */
+    public function testRedactsPasswordInHandlerContextUrls(string $url, string $expected): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+        $easy->errno = \CURLE_COULDNT_CONNECT;
+
+        $reason = self::rejectionReason($easy, [
+            'errno' => $easy->errno,
+            'error' => 'Connection timed out after 1000 ms',
+            'url' => $url,
+            'redirect_url' => $url,
+        ]);
+
+        $context = $reason->getHandlerContext();
+        self::assertSame($expected, $context['url']);
+        self::assertSame($expected, $context['redirect_url']);
+    }
+
+    public static function handlerContextUrlProvider(): iterable
+    {
+        yield 'user and password' => ['http://user:secret@example.com:8125/a?b=c', 'http://user:***@example.com:8125/a?b=c'];
+        yield 'colon and at sign in the path' => ['http://user:secret@example.com/a:b@c', 'http://user:***@example.com/a:b@c'];
+        yield 'at sign in the password' => ['http://user:se@cret@example.com/', 'http://user:***@example.com/'];
+        yield 'empty password' => ['http://user:@example.com/', 'http://user:***@example.com/'];
+        yield 'no scheme' => ['user:secret@example.com:8125/a', 'user:***@example.com:8125/a'];
+        yield 'user only' => ['http://user@example.com:8125/', 'http://user@example.com:8125/'];
+        yield 'no user info' => ['http://example.com:8125/a:b@c', 'http://example.com:8125/a:b@c'];
+        yield 'no scheme or user info' => ['example.com:8125/?a=http://b:c@d/', 'example.com:8125/?a=http://b:c@d/'];
+    }
+
+    /**
      * @dataProvider proxyTunnelSectionProvider
      */
     public function testComputesProxyTunnelSignatureByChannel(string $version, string $uri, array $options, bool $sectioned): void

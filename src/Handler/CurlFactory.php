@@ -1223,6 +1223,12 @@ class CurlFactory implements CurlFactoryInterface
 
         $ctx['error'] = $sanitized;
 
+        foreach (['url', 'redirect_url'] as $key) {
+            if (isset($ctx[$key])) {
+                $ctx[$key] = self::redactUrlPassword((string) $ctx[$key]);
+            }
+        }
+
         if ($easy->createResponseException) {
             return P\Create::rejectionFor(
                 new RequestException(
@@ -1393,6 +1399,23 @@ class CurlFactory implements CurlFactoryInterface
         $decoded = \rawurldecode($rest);
 
         return \str_replace([$rest.'@', $decoded.'@', \rawurldecode($decoded).'@'], '***@', $error);
+    }
+
+    private static function redactUrlPassword(string $url): string
+    {
+        // libcurl 7.62.0 to 7.66.0 reports a URL set without a scheme as given.
+        $scheme = \strpos($url, '://');
+        $start = $scheme === false || $scheme > \strcspn($url, '/?#') ? 0 : $scheme + 3;
+        $authority = \substr($url, $start, \strcspn($url, '/?#', $start));
+        $colon = \strpos($authority, ':');
+        $at = \strrpos($authority, '@');
+
+        if ($colon === false || $at === false || $colon > $at) {
+            return $url;
+        }
+
+        // Same form as Psr7\Utils::redactUserInfo() gives the request URI.
+        return \substr_replace($url, '***', $start + $colon + 1, $at - $colon - 1);
     }
 
     /**

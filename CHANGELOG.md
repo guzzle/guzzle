@@ -9,6 +9,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 - Reject stream handler response headers cut off by a closed connection
 - Stop the stream handler attaching its stream context to connection exceptions
+- Redact the URL password in the cURL handlers' exception handler context
 
 ### Fixed
 
