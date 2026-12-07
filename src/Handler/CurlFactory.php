@@ -1176,7 +1176,7 @@ class CurlFactory implements CurlFactoryInterface
 
         // Retry when nothing was received or when curl failed to rewind. A
         // response that was cut off is not retried, as the server had started
-        // to answer. Nor is a tunnelled request that got no answer, which
+        // to answer. Nor is a tunneled request that got no answer, which
         // libcurl < 7.73.0 reports as success: the header size counts a
         // proxy's CONNECT reply even when a raw cURL option keeps it from
         // the header callback.
