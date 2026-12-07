@@ -524,7 +524,8 @@ $client->request('GET', '/foo', ['crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2
 > [!NOTE]
 > This setting must be set to one of the `STREAM_CRYPTO_METHOD_TLS*_CLIENT`
 > constants. It controls the minimum TLS protocol version. cURL 7.52.0 or higher
-> is required to use TLS 1.3 with the cURL handler.
+> is required to use TLS 1.3 with the cURL handler, and a PHP build with TLS 1.3
+> support to use it with the stream handler.
 
 ## crypto_method_max
 
@@ -573,6 +574,11 @@ Except for Guzzle's special `body_as_string` key, the array is keyed by integer
 cURL option constants and values are passed to cURL after Guzzle applies request
 options. Raw cURL options that conflict with Guzzle-managed request handling are
 rejected by the built-in cURL handlers.
+
+Set `body_as_string` to `true` to have the cURL handlers read the whole request
+body into memory and pass it to libcurl as a string instead of streaming it, so
+that libcurl can send it again by itself where a streamed body may fail with
+cURL error 65.
 
 Raw cURL options outside the built-in cURL handlers' allow-list are rejected.
 Allow-listing means Guzzle passes the option through; PHP, libcurl, or the TLS
@@ -1641,6 +1647,11 @@ that decision:
 | Proxy credentials in the proxy URL | yes | yes (Basic only) |
 | Proxy resolution from environment variables | yes | yes |
 
+The TLS request options (`verify`, `cert`, `cert_type`, `ssl_key`,
+`ssl_key_type`, `crypto_method` and `crypto_method_max`) configure the
+connection to the origin server, also when it is tunneled through a proxy, and
+not the connection to an HTTPS proxy.
+
 The stream handler forwards requests through PHP's HTTP stream wrapper, which
 sends "http" requests to the proxy and establishes a CONNECT tunnel through it
 for "https" requests. It rejects any proxy URL whose scheme it cannot execute,
@@ -1649,7 +1660,10 @@ throwing an `InvalidArgumentException` before the request is sent. That covers
 anything other than `http://` or a raw PHP transport such as `tcp://`, `ssl://`,
 or `tls://`. An "https" request through an SSL/TLS-family transport fails,
 because PHP cannot start a second TLS session inside the one open to the proxy.
-A recognized SSL/TLS-family transport that this PHP build's
+For an "http" request through such a transport those TLS request options are
+used for the connection to the proxy instead, because PHP has one TLS
+configuration for a request, and the proxy's certificate is checked against the
+request's host name. A recognized SSL/TLS-family transport that this PHP build's
 `stream_get_transports()` does not provide (for example `tls://` on a build
 without OpenSSL) is build-specific, so it throws a `RequestException` instead of
 the `InvalidArgumentException` used for a scheme invalid on every build. The
