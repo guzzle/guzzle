@@ -50,8 +50,8 @@ final class CurlVersion
     private const REQUIRED_MULTIPLEX_VERSION = '8.14.0';
 
     // libcurl 8.7.0 and 8.7.1 chunk-encode an HTTP/2 upload when given a
-    // Transfer-Encoding: chunked header (curl #13229). A build of a git tag,
-    // such as PHP's own for Windows, reports a -DEV version.
+    // Transfer-Encoding: chunked header (curl #13229). Builds from their git
+    // tags, such as PHP's for Windows, report 8.7.0-DEV.
     private const HTTP2_CHUNKED_HEADER_REGRESSION = '8.7.0-DEV';
 
     private const HTTP2_CHUNKED_HEADER_RESTORED = '8.8.0-DEV';
