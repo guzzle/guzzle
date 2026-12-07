@@ -3369,6 +3369,7 @@ final class CurlFactory implements CurlFactoryInterface
                 if (
                     $easy->response !== null
                     && $easy->response->getStatusCode() === 417
+                    && \version_compare($easy->response->getProtocolVersion(), '2', '<')
                     && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue')
                 ) {
                     // libcurl keeps the connection for its replay although the
