@@ -12,6 +12,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 ### Fixed
 
 - Stop libcurl resending streamed request bodies without rewinding them
+- Stop the cURL handlers returning an earlier response when the next is cut off
 
 
 ## 7.17.5 - Upcoming

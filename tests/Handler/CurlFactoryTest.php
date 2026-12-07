@@ -6504,6 +6504,78 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public static function earlierResponseProvider(): iterable
+    {
+        yield 'interim response' => [
+            ["HTTP/1.1 103 Early Hints\r\n", "Link: </style.css>; rel=preload\r\n", "\r\n"],
+        ];
+        yield 'proxy connect response' => [
+            ["HTTP/1.1 200 Connection established\r\n", "\r\n"],
+        ];
+        yield 'authentication challenge' => [
+            ["HTTP/1.1 401 Unauthorized\r\n", "WWW-Authenticate: Negotiate\r\n", "\r\n"],
+        ];
+    }
+
+    /**
+     * @dataProvider earlierResponseProvider
+     *
+     * @param list<string> $earlierLines
+     */
+    public function testDoesNotReturnEarlierResponseWhenNextHeaderBlockIsCutOff(array $earlierLines)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        self::receiveCurlHeaders($easy, $earlierLines);
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 200 OK\r\n",
+        ]);
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNull($e->getResponse());
+        }
+    }
+
+    /**
+     * @dataProvider earlierResponseProvider
+     *
+     * @param list<string> $earlierLines
+     */
+    public function testDoesNotAttachEarlierResponseWhenNextHeaderBlockFails(array $earlierLines)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        self::receiveCurlHeaders($easy, $earlierLines);
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 200 OK\r\n",
+        ]);
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 56', $e->getMessage());
+            self::assertNull($e->getResponse());
+        }
+    }
+
     public function testUnfoldsResponseHeaderLines()
     {
         $factory = new CurlFactory(1);

@@ -2811,6 +2811,9 @@ class CurlFactory implements CurlFactoryInterface
                     $collectingTrailers = false;
                     $easy->trailers = [];
                     $easy->headers = [$value];
+                    // The earlier block's response is not the outcome if
+                    // this block is cut off.
+                    $easy->response = null;
                 }
                 $startingResponse = false;
             } else {
