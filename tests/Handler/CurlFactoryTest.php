@@ -5946,6 +5946,36 @@ class CurlFactoryTest extends TestCase
         self::assertFalse($called);
     }
 
+    public function testDoesNotRetryWhenHeadersKeptFromTheHeaderCallbackWereReceived()
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response(204)]);
+        $called = false;
+        $fn = static function ($request, $options) use (&$called) {
+            $called = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), []);
+        // libcurl counts these header bytes but the handle never sees them,
+        // as with a suppressed proxy CONNECT reply.
+        \curl_setopt($easy->handle, \CURLOPT_HEADERFUNCTION, static function ($ch, $h) {
+            return \strlen($h);
+        });
+        \curl_exec($easy->handle);
+
+        try {
+            CurlFactory::finish($fn, $easy, $factory)->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+        }
+
+        self::assertFalse($called);
+    }
+
     public function testRefusesReplayOfExpectContinueRequest()
     {
         $factory = new CurlFactory(1);
