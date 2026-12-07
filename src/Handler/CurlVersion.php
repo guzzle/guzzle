@@ -34,6 +34,14 @@ final class CurlVersion
 
     private const HTTP_VERSION_REUSE_MATCH_RESTORED = '8.13.0';
 
+    // libcurl 8.14.0 started failing every transfer on an easy handle that
+    // still wants to rewind the request body of an earlier one (curl commit
+    // 5e95556), and curl_easy_reset() only forgets that from 8.16.0 (curl
+    // commit a93113b), so 8.14.0 through 8.15.x cannot reuse such a handle.
+    private const HANDLE_REUSE_AFTER_REWIND_REGRESSION = '8.14.0';
+
+    private const HANDLE_REUSE_AFTER_REWIND_RESTORED = '8.16.0';
+
     // CURL_HTTP_VERSION_2_PRIOR_KNOWLEDGE restricts the ALPN offer to h2 only
     // since libcurl 8.10.0, and connection reuse matching stopped handing
     // lower-version connections to prior-knowledge transfers in 8.14.0; below
@@ -147,6 +155,15 @@ final class CurlVersion
 
         return \version_compare($version, self::HTTP_VERSION_REUSE_MATCH_REGRESSION, '<')
             || \version_compare($version, self::HTTP_VERSION_REUSE_MATCH_RESTORED, '>=');
+    }
+
+    public static function supportsHandleReuseAfterPendingRewind(): bool
+    {
+        $version = self::getVersion();
+
+        return $version !== null
+            && (\version_compare($version, self::HANDLE_REUSE_AFTER_REWIND_REGRESSION, '<')
+                || \version_compare($version, self::HANDLE_REUSE_AFTER_REWIND_RESTORED, '>='));
     }
 
     public static function supportsConnectionCaps(): bool
