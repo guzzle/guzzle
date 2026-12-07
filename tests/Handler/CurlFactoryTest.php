@@ -7027,11 +7027,16 @@ class CurlFactoryTest extends TestCase
         $factory = new CurlFactory(1);
         $request = new Psr7\Request('GET', Server::$url);
         $easy = $factory->create($request, []);
-        $easy->headers = ['HTTP/1.1 401 Unauthorized', 'WWW-Authenticate: Basic realm="fixture"'];
-        $easy->createResponse();
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Basic realm=\"fixture\"\r\n",
+            "\r\n",
+        ]);
         self::assertNotNull($easy->response);
-        $easy->headers = ['HTTP/1.1 100 Continue'];
-        $easy->createResponse();
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 100 Continue\r\n",
+            "\r\n",
+        ]);
         self::assertNull($easy->response);
         $easy->errno = \CURLE_GOT_NOTHING;
 
@@ -8441,6 +8446,33 @@ class CurlFactoryTest extends TestCase
             $easy,
             $factory
         )->wait();
+    }
+
+    public function testAttachesEarlierResponseWhenBodyRewindFailsAfterNextHeaderBlockBegan(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), []);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+            "HTTP/1.1 200 OK\r\n",
+        ]);
+        $easy->errno = 65;
+
+        try {
+            CurlFactory::finish(
+                static function (): void {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertSame(401, $e->getResponse()->getStatusCode());
+            self::assertStringContainsString('The server issued an authentication challenge after the request body had already been sent', $e->getMessage());
+        }
     }
 
     public function testDoesNotStartFreshHeaderBlockForMalformedHttpTrailerLine(): void
