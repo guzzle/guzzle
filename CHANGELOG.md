@@ -3,7 +3,14 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
-## 7.17.3 - Upcoming
+## 7.17.4 - 2026-12-07
+
+### Security
+
+- Prevent folded or malformed response header lines from being parsed as headers (GHSA-q8xj-qg45-4pvq)
+
+
+## 7.17.3 - 2026-12-07
 
 ### Fixed
 
