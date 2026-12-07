@@ -60,17 +60,6 @@ class HeaderProcessorTest extends TestCase
         self::assertSame($expected, $headers);
     }
 
-    public function testAcceptsWhitespaceBeforeHeaderColon(): void
-    {
-        [, , , $headers] = HeaderProcessor::parseHeaders([
-            'HTTP/1.1 200 OK',
-            'X-Foo : bar',
-            "X-Bar\t: baz",
-        ]);
-
-        self::assertSame(['X-Foo' => ['bar'], 'X-Bar' => ['baz']], $headers);
-    }
-
     public function testParsesHeadersFromLines(): void
     {
         $lines = [
@@ -558,11 +547,12 @@ class HeaderProcessorTest extends TestCase
         yield 'no colon' => [['X-Foo']];
         yield 'empty name' => [[': bar']];
         yield 'space in the name' => [['X Foo: bar']];
+        yield 'space before the colon' => [['X-Foo : bar']];
+        yield 'tab before the colon' => [["X-Foo\t: bar"]];
         yield 'vertical tab before the name' => [["\x0BX-Foo: bar"]];
         yield 'NUL after the name' => [["X-Foo\0: bar"]];
         yield 'fold after the status line' => [[' X-Foo: bar']];
         yield 'fold after Transfer-Encoding' => [['Transfer-Encoding: chunked', ' X-Foo: bar']];
         yield 'fold after Content-Length' => [['content-length: 2', ' X-Foo: bar']];
-        yield 'fold after Content-Length and whitespace' => [['Content-Length : 2', ' X-Foo: bar']];
     }
 }

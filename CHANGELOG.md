@@ -11,6 +11,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Classify unanswered stream handler requests as `NetworkException`
 - Reject stream handler response headers cut off by a closed connection
 - Stop the cURL handlers returning an earlier response when the next is cut off
+- Reject whitespace between a response header name and the colon
 
 ### Fixed
 
