@@ -8396,6 +8396,53 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testDoesNotReturnEarlierResponseWhenNextHeaderBlockIsCutOff(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+            "HTTP/1.1 200 OK\r\n",
+        ]);
+
+        try {
+            CurlFactory::finish(
+                static function (): void {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+        }
+    }
+
+    public function testDoesNotAttachEarlierResponseWhenNextHeaderBlockTimesOut(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+            "HTTP/1.1 200 OK\r\n",
+        ]);
+        $easy->errno = \CURLE_OPERATION_TIMEOUTED;
+
+        $this->expectException(NetworkTimeoutException::class);
+        CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        )->wait();
+    }
+
     public function testDoesNotStartFreshHeaderBlockForMalformedHttpTrailerLine(): void
     {
         $factory = new CurlFactory(1);
