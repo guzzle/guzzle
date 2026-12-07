@@ -129,6 +129,12 @@ final class EasyHandle
     public ?\Throwable $bodyReadException = null;
 
     /**
+     * @var bool Whether libcurl read from the request body and may still want
+     *           to rewind it.
+     */
+    public bool $bodyRewindPending = false;
+
+    /**
      * @var TimeoutException|null Exception during response sink write timeout.
      */
     public ?TimeoutException $sinkWriteTimeoutException = null;
