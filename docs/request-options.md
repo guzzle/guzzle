@@ -685,10 +685,9 @@ libcurl would also replay an upload after a 417 response to an
 replay repeats the same header and draws the same response, so the cURL handlers
 return the 417 response instead. libcurl has discarded its body by then, so the
 response body is empty and its `Content-Length` and `Content-Encoding` headers
-are removed. Before libcurl 8.3.0, a 417 response that arrives while the upload
-is in progress leaves the connection open with the upload unfinished, so the
-next request on that connection can stall. A raw `CURLOPT_HTTPAUTH` option keeps
-libcurl's replays, because answering a challenge needs them.
+are removed. The connection is not reused, because the upload on it can be
+unfinished. A raw `CURLOPT_HTTPAUTH` option keeps libcurl's replays, because
+answering a challenge needs them.
 
 `CURLOPT_SSL_EC_CURVES` does not stop a TLS 1.2 handshake that uses no group;
 prefer the [`crypto_groups`](#crypto_groups) request option, which cannot be
