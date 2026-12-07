@@ -1154,10 +1154,11 @@ class CurlFactory implements CurlFactoryInterface
         }
 
         // Only a 2xx reply to CONNECT lets a transfer go on, and libcurl
-        // never reports a proxy's status as the response code.
+        // never reports the status of such a reply as the response code. It
+        // reports 200 for a status line that it accepts but cannot parse.
         return $status >= 300
             || $easy->effectiveProxy === null
-            || \curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE) === $status;
+            || \in_array(\curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE), [$status, 200], true);
     }
 
     private static function invokeStats(EasyHandle $easy): void

@@ -6798,9 +6798,42 @@ class CurlFactoryTest extends TestCase
     public function testDoesNotReturnInterimOrProxyConnectResponseAsTheResult(array $options, array $lines)
     {
         $factory = new CurlFactory(1);
-        $easy = $factory->create(new Psr7\Request('GET', 'https://example.com'), $options);
+        $stats = null;
+        $easy = $factory->create(new Psr7\Request('GET', 'https://example.com'), $options + [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats) {
+                $stats = $transferStats;
+            },
+        ]);
 
         self::receiveCurlHeaders($easy, $lines);
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNull($e->getResponse());
+            self::assertFalse($stats->hasResponse());
+        }
+    }
+
+    public function testDoesNotReturnProxyConnectResponseOfLaterRound()
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response(401, ['Content-Length' => '0'])]);
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'http://www.example.com'), ['proxy' => Server::$url]);
+        \curl_exec($easy->handle);
+        self::assertSame(401, $easy->response->getStatusCode());
+
+        // The reply to the CONNECT of the next round, which gets no answer.
+        self::receiveCurlHeaders($easy, ["HTTP/1.1 200 Connection established\r\n", "\r\n"]);
 
         try {
             CurlFactory::finish(
@@ -6848,6 +6881,26 @@ class CurlFactoryTest extends TestCase
         )->wait();
 
         self::assertSame($status, $response->getStatusCode());
+    }
+
+    public static function proxiedStatusLineProvider(): iterable
+    {
+        yield 'parsed by libcurl' => ["HTTP/1.1 204 No Content\r\n\r\n"];
+        yield 'not parsed by libcurl' => ["http/1.1 204 No Content\r\n\r\n"];
+    }
+
+    /**
+     * @dataProvider proxiedStatusLineProvider
+     */
+    public function testReturnsSuccessfulResponseThroughProxy(string $bytes)
+    {
+        Server::flush();
+        Server::enqueueRawBytes($bytes);
+
+        $handler = new Handler\CurlHandler();
+        $response = $handler(new Psr7\Request('GET', 'http://www.example.com'), ['proxy' => Server::$url])->wait();
+
+        self::assertSame(204, $response->getStatusCode());
     }
 
     public function testUnfoldsResponseHeaderLines()
