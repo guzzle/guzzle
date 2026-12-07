@@ -4071,6 +4071,25 @@ class StreamHandlerTest extends TestCase
         (new StreamHandler())(new Request('GET', 'https://example.com'), $options)->wait();
     }
 
+    public function testCryptoGroupsDoNotRestrictTheConnectionToAProxy(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+
+        try {
+            $response = (new StreamHandler())(new Request('GET', 'http://example.com/'), [
+                'crypto_groups' => ['X25519MLKEM768'],
+                'proxy' => "tls://$address",
+                'verify' => false,
+                'timeout' => 10,
+            ])->wait();
+
+            self::assertSame('ok', (string) $response->getBody());
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
     public static function invalidCryptoGroupsProvider(): array
     {
         return [

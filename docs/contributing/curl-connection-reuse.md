@@ -546,7 +546,11 @@ to the origin; libcurl has no group setting for the connection to an HTTPS
 proxy, which keeps the TLS library's default groups. The OpenSSL check reads the
 version libcurl runs on, so one accepted residual remains: a libcurl 7.73.0 to
 7.82.0 that was built against OpenSSL 1.1.0 headers and runs on OpenSSL 1.1.1 is
-not detected, and applies neither the groups nor the TLS 1.3 minimum.
+not detected, and applies neither the groups nor the TLS 1.3 minimum. A second
+lies outside libcurl: where the system's OpenSSL configuration allows TLS 1.3
+resumption without a key exchange (`AllowNoDHEKEX`, off by default) and the
+server selects it, a resumed connection negotiates no group; its keys still
+derive from a session made under the same group list.
 
 ## 9. How the tests enforce this
 
