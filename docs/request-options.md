@@ -574,6 +574,11 @@ cURL option constants and values are passed to cURL after Guzzle applies request
 options. Raw cURL options that conflict with Guzzle-managed request handling are
 rejected by the built-in cURL handlers.
 
+Set `body_as_string` to `true` to have the cURL handlers read the whole request
+body into memory and pass it to libcurl as a string instead of streaming it, so
+that libcurl can send it again by itself where a streamed body may fail with
+cURL error 65.
+
 Raw cURL options outside the built-in cURL handlers' allow-list are rejected.
 Allow-listing means Guzzle passes the option through; PHP, libcurl, or the TLS
 backend may still reject or ignore an option depending on the runtime. The
