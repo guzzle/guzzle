@@ -996,25 +996,6 @@ class CurlFactory implements CurlFactoryInterface
         $resource = $easy->handle;
         unset($easy->handle);
 
-        if (
-            \count($this->handles) >= $this->maxHandles
-            || ($easy->proxyTunnelSignature !== null && $easy->proxyTunnelSignature !== $this->proxyTunnelOwner)
-        ) {
-            // Pool is full, or this handle belongs to a superseded tunnel
-            // owner (an async create/release overlap can hand a stale-owner
-            // handle back after a purge) - drop it instead of pooling it.
-            if (PHP_VERSION_ID < 80000) {
-                \curl_close($resource);
-            }
-
-            return;
-        }
-
-        if ($easy->proxyTunnelSignature !== null) {
-            // A pooled handle now carries the current owner's tunnel.
-            $this->poolMayHoldTunnels = true;
-        }
-
         // Remove all callback functions as they can hold onto references and
         // are not cleaned up by curl_reset. Using curl_setopt_array does not
         // work for some reason, so removing each one individually.
@@ -1025,6 +1006,29 @@ class CurlFactory implements CurlFactoryInterface
 
         if (\defined('CURLOPT_PREREQFUNCTION')) {
             \curl_setopt($resource, (int) \constant('CURLOPT_PREREQFUNCTION'), null);
+        }
+
+        if (
+            \count($this->handles) >= $this->maxHandles
+            || ($easy->proxyTunnelSignature !== null && $easy->proxyTunnelSignature !== $this->proxyTunnelOwner)
+            || (($easy->errno === 65 || $easy->bodyRewindPending) && !CurlVersion::supportsHandleReuseAfterPendingRewind())
+        ) {
+            // Pool is full, this handle belongs to a superseded tunnel owner
+            // (an async create/release overlap can hand a stale-owner handle
+            // back after a purge), or it failed to rewind or may still want
+            // to, which libcurl 8.14 and 8.15 turn into a failed rewind on
+            // every later transfer even after curl_reset() - drop it instead
+            // of pooling it.
+            if (PHP_VERSION_ID < 80000) {
+                \curl_close($resource);
+            }
+
+            return;
+        }
+
+        if ($easy->proxyTunnelSignature !== null) {
+            // A pooled handle now carries the current owner's tunnel.
+            $this->poolMayHoldTunnels = true;
         }
 
         \curl_reset($resource);
@@ -1040,6 +1044,12 @@ class CurlFactory implements CurlFactoryInterface
      */
     public static function finish(callable $handler, EasyHandle $easy, CurlFactoryInterface $factory): PromiseInterface
     {
+        if (!$easy->errno) {
+            // libcurl leaves no rewind pending when it completes a transfer;
+            // the replay refused below is one it did not complete.
+            $easy->bodyRewindPending = false;
+        }
+
         if (self::isRefusedExpectReplay($easy)) {
             /** @var \Psr\Http\Message\ResponseInterface $response */
             $response = $easy->response;
@@ -2193,7 +2203,7 @@ class CurlFactory implements CurlFactoryInterface
         $size = $body->getSize();
 
         if ($size === null || $size > 0) {
-            $this->applyBody($easy->request, $easy->options, $conf);
+            $this->applyBody($easy, $conf);
 
             return;
         }
@@ -2207,8 +2217,10 @@ class CurlFactory implements CurlFactoryInterface
         }
     }
 
-    private function applyBody(RequestInterface $request, array $options, array &$conf): void
+    private function applyBody(EasyHandle $easy, array &$conf): void
     {
+        $request = $easy->request;
+        $options = $easy->options;
         $size = $request->hasHeader('Content-Length')
             ? (int) $request->getHeaderLine('Content-Length')
             : null;
@@ -2231,7 +2243,9 @@ class CurlFactory implements CurlFactoryInterface
                 $body->rewind();
             }
             $remaining = $size;
-            $conf[\CURLOPT_READFUNCTION] = static function ($ch, $fd, $length) use ($body, &$remaining) {
+            $conf[\CURLOPT_READFUNCTION] = static function ($ch, $fd, $length) use ($easy, $body, &$remaining) {
+                $easy->bodyRewindPending = true;
+
                 if ($remaining === 0) {
                     return '';
                 }
