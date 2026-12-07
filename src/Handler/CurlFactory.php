@@ -26,6 +26,11 @@ class CurlFactory implements CurlFactoryInterface
 {
     public const CURL_VERSION_STR = 'curl_version';
 
+    /**
+     * libcurl's CURL_READFUNC_ABORT value.
+     */
+    private const CURL_READFUNC_ABORT = 0x10000000;
+
     private const DELEGATED_PROXY_TUNNEL_OWNER = 'proxy-tunnel:delegated-to-libcurl';
 
     /**
@@ -1056,6 +1061,11 @@ class CurlFactory implements CurlFactoryInterface
             // The 417 response is the outcome, less the body libcurl discarded.
             $easy->response = $response->withoutHeader('Content-Length')->withoutHeader('Content-Encoding');
             $easy->errno = 0;
+        }
+
+        if ($easy->bodyRewindSkipped) {
+            // The failure libcurl did not report.
+            $easy->errno = 65;
         }
 
         if (isset($easy->options['on_stats'])) {
@@ -2243,8 +2253,21 @@ class CurlFactory implements CurlFactoryInterface
                 $body->rewind();
             }
             $remaining = $size;
-            $conf[\CURLOPT_READFUNCTION] = static function ($ch, $fd, $length) use ($easy, $body, &$remaining) {
+            // libcurl can restart a request and carry on with a body it could
+            // not rewind, as 8.7.0 to 8.13.0 always do. A restart moves the
+            // redirect time, which tells the attempts apart.
+            $readAttempt = null;
+            // With a raw seek callback libcurl rewinds where this cannot see.
+            $rawSeek = \defined('CURLOPT_SEEKFUNCTION') && isset($options['curl'][(int) \constant('CURLOPT_SEEKFUNCTION')]);
+            $conf[\CURLOPT_READFUNCTION] = static function ($ch, $fd, $length) use ($easy, $body, &$remaining, &$readAttempt, $rawSeek) {
                 $easy->bodyRewindPending = true;
+
+                $attempt = \curl_getinfo($easy->handle, \CURLINFO_REDIRECT_TIME);
+                if ($readAttempt !== null && $readAttempt !== $attempt) {
+                    $easy->bodyRewindSkipped = true;
+
+                    return self::CURL_READFUNC_ABORT;
+                }
 
                 if ($remaining === 0) {
                     return '';
@@ -2254,6 +2277,10 @@ class CurlFactory implements CurlFactoryInterface
                 $data = $body->read($limit);
                 if ($remaining !== null) {
                     $remaining -= \strlen($data);
+                }
+
+                if ($data !== '' && !$rawSeek) {
+                    $readAttempt = $attempt;
                 }
 
                 return $data;
@@ -2721,6 +2748,12 @@ class CurlFactory implements CurlFactoryInterface
             &$collectingTrailers,
             $retainTrailers
         ) {
+            if ($easy->bodyRewindSkipped) {
+                // PHP before 8.1.17 and 8.2.4 cannot abort from the read
+                // callback, so the request went out and this is its response.
+                return -1;
+            }
+
             $value = \trim($h, " \n\r\t\0\x0B");
             if ($h === "\r\n" || $h === "\n" || $h === "\r" || $h === '') {
                 if ($collectingTrailers) {

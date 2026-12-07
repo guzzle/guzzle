@@ -5763,6 +5763,78 @@ class CurlFactoryTest extends TestCase
         self::assertEquals('200', $res->getStatusCode());
     }
 
+    public function testRetriesWhenCurlResendsBodyWithoutRewinding()
+    {
+        $callHandler = false;
+
+        $fn = static function ($r, $options) use (&$callHandler) {
+            $callHandler = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $bd = Psr7\Utils::streamFor('test');
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], $bd), []);
+        $read = $_SERVER['_curl'][\CURLOPT_READFUNCTION];
+        $header = $_SERVER['_curl'][\CURLOPT_HEADERFUNCTION];
+
+        self::assertSame('te', $read($easy->handle, null, 2));
+        // libcurl moves the redirect time when it restarts a request, so a
+        // handle that followed a redirect stands in for a restarted one.
+        $easy->handle = self::createRedirectedHandle();
+        self::assertSame(0x10000000, $read($easy->handle, null, 2));
+        self::assertSame(-1, $header($easy->handle, "HTTP/1.1 200 OK\r\n"));
+
+        $easy->errno = \CURLE_ABORTED_BY_CALLBACK;
+        $res = CurlFactory::finish($fn, $easy, $factory)->wait();
+
+        self::assertTrue($callHandler);
+        self::assertSame(0, $bd->tell());
+        self::assertEquals('200', $res->getStatusCode());
+    }
+
+    public function testAllowsCurlToResendBodyWhenNoBytesWereRead()
+    {
+        $bd = Psr7\FnStream::decorate(Psr7\Utils::streamFor(''), [
+            'getSize' => static function () {
+                return null;
+            },
+        ]);
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], $bd), []);
+        $read = $_SERVER['_curl'][\CURLOPT_READFUNCTION];
+
+        self::assertSame('', $read($easy->handle, null, 2));
+        $easy->handle = self::createRedirectedHandle();
+        self::assertSame('', $read($easy->handle, null, 2));
+        self::assertFalse($easy->bodyRewindSkipped);
+    }
+
+    public function testAllowsCurlToResendBodyWhenRawSeekFunctionIsSet()
+    {
+        if (!\defined('CURLOPT_SEEKFUNCTION')) {
+            self::markTestSkipped('CURLOPT_SEEKFUNCTION is not available.');
+        }
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), [
+            'curl' => [
+                (int) \constant('CURLOPT_SEEKFUNCTION') => static function () {
+                    return 0;
+                },
+            ],
+        ]);
+        $read = $_SERVER['_curl'][\CURLOPT_READFUNCTION];
+
+        self::assertSame('te', $read($easy->handle, null, 2));
+        $easy->handle = self::createRedirectedHandle();
+        self::assertSame('st', $read($easy->handle, null, 2));
+        self::assertFalse($easy->bodyRewindSkipped);
+    }
+
     public function testFailsWhenRetryMoreThanThreeTimes()
     {
         $factory = new CurlFactory(1);
@@ -7451,6 +7523,25 @@ class CurlFactoryTest extends TestCase
         }
 
         return \CURL_VERSION_SSL;
+    }
+
+    /**
+     * @return resource|\CurlHandle
+     */
+    private static function createRedirectedHandle()
+    {
+        Server::flush();
+        Server::enqueue([
+            new Psr7\Response(302, ['Location' => Server::$url]),
+            new Psr7\Response(200),
+        ]);
+
+        $handle = \curl_init(Server::$url);
+        \curl_setopt_array($handle, [\CURLOPT_FOLLOWLOCATION => true, \CURLOPT_RETURNTRANSFER => true]);
+        \curl_exec($handle);
+        self::assertGreaterThan(0.0, \curl_getinfo($handle, \CURLINFO_REDIRECT_TIME));
+
+        return $handle;
     }
 
     /**

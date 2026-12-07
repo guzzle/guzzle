@@ -69,6 +69,11 @@ final class EasyHandle
     public $bodyRewindPending = false;
 
     /**
+     * @var bool Whether libcurl resent the request body without rewinding it
+     */
+    public $bodyRewindSkipped = false;
+
+    /**
      * @var string|null Effective CURLOPT_PROXY value the handle was created with (if any)
      */
     public $effectiveProxy;
