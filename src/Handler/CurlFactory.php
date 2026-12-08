@@ -2798,10 +2798,10 @@ class CurlFactory implements CurlFactoryInterface
                     }
                 }
             } elseif ($startingResponse || $collectingTrailers) {
-                if ($easy->response !== null && !HeaderProcessor::isStatusLineCandidate($h)) {
+                if ($easy->response !== null && !Psr7\Utils::caselessEquals(\substr($h, 0, 5), 'HTTP/')) {
                     // Trailer fields arrive through the header callback after
-                    // the body; a new header block always begins with a status
-                    // line.
+                    // the body; libcurl begins a new header block only with a
+                    // line that starts with "HTTP/"; a field name has no slash.
                     $collectingTrailers = true;
 
                     if ($retainTrailers && HeaderProcessor::isValidHeaderFieldLine($h)) {

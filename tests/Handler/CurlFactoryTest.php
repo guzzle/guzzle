@@ -6546,6 +6546,41 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public static function malformedStatusLineProvider(): iterable
+    {
+        yield 'lower-case' => ["http/1.1 200 ok\r\n"];
+        yield 'no space after the status code' => ["HTTP/1.1 200OK\r\n"];
+    }
+
+    /**
+     * @dataProvider malformedStatusLineProvider
+     */
+    public function testDoesNotReturnEarlierResponseWhenNextStatusLineIsMalformed(string $statusLine)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+            $statusLine,
+        ]);
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNull($e->getResponse());
+        }
+    }
+
     /**
      * @dataProvider earlierResponseProvider
      *
@@ -6622,7 +6657,7 @@ class CurlFactoryTest extends TestCase
         }
     }
 
-    public function testDoesNotStartFreshHeaderBlockForMalformedHttpTrailerLine()
+    public function testDoesNotStartFreshHeaderBlockForIndentedHttpTrailerLine()
     {
         $factory = new CurlFactory(1);
         $onHeadersCalls = 0;
@@ -6640,10 +6675,6 @@ class CurlFactoryTest extends TestCase
                 "Content-Type: text/plain\r\n",
                 "\r\n",
                 " HTTP/1.1 204 No Content\r\n",
-                "HTTP/1.1\t204 No Content\r\n",
-                "HTTP/1.1  204 No Content\r\n",
-                "HTTP/foo: not a status line\r\n",
-                "HTTP/1.1 200abc Weird: not a status line\r\n",
                 "Foo: bar\r\n",
                 "\r\n",
             ]);
@@ -6723,8 +6754,6 @@ class CurlFactoryTest extends TestCase
                 "Bad: value\rmore\r\n",
                 "Bad: value\nmore\r\n",
                 "Bad: value\x7F\r\n",
-                "HTTP/1.1\t200 OK\r\n",
-                "HTTP/1.1  200 OK\r\n",
                 " folded-continuation\r\n",
                 "junk-no-colon\r\n",
                 "X-Valid-After: ok\r\n",
