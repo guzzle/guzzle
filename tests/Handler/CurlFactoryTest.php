@@ -5942,6 +5942,33 @@ class CurlFactoryTest extends TestCase
         self::assertIsCallable($_SERVER['_curl'][\CURLOPT_READFUNCTION]);
     }
 
+    public static function rawProgressOptionProvider(): iterable
+    {
+        yield 'CURLOPT_NOPROGRESS' => [[\CURLOPT_NOPROGRESS => false]];
+
+        yield 'CURLOPT_PROGRESSFUNCTION' => [[\CURLOPT_PROGRESSFUNCTION => static function () {
+        }]];
+    }
+
+    /**
+     * @dataProvider rawProgressOptionProvider
+     */
+    public function testStreamingBodyLeavesRawProgressOptionsAlone(array $curl)
+    {
+        $f = new CurlFactory(3);
+        $bd = Psr7\FnStream::decorate(Psr7\Utils::streamFor('foo'), [
+            'getSize' => static function () {
+                return null;
+            },
+        ]);
+        $request = new Psr7\Request('PUT', Server::$url, [], $bd);
+        $f->create($request, ['curl' => $curl]);
+        self::assertSame($curl, \array_intersect_key($_SERVER['_curl'], [
+            \CURLOPT_NOPROGRESS => true,
+            \CURLOPT_PROGRESSFUNCTION => true,
+        ]));
+    }
+
     public function testBoundsStreamingBodyReadsToDeclaredContentLength()
     {
         $declaredLength = 1000000;
@@ -6852,6 +6879,9 @@ class CurlFactoryTest extends TestCase
                     $events[] = 'progress';
                     throw $sentinel;
                 },
+                'on_stats' => static function () use (&$events) {
+                    $events[] = 'on_stats';
+                },
             ]);
             self::fail('Expected RuntimeException');
         } catch (\RuntimeException $e) {
@@ -6859,6 +6889,37 @@ class CurlFactoryTest extends TestCase
         }
 
         self::assertSame(['progress', 'release'], $events);
+    }
+
+    public function testReleasesHandleWhenRawCallbackThrows()
+    {
+        if (!\defined('CURLOPT_PREREQFUNCTION')) {
+            self::markTestSkipped('CURLOPT_PREREQFUNCTION is not available.');
+        }
+
+        Server::flush();
+        Server::enqueue([
+            new Psr7\Response(200, ['X-Foo' => 'bar'], 'abc 123'),
+        ]);
+        $events = [];
+        $sentinel = new \RuntimeException('prereq failed');
+        $handler = new Handler\CurlHandler(['handle_factory' => self::recordingHandleFactory($events)]);
+
+        try {
+            $handler(new Psr7\Request('GET', Server::$url), [
+                'curl' => [
+                    (int) \constant('CURLOPT_PREREQFUNCTION') => static function () use (&$events, $sentinel) {
+                        $events[] = 'prereq';
+                        throw $sentinel;
+                    },
+                ],
+            ]);
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame($sentinel, $e);
+        }
+
+        self::assertSame(['prereq', 'release'], $events);
     }
 
     public function testDiscardsHandleWhenProgressThrows()
@@ -6936,6 +6997,38 @@ class CurlFactoryTest extends TestCase
         }
 
         self::assertSame(1, $throwingFactory->released);
+    }
+
+    public function testReportsFirstThrowableWhenProgressThrowsDuringAbort()
+    {
+        Server::flush();
+        Server::enqueue([
+            new Psr7\Response(200, ['X-Foo' => 'bar'], 'abc 123'),
+        ]);
+        $sentinel = new \RuntimeException('sink failed');
+        $sinkFailed = false;
+        $handler = new Handler\CurlHandler();
+
+        try {
+            $handler(new Psr7\Request('GET', Server::$url), [
+                'sink' => Psr7\FnStream::decorate(Psr7\Utils::streamFor(), [
+                    'write' => static function () use (&$sinkFailed, $sentinel): int {
+                        $sinkFailed = true;
+
+                        throw $sentinel;
+                    },
+                ]),
+                // libcurl still reports progress after the failed write.
+                'progress' => static function () use (&$sinkFailed) {
+                    if ($sinkFailed) {
+                        throw new \LogicException('progress failed');
+                    }
+                },
+            ]);
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame($sentinel, $e);
+        }
     }
 
     public function testReleasesHandleWhenOnStatsThrowsOnSuccessfulTransfer()

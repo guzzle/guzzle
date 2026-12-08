@@ -86,17 +86,8 @@ class CurlHandler
         try {
             \curl_exec($easy->handle);
         } catch (\Throwable $e) {
-            // Thrown by a callback such as progress. The handle's callbacks
-            // would otherwise keep the transfer alive.
-            $easy->interrupted = true;
-
-            try {
-                $this->factory->release($easy);
-            } catch (\Throwable $releaseFailure) {
-                // Keep the callback's throwable as the visible failure.
-            }
-
-            throw $e;
+            // Thrown by a raw cURL callback, which nothing wraps.
+            $easy->callbackException = $easy->callbackException ?? $e;
         }
 
         $easy->errno = \curl_errno($easy->handle);
