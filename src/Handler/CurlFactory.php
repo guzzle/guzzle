@@ -1155,10 +1155,16 @@ class CurlFactory implements CurlFactoryInterface
 
         // Only a 2xx reply to CONNECT lets a transfer go on, and libcurl
         // never reports the status of such a reply as the response code. It
-        // reports 200 for a status line that it accepts but cannot parse.
+        // reports 200 for a status line that it accepts but cannot parse, and
+        // 304 for a response that fails a time condition.
+        $codes = [$status, 200];
+        if (!empty($easy->options['curl'][\CURLOPT_TIMECONDITION])) {
+            $codes[] = 304;
+        }
+
         return $status >= 300
             || $easy->effectiveProxy === null
-            || \in_array(\curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE), [$status, 200], true);
+            || \in_array(\curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE), $codes, true);
     }
 
     private static function invokeStats(EasyHandle $easy): void
