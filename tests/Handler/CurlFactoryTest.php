@@ -8406,6 +8406,7 @@ class CurlFactoryTest extends TestCase
     {
         yield 'well-formed' => ["HTTP/1.1 200 OK\r\n"];
         yield 'lower-case' => ["http/1.1 200 ok\r\n"];
+        yield 'no version' => ["HTTP/foo: bar\r\n"];
         yield 'no space after the status code' => ["HTTP/1.1 200OK\r\n"];
     }
 
@@ -8437,15 +8438,31 @@ class CurlFactoryTest extends TestCase
         }
     }
 
-    public function testDoesNotAttachEarlierResponseWhenNextHeaderBlockTimesOut(): void
+    public static function earlierResponseProvider(): iterable
+    {
+        yield 'switching protocols' => [
+            ["HTTP/1.1 101 Switching Protocols\r\n", "Upgrade: h2c\r\n", "\r\n"],
+        ];
+        yield 'authentication challenge' => [
+            ["HTTP/1.1 401 Unauthorized\r\n", "WWW-Authenticate: Negotiate\r\n", "\r\n"],
+        ];
+        yield 'authentication challenge with a trailer' => [
+            ["HTTP/1.1 401 Unauthorized\r\n", "WWW-Authenticate: Negotiate\r\n", "\r\n", "Foo: bar\r\n"],
+        ];
+    }
+
+    /**
+     * @dataProvider earlierResponseProvider
+     *
+     * @param list<string> $earlierLines
+     */
+    public function testDoesNotAttachEarlierResponseWhenNextHeaderBlockTimesOut(array $earlierLines): void
     {
         $factory = new CurlFactory(1);
         $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
 
+        self::receiveCurlHeaders($easy, $earlierLines);
         self::receiveCurlHeaders($easy, [
-            "HTTP/1.1 401 Unauthorized\r\n",
-            "WWW-Authenticate: Negotiate\r\n",
-            "\r\n",
             "HTTP/1.1 200 OK\r\n",
         ]);
         $easy->errno = \CURLE_OPERATION_TIMEOUTED;
