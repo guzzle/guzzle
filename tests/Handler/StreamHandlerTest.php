@@ -6674,6 +6674,33 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    /**
+     * @dataProvider cutOffResponseHeadersProvider
+     */
+    public function testRejectsResponseHeadersCutOffByConnectionClose(string $bytes): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes($bytes);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+
+        try {
+            $handler($request, [])->wait();
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
+            self::assertSame($request, $e->getRequest());
+            self::assertSame('The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNotInstanceOf(ConnectException::class, $e);
+            self::assertNotInstanceOf(NetworkTimeoutException::class, $e);
+        }
+    }
+
+    public static function cutOffResponseHeadersProvider(): iterable
+    {
+        yield 'inside a header line' => ["HTTP/1.1 200 OK\r\nFoo: Ba"];
+        yield 'before the empty line' => ["HTTP/1.1 200 OK\r\nFoo: Bar\r\n"];
+    }
+
     public function testRejectsNonHttpSchemes(): void
     {
         $handler = new StreamHandler();
