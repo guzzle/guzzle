@@ -2183,6 +2183,7 @@ class CurlFactoryTest extends TestCase
             'errno' => $easy->errno,
             'error' => "Unsupported proxy syntax in '".$proxy."'",
             'total_time' => 1.5,
+            'url' => 'http://user:secret@example.com/',
         ];
 
         $reason = self::rejectionReason($easy, $ctx);
@@ -2194,6 +2195,7 @@ class CurlFactoryTest extends TestCase
         self::assertStringNotContainsString('secret', $context['error']);
         self::assertSame("Unsupported proxy syntax in 'http://user:***@proxy.example.com:8125'", $context['error']);
         self::assertSame(1.5, $context['total_time']);
+        self::assertSame('http://user:***@example.com/', $context['url']);
     }
 
     public static function handlerContextErrorBranchProvider(): iterable
@@ -2269,7 +2271,10 @@ class CurlFactoryTest extends TestCase
         yield 'colon and at sign in the path' => ['http://user:secret@example.com/a:b@c', 'http://user:***@example.com/a:b@c'];
         yield 'at sign in the password' => ['http://user:se@cret@example.com/', 'http://user:***@example.com/'];
         yield 'empty password' => ['http://user:@example.com/', 'http://user:***@example.com/'];
+        yield 'empty user' => ['http://:secret@example.com/', 'http://:***@example.com/'];
+        yield 'URL in the query' => ['http://user:secret@example.com/?next=http://b:c@d/', 'http://user:***@example.com/?next=http://b:c@d/'];
         yield 'user only' => ['http://user@example.com:8125/', 'http://user@example.com:8125/'];
+        yield 'user only without a port' => ['http://user@example.com/', 'http://user@example.com/'];
         yield 'no user info' => ['http://example.com:8125/a:b@c', 'http://example.com:8125/a:b@c'];
         yield 'colon and at sign in the query' => ['http://example.com:8125?a:b@c', 'http://example.com:8125?a:b@c'];
         yield 'colon and at sign in the fragment' => ['http://example.com:8125#a:b@c', 'http://example.com:8125#a:b@c'];
