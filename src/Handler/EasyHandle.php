@@ -48,6 +48,12 @@ final class EasyHandle
     public $response;
 
     /**
+     * @var ResponseInterface|null Response with a status of 300 or above
+     *                             cleared by a later header block (if any)
+     */
+    public $clearedResponse;
+
+    /**
      * @var RequestInterface Request being sent
      */
     public $request;

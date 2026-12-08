@@ -6611,6 +6611,58 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public static function laterHeaderBlockProvider(): iterable
+    {
+        yield 'first line' => [
+            ["HTTP/1.1 200 OK\r\n"],
+        ];
+        yield 'proxy connect response and first line' => [
+            ["HTTP/1.1 200 Connection established\r\n", "\r\n", "HTTP/1.1 200 OK\r\n"],
+        ];
+    }
+
+    /**
+     * @dataProvider laterHeaderBlockProvider
+     *
+     * @param list<string> $laterLines
+     */
+    public function testAttachesEarlierResponseWhenBodyRewindFailsAfterNextHeaderBlockBegan(array $laterLines)
+    {
+        $factory = new CurlFactory(1);
+        $stats = null;
+        // A body that cannot be rewound, so that the failure is not retried.
+        $stream = Psr7\Utils::streamFor('abc');
+        $stream->read(1);
+        $stream = new Psr7\NoSeekStream($stream);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], $stream), [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats) {
+                $stats = $transferStats;
+            },
+        ]);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        self::receiveCurlHeaders($easy, $laterLines);
+        $easy->errno = 65;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 65', $e->getMessage());
+            self::assertSame(401, $e->getResponse()->getStatusCode());
+            self::assertSame(401, $stats->getResponse()->getStatusCode());
+        }
+    }
+
     public function testUnfoldsResponseHeaderLines()
     {
         $factory = new CurlFactory(1);
