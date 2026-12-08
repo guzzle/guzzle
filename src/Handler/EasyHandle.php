@@ -54,6 +54,12 @@ final class EasyHandle
     public $clearedResponse;
 
     /**
+     * @var int libcurl's response code when the header block of the response
+     *          began
+     */
+    public $responseStartCode = 0;
+
+    /**
      * @var RequestInterface Request being sent
      */
     public $request;

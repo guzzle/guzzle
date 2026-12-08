@@ -6822,18 +6822,39 @@ class CurlFactoryTest extends TestCase
         }
     }
 
-    public function testDoesNotReturnProxyConnectResponseOfLaterRound()
+    public static function earlierRoundProvider(): iterable
+    {
+        yield 'unauthorized' => [401, [], false];
+        // libcurl's response code is 304, which the time condition allows.
+        yield 'not modified with a time condition' => [
+            304,
+            ['curl' => [\CURLOPT_TIMECONDITION => \CURL_TIMECOND_IFMODSINCE, \CURLOPT_TIMEVALUE => 1000000000]],
+            false,
+        ];
+        // libcurl 7.80.0 and later clear the response code once the tunnel is up.
+        yield 'ok with the response code cleared' => [200, [], true];
+    }
+
+    /**
+     * @dataProvider earlierRoundProvider
+     *
+     * @param array<string, mixed> $options
+     */
+    public function testDoesNotReturnProxyConnectResponseOfLaterRound(int $status, array $options, bool $cleared)
     {
         Server::flush();
-        Server::enqueue([new Psr7\Response(401, ['Content-Length' => '0'])]);
+        Server::enqueue([new Psr7\Response($status, ['Content-Length' => '0'])]);
 
         $factory = new CurlFactory(1);
-        $easy = $factory->create(new Psr7\Request('GET', 'http://www.example.com'), ['proxy' => Server::$url]);
+        $easy = $factory->create(new Psr7\Request('GET', 'http://www.example.com'), $options + ['proxy' => Server::$url]);
         \curl_exec($easy->handle);
-        self::assertSame(401, $easy->response->getStatusCode());
+        self::assertSame($status, $easy->response->getStatusCode());
 
         // The reply to the CONNECT of the next round, which gets no answer.
         self::receiveCurlHeaders($easy, ["HTTP/1.1 200 Connection established\r\n", "\r\n"]);
+        if ($cleared) {
+            \curl_reset($easy->handle);
+        }
 
         try {
             CurlFactory::finish(
@@ -6887,6 +6908,7 @@ class CurlFactoryTest extends TestCase
     {
         yield 'parsed by libcurl' => ["HTTP/1.1 204 No Content\r\n\r\n"];
         yield 'not parsed by libcurl' => ["http/1.1 204 No Content\r\n\r\n"];
+        yield 'after an interim response' => ["HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 204 No Content\r\n\r\n"];
     }
 
     /**
