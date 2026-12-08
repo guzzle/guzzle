@@ -193,8 +193,12 @@ final class EasyHandle
 
         // Non-101 informational responses precede the final response. Do not
         // expose them as the response for a transfer that ends before the final
-        // response arrives. 101 switches protocol and is kept as terminal.
-        if ($status < 200 && $status !== 101) {
+        // response arrives. 101 switches protocol and is kept as terminal,
+        // unless it answers the upgrade that libcurl itself requests for a
+        // cleartext HTTP/2 request: the response only follows that 101.
+        $version = $this->request->getProtocolVersion();
+        $upgradesToHttp2 = 'http' === $this->request->getUri()->getScheme() && ('2' === $version || '2.0' === $version);
+        if ($status < 200 && ($status !== 101 || $upgradesToHttp2)) {
             return;
         }
 

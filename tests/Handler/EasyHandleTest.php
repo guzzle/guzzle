@@ -76,6 +76,33 @@ class EasyHandleTest extends TestCase
         self::assertSame(101, $easy->response->getStatusCode());
     }
 
+    public function testCreateResponseIgnores101OfCleartextHttp2Upgrade(): void
+    {
+        foreach (['2', '2.0'] as $version) {
+            $easy = self::createEasyHandle();
+            $easy->request = $easy->request->withProtocolVersion($version);
+            $easy->sink = Psr7\Utils::streamFor('');
+            $easy->headers = ['HTTP/1.1 101 Switching Protocols', 'Connection: Upgrade', 'Upgrade: h2c'];
+
+            $easy->createResponse();
+
+            self::assertNull($easy->response, 'the response only follows the 101 of the upgrade that libcurl requests');
+        }
+    }
+
+    public function testCreateResponsePreserves101ForHttp2RequestOverTls(): void
+    {
+        $easy = self::createEasyHandle();
+        $easy->request = new Psr7\Request('GET', 'https://example.com', [], null, '2.0');
+        $easy->sink = Psr7\Utils::streamFor('');
+        $easy->headers = ['HTTP/1.1 101 Switching Protocols', 'Connection: Upgrade', 'Upgrade: h2c'];
+
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response, 'libcurl requests no upgrade over TLS, so the 101 is terminal');
+        self::assertSame(101, $easy->response->getStatusCode());
+    }
+
     public function testInvalidResponseFramingSkipsDecodedHeaderRewrites(): void
     {
         $easy = self::createEasyHandle();

@@ -452,7 +452,8 @@ Guzzle now reports a no-response failure such as `NetworkException` instead of a
 previously caught this path with `RequestException` or
 `RequestExceptionInterface` should catch `NetworkExceptionInterface` or
 `TransferException` instead. `101 Switching Protocols` is unchanged and is still
-surfaced as a response.
+surfaced as a response, except the `101` that answers libcurl's own upgrade of
+an HTTP/2 request over `http://`.
 
 The built-in cURL and stream handlers now reject a response that has a space or
 tab between a header name and the colon, such as `X-Foo : bar`, and raise
