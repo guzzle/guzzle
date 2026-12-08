@@ -6504,6 +6504,169 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public static function earlierResponseProvider(): iterable
+    {
+        yield 'interim response' => [
+            ["HTTP/1.1 103 Early Hints\r\n", "Link: </style.css>; rel=preload\r\n", "\r\n"],
+        ];
+        yield 'proxy connect response' => [
+            ["HTTP/1.1 200 Connection established\r\n", "\r\n"],
+        ];
+        yield 'authentication challenge' => [
+            ["HTTP/1.1 401 Unauthorized\r\n", "WWW-Authenticate: Negotiate\r\n", "\r\n"],
+        ];
+        yield 'authentication challenge with a trailer' => [
+            ["HTTP/1.1 401 Unauthorized\r\n", "WWW-Authenticate: Negotiate\r\n", "\r\n", "Foo: bar\r\n"],
+        ];
+    }
+
+    /**
+     * @dataProvider earlierResponseProvider
+     *
+     * @param list<string> $earlierLines
+     */
+    public function testDoesNotReturnEarlierResponseWhenNextHeaderBlockIsCutOff(array $earlierLines)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        self::receiveCurlHeaders($easy, $earlierLines);
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 200 OK\r\n",
+        ]);
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNull($e->getResponse());
+        }
+    }
+
+    public static function malformedStatusLineProvider(): iterable
+    {
+        yield 'lower-case' => ["http/1.1 200 ok\r\n"];
+        yield 'no version' => ["HTTP/foo: bar\r\n"];
+        yield 'no space after the status code' => ["HTTP/1.1 200OK\r\n"];
+    }
+
+    /**
+     * @dataProvider malformedStatusLineProvider
+     */
+    public function testDoesNotReturnEarlierResponseWhenNextStatusLineIsMalformed(string $statusLine)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+            $statusLine,
+        ]);
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNull($e->getResponse());
+        }
+    }
+
+    /**
+     * @dataProvider earlierResponseProvider
+     *
+     * @param list<string> $earlierLines
+     */
+    public function testDoesNotAttachEarlierResponseWhenNextHeaderBlockFails(array $earlierLines)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        self::receiveCurlHeaders($easy, $earlierLines);
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 200 OK\r\n",
+        ]);
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 56', $e->getMessage());
+            self::assertNull($e->getResponse());
+        }
+    }
+
+    public static function laterHeaderBlockProvider(): iterable
+    {
+        yield 'first line' => [
+            ["HTTP/1.1 200 OK\r\n"],
+        ];
+        yield 'proxy connect response and first line' => [
+            ["HTTP/1.1 200 Connection established\r\n", "\r\n", "HTTP/1.1 200 OK\r\n"],
+        ];
+    }
+
+    /**
+     * @dataProvider laterHeaderBlockProvider
+     *
+     * @param list<string> $laterLines
+     */
+    public function testAttachesEarlierResponseWhenBodyRewindFailsAfterNextHeaderBlockBegan(array $laterLines)
+    {
+        $factory = new CurlFactory(1);
+        $stats = null;
+        // A body that cannot be rewound, so that the failure is not retried.
+        $stream = Psr7\Utils::streamFor('abc');
+        $stream->read(1);
+        $stream = new Psr7\NoSeekStream($stream);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], $stream), [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats) {
+                $stats = $transferStats;
+            },
+        ]);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        self::receiveCurlHeaders($easy, $laterLines);
+        $easy->errno = 65;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 65', $e->getMessage());
+            self::assertSame(401, $e->getResponse()->getStatusCode());
+            self::assertSame(401, $stats->getResponse()->getStatusCode());
+        }
+    }
+
     public function testUnfoldsResponseHeaderLines()
     {
         $factory = new CurlFactory(1);
@@ -6550,7 +6713,7 @@ class CurlFactoryTest extends TestCase
         }
     }
 
-    public function testDoesNotStartFreshHeaderBlockForMalformedHttpTrailerLine()
+    public function testDoesNotStartFreshHeaderBlockForIndentedHttpTrailerLine()
     {
         $factory = new CurlFactory(1);
         $onHeadersCalls = 0;
@@ -6568,10 +6731,6 @@ class CurlFactoryTest extends TestCase
                 "Content-Type: text/plain\r\n",
                 "\r\n",
                 " HTTP/1.1 204 No Content\r\n",
-                "HTTP/1.1\t204 No Content\r\n",
-                "HTTP/1.1  204 No Content\r\n",
-                "HTTP/foo: not a status line\r\n",
-                "HTTP/1.1 200abc Weird: not a status line\r\n",
                 "Foo: bar\r\n",
                 "\r\n",
             ]);
@@ -6651,8 +6810,6 @@ class CurlFactoryTest extends TestCase
                 "Bad: value\rmore\r\n",
                 "Bad: value\nmore\r\n",
                 "Bad: value\x7F\r\n",
-                "HTTP/1.1\t200 OK\r\n",
-                "HTTP/1.1  200 OK\r\n",
                 " folded-continuation\r\n",
                 "junk-no-colon\r\n",
                 "X-Valid-After: ok\r\n",

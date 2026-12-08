@@ -317,8 +317,10 @@ final class RequestOptions
      * received, with an associative array of the parsed HTTP trailers followed
      * by the response. Trailer field names are lowercased and grouped
      * case-insensitively; values keep their wire order. Malformed trailer
-     * field lines are discarded before parsing. Trailer fields are reported
-     * separately from response headers and are never merged into the response.
+     * field lines are discarded before parsing, except that a line beginning
+     * with "HTTP/" in any letter case fails the transfer. Trailer fields are
+     * reported separately from response headers and are never merged into the
+     * response.
      */
     public const ON_TRAILERS = 'on_trailers';
 
