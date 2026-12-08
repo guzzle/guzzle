@@ -6515,6 +6515,9 @@ class CurlFactoryTest extends TestCase
         yield 'authentication challenge' => [
             ["HTTP/1.1 401 Unauthorized\r\n", "WWW-Authenticate: Negotiate\r\n", "\r\n"],
         ];
+        yield 'authentication challenge with a trailer' => [
+            ["HTTP/1.1 401 Unauthorized\r\n", "WWW-Authenticate: Negotiate\r\n", "\r\n", "Foo: bar\r\n"],
+        ];
     }
 
     /**
@@ -6549,6 +6552,7 @@ class CurlFactoryTest extends TestCase
     public static function malformedStatusLineProvider(): iterable
     {
         yield 'lower-case' => ["http/1.1 200 ok\r\n"];
+        yield 'no version' => ["HTTP/foo: bar\r\n"];
         yield 'no space after the status code' => ["HTTP/1.1 200OK\r\n"];
     }
 
