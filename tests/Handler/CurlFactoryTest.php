@@ -2374,6 +2374,27 @@ class CurlFactoryTest extends TestCase
     }
 
     /**
+     * @dataProvider handlerStatsUrlProvider
+     */
+    public function testRedactsUserInfoInHandlerStatsUrls(string $url, string $expected): void
+    {
+        self::assertSame($expected, self::redactUrlUserInfo($url));
+    }
+
+    public static function handlerStatsUrlProvider(): iterable
+    {
+        yield 'user and password' => ['http://user:secret@example.com:8125/a?b=c', 'http://***@example.com:8125/a?b=c'];
+        yield 'at sign in the password' => ['http://user:se@cret@example.com/', 'http://***@example.com/'];
+        yield 'user only, repeated in the query' => ['http://user@example.com/?to=user@example.com', 'http://***@example.com/?to=user@example.com'];
+        yield 'empty user info' => ['http://@example.com/', 'http://@example.com/'];
+        yield 'at sign in the path' => ['http://example.com:8125/a:b@c', 'http://example.com:8125/a:b@c'];
+        yield 'at sign in the query' => ['http://example.com:8125?a:b@c', 'http://example.com:8125?a:b@c'];
+        yield 'at sign in the fragment' => ['http://example.com:8125#a:b@c', 'http://example.com:8125#a:b@c'];
+        yield 'no scheme' => ['mailto:someone@example.com', 'mailto:someone@example.com'];
+        yield 'no scheme, URL in the query' => ['mailto:someone@example.com?body=http://b:c@d/', 'mailto:someone@example.com?body=http://b:c@d/'];
+    }
+
+    /**
      * @dataProvider proxyTunnelSectionProvider
      */
     public function testComputesProxyTunnelSignatureByChannel(string $version, string $uri, array $options, bool $sectioned): void
@@ -11020,6 +11041,25 @@ class CurlFactoryTest extends TestCase
         self::assertArrayHasKey('appconnect_time', $gotStats->getHandlerStats());
     }
 
+    public function testRedactsCredentialsInOnStatsHandlerStatsUrls(): void
+    {
+        Server::flush();
+        // libcurl 8.23.0 removes user info itself, but not from a Location it cannot parse.
+        Server::enqueue([new Psr7\Response(302, ['Location' => 'http://user:secret@example.com:bad/next', 'Content-Length' => '0'])]);
+        $req = new Psr7\Request('GET', (new Psr7\Uri(Server::$url))->withUserInfo('user', 'secret'));
+        $gotStats = null;
+        $handler = new Handler\CurlHandler();
+        $promise = $handler($req, [
+            'on_stats' => static function (TransferStats $stats) use (&$gotStats): void {
+                $gotStats = $stats;
+            },
+        ]);
+        $promise->wait();
+        $handlerStats = $gotStats->getHandlerStats();
+        self::assertStringNotContainsString('secret', $handlerStats['url']);
+        self::assertSame('http://***@example.com:bad/next', $handlerStats['redirect_url']);
+    }
+
     public function testInvokesOnStatsAfterSuccessHandleRelease(): void
     {
         $factory = new CurlFactory(1);
@@ -11515,6 +11555,16 @@ class CurlFactoryTest extends TestCase
         }
 
         return $method->invoke(null, $error, $proxy);
+    }
+
+    private static function redactUrlUserInfo(string $url): string
+    {
+        $method = new \ReflectionMethod(CurlFactory::class, 'redactUrlUserInfo');
+        if (\PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
+
+        return $method->invoke(null, $url);
     }
 
     /**
