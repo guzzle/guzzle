@@ -1197,7 +1197,7 @@ class CurlFactory implements CurlFactoryInterface
             $easy->response,
             $curlStats['total_time'],
             $easy->errno,
-            $curlStats
+            self::redactUrlPasswords($curlStats)
         );
         ($easy->options['on_stats'])($stats);
     }
@@ -1278,12 +1278,7 @@ class CurlFactory implements CurlFactoryInterface
         }
 
         $ctx['error'] = $sanitized;
-
-        foreach (['url', 'redirect_url'] as $key) {
-            if (isset($ctx[$key])) {
-                $ctx[$key] = self::redactUrlPassword((string) $ctx[$key], $key === 'url');
-            }
-        }
+        $ctx = self::redactUrlPasswords($ctx);
 
         if ($easy->createResponseException) {
             return P\Create::rejectionFor(
@@ -1455,6 +1450,17 @@ class CurlFactory implements CurlFactoryInterface
         $decoded = \rawurldecode($rest);
 
         return \str_replace([$rest.'@', $decoded.'@', \rawurldecode($decoded).'@'], '***@', $error);
+    }
+
+    private static function redactUrlPasswords(array $info): array
+    {
+        foreach (['url', 'redirect_url'] as $key) {
+            if (isset($info[$key])) {
+                $info[$key] = self::redactUrlPassword((string) $info[$key], $key === 'url');
+            }
+        }
+
+        return $info;
     }
 
     private static function redactUrlPassword(string $url, bool $schemeOptional): string

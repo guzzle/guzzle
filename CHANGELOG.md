@@ -11,6 +11,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the stream handler attaching its stream context to connection exceptions
 - Redact the URL password in the cURL handlers' exception handler context
 - Stop reporting interim and proxy CONNECT responses for failed cURL transfers
+- Redact the URL password in the cURL handlers' `on_stats` handler statistics
 
 ### Fixed
 

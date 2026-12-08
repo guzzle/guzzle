@@ -8123,6 +8123,25 @@ class CurlFactoryTest extends TestCase
         self::assertArrayHasKey('appconnect_time', $gotStats->getHandlerStats());
     }
 
+    public function testRedactsPasswordInOnStatsHandlerStatsUrls(): void
+    {
+        Server::flush();
+        // libcurl 8.23.0 removes user info itself, but not from a Location it cannot parse.
+        Server::enqueue([new Psr7\Response(302, ['Location' => 'http://user:secret@example.com:bad/next', 'Content-Length' => '0'])]);
+        $req = new Psr7\Request('GET', (new Psr7\Uri(Server::$url))->withUserInfo('user', 'secret'));
+        $gotStats = null;
+        $handler = new Handler\CurlHandler();
+        $promise = $handler($req, [
+            'on_stats' => static function (TransferStats $stats) use (&$gotStats) {
+                $gotStats = $stats;
+            },
+        ]);
+        $promise->wait();
+        $handlerStats = $gotStats->getHandlerStats();
+        self::assertStringNotContainsString('secret', $handlerStats['url']);
+        self::assertSame('http://user:***@example.com:bad/next', $handlerStats['redirect_url']);
+    }
+
     public function testRewindsBodyIfPossible()
     {
         $body = Psr7\Utils::streamFor(\str_repeat('x', 1024 * 1024 * 2));
