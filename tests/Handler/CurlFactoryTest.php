@@ -6730,6 +6730,9 @@ class CurlFactoryTest extends TestCase
         yield 'first line' => [
             ["HTTP/1.1 200 OK\r\n"],
         ];
+        yield 'interim response' => [
+            ["HTTP/1.1 100 Continue\r\n", "\r\n"],
+        ];
         yield 'proxy connect response and first line' => [
             ["HTTP/1.1 200 Connection established\r\n", "\r\n", "HTTP/1.1 200 OK\r\n"],
         ];
