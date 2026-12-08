@@ -960,9 +960,10 @@ $client->request('GET', 'https://example.com/stream', [
 > Only the built-in cURL handlers can observe trailers; the stream handler
 > rejects this option because it cannot observe trailers. Trailer field names
 > are lowercased and grouped case-insensitively, matching the HTTP/2 wire
-> format. Malformed trailer field lines are discarded before parsing. Trailer
-> fields are reported separately from response headers and are never merged
-> into the response.
+> format. Malformed trailer field lines are discarded before parsing, except
+> that a line beginning with `HTTP/` in any letter case fails the transfer.
+> Trailer fields are reported separately from response headers and are never
+> merged into the response.
 
 ## progress
 
