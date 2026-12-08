@@ -6976,6 +6976,108 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testReleasesHandleWhenProgressThrows()
+    {
+        Server::flush();
+        Server::enqueue([
+            new Psr7\Response(200, ['X-Foo' => 'bar'], 'abc 123'),
+        ]);
+        $events = [];
+        $sentinel = new \RuntimeException('progress failed');
+        $handler = new Handler\CurlHandler(['handle_factory' => self::recordingHandleFactory($events)]);
+
+        try {
+            $handler(new Psr7\Request('GET', Server::$url), [
+                'progress' => static function () use (&$events, $sentinel) {
+                    $events[] = 'progress';
+                    throw $sentinel;
+                },
+            ]);
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame($sentinel, $e);
+        }
+
+        self::assertSame(['progress', 'release'], $events);
+    }
+
+    public function testDiscardsHandleWhenProgressThrows()
+    {
+        Server::flush();
+        Server::enqueue([
+            new Psr7\Response(200, ['X-Foo' => 'bar'], 'abc 123'),
+            new Psr7\Response(200, ['X-Foo' => 'bar'], 'abc 123'),
+        ]);
+        $sentinel = new \RuntimeException('progress failed');
+        $factory = new CurlFactory(3);
+        $handler = new Handler\CurlHandler(['handle_factory' => $factory]);
+
+        try {
+            $handler(new Psr7\Request('GET', Server::$url), [
+                'progress' => static function () use ($sentinel) {
+                    throw $sentinel;
+                },
+            ]);
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame($sentinel, $e);
+        }
+
+        self::assertCount(0, self::readIdleHandles($factory));
+
+        $response = $handler(new Psr7\Request('GET', Server::$url), [])->wait();
+        self::assertSame(200, $response->getStatusCode());
+        self::assertCount(1, self::readIdleHandles($factory));
+    }
+
+    public function testPreservesProgressThrowableWhenReleaseFailsDuringCleanup()
+    {
+        Server::flush();
+        Server::enqueue([
+            new Psr7\Response(200, ['X-Foo' => 'bar'], 'abc 123'),
+        ]);
+        $sentinel = new \Error('progress failed');
+        $throwingFactory = new class implements CurlFactoryInterface {
+            /** @var int */
+            public $released = 0;
+
+            /** @var CurlFactory */
+            private $factory;
+
+            public function __construct()
+            {
+                $this->factory = new CurlFactory(1);
+            }
+
+            public function create(RequestInterface $request, array $options): EasyHandle
+            {
+                return $this->factory->create($request, $options);
+            }
+
+            public function release(EasyHandle $easy): void
+            {
+                ++$this->released;
+                $this->factory->release($easy);
+
+                throw new \LogicException('release failed');
+            }
+        };
+        $handler = new Handler\CurlHandler(['handle_factory' => $throwingFactory]);
+
+        try {
+            $handler(new Psr7\Request('GET', Server::$url), [
+                'progress' => static function () use ($sentinel) {
+                    throw $sentinel;
+                },
+            ]);
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($sentinel, $e);
+        }
+
+        self::assertSame(1, $throwingFactory->released);
+    }
+
     public function testReleasesHandleWhenOnStatsThrowsOnSuccessfulTransfer()
     {
         Server::flush();

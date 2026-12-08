@@ -63,6 +63,11 @@ final class EasyHandle
     public $errno = 0;
 
     /**
+     * @var bool Whether a callback threw during the transfer
+     */
+    public $interrupted = false;
+
+    /**
      * @var bool Whether libcurl read from the request body and may still want
      *           to rewind it
      */

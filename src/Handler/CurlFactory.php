@@ -1015,15 +1015,17 @@ class CurlFactory implements CurlFactoryInterface
 
         if (
             \count($this->handles) >= $this->maxHandles
+            || $easy->interrupted
             || ($easy->proxyTunnelSignature !== null && $easy->proxyTunnelSignature !== $this->proxyTunnelOwner)
             || (($easy->errno === 65 || $easy->bodyRewindPending) && !CurlVersion::supportsHandleReuseAfterPendingRewind())
         ) {
-            // Pool is full, this handle belongs to a superseded tunnel owner
-            // (an async create/release overlap can hand a stale-owner handle
-            // back after a purge), or it failed to rewind or may still want
-            // to, which libcurl 8.14 and 8.15 turn into a failed rewind on
-            // every later transfer even after curl_reset() - drop it instead
-            // of pooling it.
+            // Pool is full, a callback threw during the transfer and may have
+            // left its connection part way through a request, this handle
+            // belongs to a superseded tunnel owner (an async create/release
+            // overlap can hand a stale-owner handle back after a purge), or
+            // it failed to rewind or may still want to, which libcurl 8.14
+            // and 8.15 turn into a failed rewind on every later transfer even
+            // after curl_reset() - drop it instead of pooling it.
             if (PHP_VERSION_ID < 80000) {
                 \curl_close($resource);
             }
