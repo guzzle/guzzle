@@ -2472,7 +2472,7 @@ deadline is this `timeout` option; the idle timeout is
 | Phase | cURL handlers | Stream handler |
 | --- | --- | --- |
 | Connecting | Bounded by [`connect_timeout`](#connect_timeout) and the deadline; times out with `ConnectTimeoutException` | Bounded by the idle timeout and the deadline; times out with `ConnectTimeoutException` |
-| Receiving headers | Bounded by the deadline; aborted mid-headers with `NetworkTimeoutException` | Packet gaps are bounded by the idle timeout and the remaining deadline; a wait for the first response byte that exceeds them times out with `NetworkTimeoutException`, and a header block completing past the deadline is rejected with `ResponseTimeoutException` |
+| Receiving headers | Bounded by the deadline; aborted mid-headers with `NetworkTimeoutException` | Packet gaps are bounded by the idle timeout, and by `timeout` when that is lower; a request left unanswered fails with `NetworkException`, or with `NetworkTimeoutException` once the deadline has passed, and a header block completing past the deadline is rejected with `ResponseTimeoutException` |
 | Body, buffered (default) | Bounded by the deadline; aborted with `ResponseTimeoutException` | Bounded by the deadline and, on each read, the idle timeout; aborted with `ResponseTimeoutException` |
 | Body, `stream` enabled | The body is downloaded up-front regardless, so the deadline applies as above | Not bounded by the deadline; each read is bounded by the idle timeout, and a timed-out read throws a retryable `GuzzleHttp\Psr7\Exception\TimeoutException` |
 

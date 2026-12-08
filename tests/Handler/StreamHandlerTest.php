@@ -6545,30 +6545,47 @@ class StreamHandlerTest extends TestCase
         }
     }
 
-    /**
-     * @dataProvider responseHeaderTimeoutProvider
-     */
-    public function testTimeoutRejectsRequestWithoutResponse(string $option): void
+    public function testTimeoutRejectsRequestWithoutResponse(): void
     {
         Server::flush();
-        Server::enqueueRawByteParts([3000]);
+        Server::enqueueRawByteParts([10000]);
         $handler = new StreamHandler();
         $request = new Request('GET', Server::$url);
+        $start = Clock::now();
 
         try {
-            $handler($request, [$option => 0.5])->wait();
+            $handler($request, [RequestOptions::TIMEOUT => 0.5])->wait();
             self::fail('Expected NetworkTimeoutException');
         } catch (NetworkTimeoutException $e) {
             self::assertSame($request, $e->getRequest());
             self::assertSame('Timed out while receiving the response headers', $e->getMessage());
             self::assertInstanceOf(\RuntimeException::class, $e->getPrevious());
         }
+
+        // The server closes the connection after ten seconds.
+        self::assertLessThan(5, Clock::now() - $start);
     }
 
-    public static function responseHeaderTimeoutProvider(): iterable
+    public function testReadTimeoutRejectsRequestWithoutResponseWithinDeadline(): void
     {
-        yield 'timeout' => [RequestOptions::TIMEOUT];
-        yield 'read_timeout' => [RequestOptions::READ_TIMEOUT];
+        Server::flush();
+        Server::enqueueRawByteParts([10000]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $start = Clock::now();
+
+        try {
+            $handler($request, [RequestOptions::TIMEOUT => 10, RequestOptions::READ_TIMEOUT => 0.5])->wait();
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
+            self::assertSame($request, $e->getRequest());
+            self::assertStringContainsString('HTTP request failed!', $e->getMessage());
+            // PHP does not report that the wait timed out.
+            self::assertNotInstanceOf(NetworkTimeoutException::class, $e);
+        }
+
+        // The server closes the connection after ten seconds.
+        self::assertLessThan(5, Clock::now() - $start);
     }
 
     public function testNestedRequestDoesNotClearResponseDeadline(): void

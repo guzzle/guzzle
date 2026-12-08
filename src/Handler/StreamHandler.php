@@ -106,8 +106,8 @@ final class StreamHandler
     private const DEFAULT_IDLE_TIMEOUT_MS = 60000;
 
     /**
-     * Milliseconds by which a wait may end before its timeout and still count
-     * as timed out, as PHP can end a wait slightly before its timeout.
+     * Milliseconds by which an open may end before the deadline and still
+     * count as timed out, as PHP can end a wait slightly before its timeout.
      */
     private const TIMER_SLACK_MS = 50;
 
@@ -1036,8 +1036,6 @@ final class StreamHandler
             }
         );
 
-        $start = Clock::now();
-
         try {
             $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline) {
                 $deadline = $timeout > 0 ? Clock::now() + $timeout / 1000 : null;
@@ -1086,11 +1084,12 @@ final class StreamHandler
             // being reclassified against this request.
             throw $e;
         } catch (\RuntimeException $e) {
-            // An open that lasted the context timeout is taken to have timed out.
+            // PHP does not say why no response came, so only the deadline can
+            // make it a timeout.
             if (
                 self::isNoResponseError($e->getMessage())
-                && $context['http']['timeout'] > 0
-                && Clock::now() - $start >= $context['http']['timeout'] - self::TIMER_SLACK_MS / 1000
+                && $deadline !== null
+                && Clock::now() >= $deadline - self::TIMER_SLACK_MS / 1000
             ) {
                 throw new NetworkTimeoutException('Timed out while receiving the response headers', $callerRequest, $e);
             }
