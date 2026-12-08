@@ -1163,8 +1163,12 @@ final class StreamHandler
 
             $block = [];
             do {
-                $line = $deadline === null || Clock::now() < $deadline ? \fgets($stream) : false;
-                if ($line === false || \substr($line, -1) !== "\n") {
+                // stream_get_line() ignores auto_detect_line_endings and
+                // consumes the line feed without returning it, so only the
+                // position tells a complete line from the stream's last bytes.
+                $position = (int) \ftell($stream);
+                $line = $deadline === null || Clock::now() < $deadline ? \stream_get_line($stream, \PHP_INT_MAX, "\n") : false;
+                if ($line === false || \ftell($stream) !== $position + \strlen($line) + 1) {
                     throw \stream_get_meta_data($stream)['eof']
                         ? new NetworkException('The connection closed before a complete response header block was received', $request)
                         : new NetworkTimeoutException('Timed out while receiving the response headers', $request);
@@ -1172,7 +1176,9 @@ final class StreamHandler
 
                 // Only the line ending is removed: the header parser reads
                 // leading whitespace as a fold, and a stray CR stays visible.
-                $line = \substr($line, 0, \substr($line, -2) === "\r\n" ? -2 : -1);
+                if (\substr($line, -1) === "\r") {
+                    $line = \substr($line, 0, -1);
+                }
                 if ($line !== '') {
                     $block[] = $line;
                 }

@@ -2122,6 +2122,7 @@ class StreamHandlerTest extends TestCase
             '100, then 103' => $continue.$earlyHints."HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
             'two 103, then a blank line' => $earlyHints.$earlyHints."\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
             'two 103, bare line feeds' => $earlyHints.$earlyHints."HTTP/1.1 200 OK\nContent-Length: 5\n\nhello",
+            'two 103, long header line' => $earlyHints.$earlyHints."HTTP/1.1 200 OK\r\nX-Foo: ".\str_repeat('a', 10000)."\r\nContent-Length: 5\r\n\r\nhello",
             'four 102' => \str_repeat($processing, 4)."HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
             'two 100, chunked' => $continue.$continue."HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
         ];
@@ -2167,6 +2168,26 @@ class StreamHandlerTest extends TestCase
         $response = $handler(new Request('GET', Server::$url), [])->wait();
 
         self::assertSame(['X-Foo' => ['bar Set-Cookie: a=b baz'], 'Content-Length' => ['5']], $response->getHeaders());
+        self::assertSame('hello', (string) $response->getBody());
+    }
+
+    public function testIgnoresLineEndingDetectionAfterSeveralInterimResponses(): void
+    {
+        Server::flush();
+        Server::enqueueRawByteParts(["HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r", 100, "\nContent-Length: 5\r\n\r\nhello"]);
+        $handler = new StreamHandler();
+        // Deprecated as of PHP 8.1.
+        $previous = @\ini_set('auto_detect_line_endings', '1');
+
+        try {
+            $response = $handler(new Request('GET', Server::$url), [])->wait();
+        } finally {
+            if ($previous !== false) {
+                @\ini_set('auto_detect_line_endings', $previous);
+            }
+        }
+
+        self::assertSame(200, $response->getStatusCode());
         self::assertSame('hello', (string) $response->getBody());
     }
 
@@ -6723,6 +6744,42 @@ class StreamHandlerTest extends TestCase
     {
         yield 'timeout' => [RequestOptions::TIMEOUT];
         yield 'read_timeout' => [RequestOptions::READ_TIMEOUT];
+    }
+
+    public function testTimeoutRejectsRequestWhenInterimResponsesExceedDeadline(): void
+    {
+        Server::flush();
+        $earlyHints = "HTTP/1.1 103 Early Hints\r\n\r\n";
+        Server::enqueueRawByteParts([
+            $earlyHints.$earlyHints,
+            200,
+            $earlyHints,
+            200,
+            $earlyHints,
+            200,
+            "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+        ]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+
+        try {
+            $handler($request, [RequestOptions::TIMEOUT => 0.5])->wait();
+            self::fail('Expected NetworkTimeoutException');
+        } catch (NetworkTimeoutException $e) {
+            self::assertSame($request, $e->getRequest());
+            self::assertSame('Timed out while receiving the response headers', $e->getMessage());
+        }
+    }
+
+    public function testTimeoutAllowsFinalResponseAfterSeveralInterimResponses(): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes("HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+        $handler = new StreamHandler();
+        $response = $handler(new Request('GET', Server::$url), [RequestOptions::TIMEOUT => 30])->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('hello', (string) $response->getBody());
     }
 
     public function testNestedRequestDoesNotClearResponseDeadline(): void

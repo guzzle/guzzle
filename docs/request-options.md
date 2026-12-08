@@ -1463,8 +1463,9 @@ wrapping the thrown exception. If a built-in handler receives a progress byte
 count that cannot be represented as a PHP integer, the transfer is rejected
 before the callback is invoked. The built-in stream handler treats progress
 callbacks as notifications only and ignores return values. When a server sends
-two or more interim responses, it reports the expected download total as zero
-and counts the header bytes of the responses after the second one as downloaded.
+two or more interim responses, the handler reports the expected download total
+of the second interim response, normally zero, and counts the header bytes of
+the responses after the second one as downloaded.
 
 ```php
 // Send a GET request to /get?foo=bar
