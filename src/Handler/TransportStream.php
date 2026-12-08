@@ -19,6 +19,11 @@ use Psr\Http\Message\StreamInterface;
  * although it returned bytes. Capping each read at the buffered length serves
  * it from PHP's buffer alone.
  *
+ * Positions are reported from the given offset, the transport's position at the
+ * start of the body. PHP counts from the end of the header block it read
+ * itself, which leaves any header blocks the handler read after it in the
+ * count.
+ *
  * @internal
  */
 final class TransportStream implements StreamInterface
@@ -28,15 +33,23 @@ final class TransportStream implements StreamInterface
 
     private StreamInterface $stream;
 
-    public function __construct(StreamInterface $stream)
+    private int $offset;
+
+    public function __construct(StreamInterface $stream, int $offset = 0)
     {
         $this->stream = $stream;
+        $this->offset = $offset;
     }
 
     public function __clone()
     {
         // Detaching a clone must not detach this body's transport.
         $this->stream = clone $this->stream;
+    }
+
+    public function tell(): int
+    {
+        return $this->stream->tell() - $this->offset;
     }
 
     public function read(int $length): string

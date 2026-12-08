@@ -36,6 +36,17 @@ class TransportStreamTest extends TestCase
         self::assertSame([3, 8192], $lengths);
     }
 
+    public function testReportsPositionsFromTheStartOfTheBody(): void
+    {
+        $source = Utils::streamFor("HTTP/1.1 200 OK\r\n\r\nhello");
+        $source->read(19);
+        $stream = new TransportStream($source, 19);
+
+        self::assertSame(0, $stream->tell());
+        self::assertSame('hello', $stream->getContents());
+        self::assertSame(5, $stream->tell());
+    }
+
     public function testDetachingACloneLeavesTheBodyReadable(): void
     {
         $stream = new TransportStream(Utils::streamFor('hello'));
