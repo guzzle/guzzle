@@ -17,6 +17,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the cURL handlers returning an earlier response when the next is cut off
 - Reject whitespace between a response header name and the colon
 - Allow TLS 1.3 for stream handler HTTPS requests sent through a proxy
+- Redact the request body in stream handler exception traces on PHP 8.2+
 
 ### Fixed
 
