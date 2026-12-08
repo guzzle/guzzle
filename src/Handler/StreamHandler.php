@@ -77,6 +77,7 @@ final class StreamHandler
     ];
 
     private const NETWORK_ERRORS = [
+        'HTTP request failed!',
         'SSL: Connection reset by peer',
         'SSL: Broken pipe',
         'unexpected eof while reading',
@@ -103,6 +104,12 @@ final class StreamHandler
      * handler never consults.
      */
     private const DEFAULT_IDLE_TIMEOUT_MS = 60000;
+
+    /**
+     * Milliseconds by which an open may end before the deadline and still
+     * count as timed out, as PHP can end a wait slightly before its timeout.
+     */
+    private const TIMER_SLACK_MS = 50;
 
     /**
      * Number of transfers currently opening, which share the from ini setting.
@@ -321,6 +328,12 @@ final class StreamHandler
         }
 
         return false;
+    }
+
+    private static function isNoResponseError(string $message): bool
+    {
+        // Reported on its own, PHP names no cause for the missing response.
+        return \substr_count($message, '[message]') === 1 && Psr7\Utils::caselessContains($message, 'HTTP request failed!');
     }
 
     /**
@@ -1071,6 +1084,16 @@ final class StreamHandler
             // being reclassified against this request.
             throw $e;
         } catch (\RuntimeException $e) {
+            // PHP does not say why no response came, so only the deadline can
+            // make it a timeout.
+            if (
+                self::isNoResponseError($e->getMessage())
+                && $deadline !== null
+                && Clock::now() >= $deadline - self::TIMER_SLACK_MS / 1000
+            ) {
+                throw new NetworkTimeoutException('Timed out while receiving the response headers', $callerRequest, $e);
+            }
+
             throw self::createStreamFailureException($e->getMessage(), $callerRequest, $e, $streamErrorCodes);
         } finally {
             $captureStreamErrors = false;
