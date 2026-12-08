@@ -6903,6 +6903,31 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testDoesNotAttachProxyConnectResponseToExceptionWhenStatusLineIsRejected()
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'https://example.com'), ['proxy' => 'http://127.0.0.1:8125']);
+
+        self::receiveCurlHeaders($easy, ["HTTP/1.1 200 Connection established\r\n", "\r\n"]);
+        // libcurl takes the response code from a status line before it
+        // rejects the line, which the header callback then never sees.
+        $easy->handle = self::createRedirectedHandle();
+        self::assertSame(200, \curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE));
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertNull($e->getResponse());
+        }
+    }
+
     public function testAttachesFinalResponseToExceptionThroughProxy()
     {
         Server::flush();
