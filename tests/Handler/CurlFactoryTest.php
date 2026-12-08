@@ -6332,8 +6332,8 @@ class CurlFactoryTest extends TestCase
 
         try {
             $handler(new Psr7\Request('POST', Server::$url, [], 'test'), [])->wait();
-            self::fail('Expected RequestException');
-        } catch (RequestException $e) {
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
             self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
         }
     }
@@ -6360,12 +6360,37 @@ class CurlFactoryTest extends TestCase
 
         try {
             CurlFactory::finish($fn, $easy, $factory)->wait();
-            self::fail('Expected RequestException');
-        } catch (RequestException $e) {
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
             self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
         }
 
         self::assertFalse($called);
+    }
+
+    public function testReplyDeliveredAsBodyAfterKeptHeadersIsRequestException(): void
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response(204)]);
+        $fn = static function (RequestInterface $request, array $options): P\PromiseInterface {
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+        \curl_setopt($easy->handle, \CURLOPT_HEADERFUNCTION, static function ($ch, string $h): int {
+            return \strlen($h);
+        });
+        \curl_exec($easy->handle);
+        // libcurl before 7.66.0 delivers a reply that is not HTTP as a body.
+        $easy->responseBodyBytes = 21;
+
+        try {
+            CurlFactory::finish($fn, $easy, $factory)->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+        }
     }
 
     /**
@@ -6931,6 +6956,7 @@ class CurlFactoryTest extends TestCase
     public static function curlNetworkErrorWithoutResponseProvider(): iterable
     {
         yield 'http2 framing' => [16];
+        yield 'partial file' => [18];
         yield 'got nothing' => [52];
         yield 'send' => [55];
         yield 'receive' => [56];
@@ -7383,7 +7409,6 @@ class CurlFactoryTest extends TestCase
     public static function curlResponseTransferErrorProvider(): iterable
     {
         yield 'weird server reply' => [8];
-        yield 'partial file' => [18];
         yield 'write' => [23];
         yield 'bad content encoding' => [61];
     }

@@ -82,6 +82,7 @@ final class CurlFactory implements CurlFactoryInterface
 
     private const CURL_NETWORK_ERRORS = [
         16 => true, // CURLE_HTTP2
+        18 => true, // CURLE_PARTIAL_FILE
         52 => true, // CURLE_GOT_NOTHING
         55 => true, // CURLE_SEND_ERROR
         56 => true, // CURLE_RECV_ERROR
@@ -91,7 +92,6 @@ final class CurlFactory implements CurlFactoryInterface
 
     private const CURL_RESPONSE_TRANSFER_ERRORS = [
         8 => true,  // CURLE_WEIRD_SERVER_REPLY
-        18 => true, // CURLE_PARTIAL_FILE
         23 => true, // CURLE_WRITE_ERROR from libcurl's content decoders
         61 => true, // CURLE_BAD_CONTENT_ENCODING
     ];
@@ -1413,6 +1413,7 @@ final class CurlFactory implements CurlFactoryInterface
         return [
             'errno' => $easy->errno,
             'error' => \curl_error($easy->handle),
+            'header_size' => \curl_getinfo($easy->handle, \CURLINFO_HEADER_SIZE),
         ];
     }
 
@@ -1565,7 +1566,9 @@ final class CurlFactory implements CurlFactoryInterface
                 : new ResponseException($message, $easy->request, $easy->response, $previous);
         } elseif (self::isConnectionError($easy->errno)) {
             $error = new ConnectException($message, $easy->request, $previous);
-        } elseif (self::isNetworkError($easy->errno)) {
+        } elseif (self::isNetworkError($easy->errno) || ($easy->errno === 0 && $easy->responseBodyBytes === 0 && ($ctx['header_size'] ?? 0) > 0)) {
+            // libcurl reports no error when the connection closes after header
+            // bytes but before the end of a header block.
             $error = new NetworkException($message, $easy->request, $previous);
         } else {
             $error = new RequestException($message, $easy->request, 0, $previous);
