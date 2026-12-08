@@ -580,7 +580,8 @@ as `RequestException` or `ConnectException`:
 
 - Connection-establishment failures (DNS and proxy resolution, TCP connect, TLS
   setup, and QUIC connect) are `ConnectException`.
-- Other failures with no response, such as send and receive errors and
+- Other failures with no response, such as send and receive errors, a
+  connection that closes before the response headers are complete, and
   no-response HTTP/2 and HTTP/3 protocol errors, are `NetworkException`.
 - Response-transfer failures after response headers were received are
   `ResponseTransferException`. This includes response-aware cURL connection,

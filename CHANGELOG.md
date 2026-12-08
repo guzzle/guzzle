@@ -25,9 +25,16 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 ## 8.7.0 - Upcoming
 
+### Changed
+
+- Classify cURL responses cut off inside the header block as `NetworkException`
+- Classify unanswered stream handler requests as `NetworkException`
+- Reject stream handler response headers cut off by a closed connection
+
 ### Fixed
 
 - Stop libcurl resending streamed request bodies without rewinding them
+- Fix the stream handler returning an interim response as the final response
 
 
 ## 8.6.5 - Upcoming
