@@ -1123,7 +1123,10 @@ final class CurlFactory implements CurlFactoryInterface
         if ($easy->bodyRewindSkipped) {
             // The failure libcurl did not report.
             $easy->errno = self::CURLE_SEND_FAIL_REWIND;
-            // The resent request may have drawn an interim response by now.
+        }
+
+        if ($easy->errno === self::CURLE_SEND_FAIL_REWIND) {
+            // A later header block may have cleared the response by now.
             $easy->response = $easy->response ?? $easy->clearedResponse;
         }
 
@@ -3308,10 +3311,10 @@ final class CurlFactory implements CurlFactoryInterface
                     }
                 }
             } elseif ($startingResponse || $collectingTrailers) {
-                if ($easy->response !== null && !HeaderProcessor::isStatusLineCandidate($h)) {
+                if ($easy->response !== null && !Psr7\Utils::caselessEquals(\substr($h, 0, 5), 'HTTP/')) {
                     // Trailer fields arrive through the header callback after
-                    // the body; a new header block always begins with a status
-                    // line.
+                    // the body; libcurl begins a new header block only with a
+                    // line that starts with "HTTP/"; a field name has no slash.
                     $collectingTrailers = true;
 
                     if ($retainTrailers && HeaderProcessor::isValidHeaderFieldLine($h)) {
@@ -3321,6 +3324,10 @@ final class CurlFactory implements CurlFactoryInterface
                     $collectingTrailers = false;
                     $easy->trailers = [];
                     $easy->headers = [$value];
+                    // The earlier block's response is not the outcome if
+                    // this block is cut off.
+                    $easy->clearedResponse = $easy->response ?? $easy->clearedResponse;
+                    $easy->response = null;
                 }
 
                 $startingResponse = false;
