@@ -5976,6 +5976,29 @@ class CurlFactoryTest extends TestCase
         self::assertFalse($called);
     }
 
+    public function testRetriesWhenRequestWasSentAndNothingWasReceived()
+    {
+        Server::flush();
+        Server::enqueueRawBytes('');
+        $called = false;
+        $fn = static function ($request, $options) use (&$called) {
+            $called = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), []);
+        // The connection closes without a reply, which libcurl < 7.61.1
+        // reports as success on a reused connection.
+        \curl_exec($easy->handle);
+        self::assertGreaterThan(0, \curl_getinfo($easy->handle, \CURLINFO_REQUEST_SIZE));
+        self::assertSame(0, \curl_getinfo($easy->handle, \CURLINFO_HEADER_SIZE));
+
+        self::assertSame(200, CurlFactory::finish($fn, $easy, $factory)->wait()->getStatusCode());
+        self::assertTrue($called);
+    }
+
     public function testRefusesReplayOfExpectContinueRequest()
     {
         $factory = new CurlFactory(1);
