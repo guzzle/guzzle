@@ -6903,6 +6903,22 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testAttachesFinalResponseToExceptionThroughProxy()
+    {
+        Server::flush();
+        // The body is cut short.
+        Server::enqueueRawBytes("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n");
+
+        $handler = new Handler\CurlHandler();
+
+        try {
+            $handler(new Psr7\Request('GET', 'http://www.example.com'), ['proxy' => Server::$url])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame(200, $e->getResponse()->getStatusCode());
+        }
+    }
+
     public function testAttachesProxyResponseToExceptionWhenTunnelIsRefused()
     {
         $factory = new CurlFactory(1);
