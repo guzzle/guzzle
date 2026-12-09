@@ -3366,6 +3366,17 @@ final class CurlFactory implements CurlFactoryInterface
                     return -1;
                 }
 
+                if (
+                    $easy->response !== null
+                    && $easy->response->getStatusCode() === 417
+                    && \version_compare($easy->response->getProtocolVersion(), '2', '<')
+                    && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue')
+                ) {
+                    // libcurl keeps the connection for its replay although the
+                    // server can still be waiting for the request body on it.
+                    curl_setopt($easy->handle, \CURLOPT_FORBID_REUSE, true);
+                }
+
                 if ($onHeaders !== null && $easy->response !== null) {
                     try {
                         $onHeaders($easy->response, $easy->request);

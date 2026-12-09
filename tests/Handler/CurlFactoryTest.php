@@ -7100,6 +7100,56 @@ class CurlFactoryTest extends TestCase
         CurlFactory::finish($handler, $easy, $factory)->wait();
     }
 
+    public function testForbidsConnectionReuseAfterExpectationFailedResponse(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+
+        self::receiveCurlHeaders($easy, ["HTTP/1.1 417 Expectation Failed\r\n", "\r\n"]);
+
+        self::assertTrue($_SERVER['_curl'][\CURLOPT_FORBID_REUSE]);
+    }
+
+    public static function reusableConnectionResponseProvider(): iterable
+    {
+        yield 'no expectation' => [[], "HTTP/1.1 417 Expectation Failed\r\n"];
+        yield 'another status' => [['Expect' => '100-Continue'], "HTTP/1.1 401 Unauthorized\r\n"];
+        yield 'HTTP/2' => [['Expect' => '100-Continue'], "HTTP/2 417 \r\n"];
+    }
+
+    /**
+     * @dataProvider reusableConnectionResponseProvider
+     */
+    public function testKeepsConnectionReuseAfterResponse(array $headers, string $statusLine): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, $headers, 'test'), []);
+
+        self::receiveCurlHeaders($easy, [$statusLine, "\r\n"]);
+
+        self::assertArrayNotHasKey(\CURLOPT_FORBID_REUSE, $_SERVER['_curl']);
+    }
+
+    public function testOpensNewConnectionAfterExpectationFailedResponse(): void
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response(417), new Psr7\Response(200), new Psr7\Response(200)]);
+        $handler = new Handler\CurlHandler();
+        $ports = [];
+        $options = ['on_stats' => static function (TransferStats $stats) use (&$ports): void {
+            $ports[] = $stats->getHandlerStat('local_port');
+        }];
+
+        $handler(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), $options)->wait();
+        $handler(new Psr7\Request('GET', Server::$url), $options)->wait();
+        $handler(new Psr7\Request('GET', Server::$url), $options)->wait();
+
+        // libcurl 7.75.0 to 7.78.0 reports -1 for a reused connection.
+        self::assertGreaterThan(0, $ports[1]);
+        self::assertNotSame($ports[0], $ports[1]);
+        self::assertContains($ports[2], [$ports[1], -1]);
+    }
+
     public function testHandles100Continue(): void
     {
         Server::flush();
