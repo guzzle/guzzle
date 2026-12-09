@@ -1200,7 +1200,7 @@ final class CurlFactory implements CurlFactoryInterface
             $easy->response,
             $curlStats['total_time'],
             $handlerErrorData,
-            $curlStats
+            self::redactHandlerStats($curlStats)
         );
     }
 
@@ -1667,6 +1667,40 @@ final class CurlFactory implements CurlFactoryInterface
         $decoded = \rawurldecode($rest);
 
         return \str_replace([$rest.'@', $decoded.'@', \rawurldecode($decoded).'@'], '***@', $error);
+    }
+
+    /**
+     * @param array<string, mixed> $stats
+     *
+     * @return array<string, mixed>
+     */
+    private static function redactHandlerStats(array $stats): array
+    {
+        foreach (['url', 'redirect_url'] as $key) {
+            $url = $stats[$key] ?? null;
+
+            if (\is_string($url)) {
+                $stats[$key] = self::redactUrlUserInfo($url);
+            }
+        }
+
+        return $stats;
+    }
+
+    private static function redactUrlUserInfo(string $url): string
+    {
+        $scheme = \strpos($url, '://');
+
+        // A redirect URL without a scheme is a Location libcurl could not parse.
+        if ($scheme === false || $scheme > \strcspn($url, '/?#')) {
+            return $url;
+        }
+
+        $start = $scheme + 3;
+        $at = \strrpos(\substr($url, $start, \strcspn($url, '/?#', $start)), '@');
+
+        // Same form as Psr7\UriRedactor::redactUserInfo() gives the request URI.
+        return $at === false || $at === 0 ? $url : \substr_replace($url, '***', $start, $at);
     }
 
     /**

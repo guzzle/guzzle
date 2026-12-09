@@ -2292,6 +2292,28 @@ class CurlFactoryTest extends TestCase
     }
 
     /**
+     * @dataProvider handlerStatsUrlProvider
+     */
+    public function testRedactsUserInfoInHandlerStatsUrls(string $url, string $expected): void
+    {
+        self::assertSame(['url' => $expected, 'redirect_url' => $expected], self::redactHandlerStats(['url' => $url, 'redirect_url' => $url]));
+    }
+
+    public static function handlerStatsUrlProvider(): iterable
+    {
+        yield 'user and password' => ['http://user:secret@example.com:8125/a?b=c', 'http://***@example.com:8125/a?b=c'];
+        yield 'at sign in the password' => ['http://user:se@cret@example.com/', 'http://***@example.com/'];
+        yield 'user only, repeated in the query' => ['http://user@example.com/?to=user@example.com', 'http://***@example.com/?to=user@example.com'];
+        yield 'empty user info' => ['http://@example.com/', 'http://@example.com/'];
+        yield 'at sign in the path' => ['http://example.com:8125/a:b@c', 'http://example.com:8125/a:b@c'];
+        yield 'at sign in the query' => ['http://example.com:8125?a:b@c', 'http://example.com:8125?a:b@c'];
+        yield 'at sign in the fragment' => ['http://example.com:8125#a:b@c', 'http://example.com:8125#a:b@c'];
+        yield 'no scheme' => ['mailto:someone@example.com', 'mailto:someone@example.com'];
+        yield 'no scheme, URL in the path' => ['//example.com:bad/a/http://b:c@d/', '//example.com:bad/a/http://b:c@d/'];
+        yield 'no scheme, URL in the query' => ['mailto:someone@example.com?body=http://b:c@d/', 'mailto:someone@example.com?body=http://b:c@d/'];
+    }
+
+    /**
      * @dataProvider proxyTunnelSectionProvider
      */
     public function testComputesProxyTunnelSignatureByChannel(string $version, string $uri, array $options, bool $sectioned): void
@@ -10961,6 +10983,45 @@ class CurlFactoryTest extends TestCase
         self::assertArrayHasKey('appconnect_time', $gotStats->getHandlerStats());
     }
 
+    public function testRedactsCredentialsInOnStatsHandlerStatsUrls(): void
+    {
+        Server::flush();
+        // libcurl 8.23.0 and later remove user info themselves, but not from a Location they cannot parse.
+        Server::enqueue([new Psr7\Response(302, ['Location' => 'http://user:secret@example.com:bad/next', 'Content-Length' => '0'])]);
+        $req = new Psr7\Request('GET', (new Psr7\Uri(Server::$url))->withUserInfo('user', 'secret'));
+        $gotStats = null;
+        $handler = new Handler\CurlHandler();
+        $promise = $handler($req, [
+            'on_stats' => static function (TransferStats $stats) use (&$gotStats): void {
+                $gotStats = $stats;
+            },
+        ]);
+        $promise->wait();
+        $handlerStats = $gotStats->getHandlerStats();
+        self::assertStringNotContainsString('secret', $handlerStats['url']);
+        self::assertSame('http://***@example.com:bad/next', $handlerStats['redirect_url']);
+    }
+
+    public function testRedactsCurlOptionCredentialsInOnStatsHandlerStatsRedirectUrl(): void
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response(302, ['Location' => '/next', 'Content-Length' => '0'])]);
+        $req = new Psr7\Request('GET', Server::$url);
+        $gotStats = null;
+        $handler = new Handler\CurlHandler();
+        $promise = $handler($req, [
+            // libcurl 7.62.0 to 8.20.0 resolve a relative Location against a URL that holds these credentials.
+            'curl' => [\CURLOPT_USERPWD => 'user:secret'],
+            'on_stats' => static function (TransferStats $stats) use (&$gotStats): void {
+                $gotStats = $stats;
+            },
+        ]);
+        $promise->wait();
+        $redirectUrl = $gotStats->getHandlerStats()['redirect_url'];
+        self::assertStringEndsWith('/next', $redirectUrl);
+        self::assertStringNotContainsString('secret', $redirectUrl);
+    }
+
     public function testInvokesOnStatsAfterSuccessHandleRelease(): void
     {
         $factory = new CurlFactory(1);
@@ -11456,6 +11517,21 @@ class CurlFactoryTest extends TestCase
         }
 
         return $method->invoke(null, $error, $proxy);
+    }
+
+    /**
+     * @param array<string, mixed> $stats
+     *
+     * @return array<string, mixed>
+     */
+    private static function redactHandlerStats(array $stats): array
+    {
+        $method = new \ReflectionMethod(CurlFactory::class, 'redactHandlerStats');
+        if (\PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
+
+        return $method->invoke(null, $stats);
     }
 
     /**
