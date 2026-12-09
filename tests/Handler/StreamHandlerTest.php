@@ -608,6 +608,34 @@ class StreamHandlerTest extends TestCase
     }
 
     /**
+     * @dataProvider rewrittenQueryProvider
+     */
+    public function testDoesNotLeakRequestUriQueryInConnectionErrorMessageWhenPhpRewritesUrl(string $uri, string $htmlErrors): void
+    {
+        $handler = new StreamHandler();
+        $previous = \ini_set('html_errors', $htmlErrors);
+
+        try {
+            $handler(new Request('GET', $uri), ['timeout' => 0.01])->wait();
+            self::fail('Expected ConnectException');
+        } catch (ConnectException $e) {
+            self::assertStringNotContainsString('STREAM_QUERY', $e->getMessage());
+            self::assertInstanceOf(\RuntimeException::class, $e->getPrevious());
+            self::assertStringNotContainsString('STREAM_QUERY', $e->getPrevious()->getMessage());
+        } finally {
+            if ($previous !== false) {
+                \ini_set('html_errors', $previous);
+            }
+        }
+    }
+
+    public static function rewrittenQueryProvider(): iterable
+    {
+        yield 'at sign in query' => ['http://localhost:123/path?email=user@example.org&token=STREAM_QUERY', '0'];
+        yield 'html_errors' => ['http://localhost:123/path?name=o\'neil&token=STREAM_QUERY', '1'];
+    }
+
+    /**
      * @dataProvider emptyReplyOptionsProvider
      */
     public function testEmptyReplyIsNetworkException(array $options): void
