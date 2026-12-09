@@ -11061,6 +11061,26 @@ class CurlFactoryTest extends TestCase
         self::assertSame('http://***@example.com:bad/next', $handlerStats['redirect_url']);
     }
 
+    public function testRedactsCurlOptionCredentialsInOnStatsHandlerStatsRedirectUrl(): void
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response(302, ['Location' => '/next', 'Content-Length' => '0'])]);
+        $req = new Psr7\Request('GET', Server::$url);
+        $gotStats = null;
+        $handler = new Handler\CurlHandler();
+        $promise = $handler($req, [
+            // libcurl 7.62.0 to 8.20.0 resolve a relative Location against a URL that holds these credentials.
+            'curl' => [\CURLOPT_USERPWD => 'user:secret'],
+            'on_stats' => static function (TransferStats $stats) use (&$gotStats): void {
+                $gotStats = $stats;
+            },
+        ]);
+        $promise->wait();
+        $redirectUrl = $gotStats->getHandlerStats()['redirect_url'];
+        self::assertStringEndsWith('/next', $redirectUrl);
+        self::assertStringNotContainsString('secret', $redirectUrl);
+    }
+
     public function testInvokesOnStatsAfterSuccessHandleRelease(): void
     {
         $factory = new CurlFactory(1);
