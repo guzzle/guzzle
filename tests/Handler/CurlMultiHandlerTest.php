@@ -2016,6 +2016,63 @@ class CurlMultiHandlerTest extends TestCase
         yield 'delayed' => [['delay' => 10000]];
     }
 
+    public function testDestructorClosesMultiHandleUnderNativeOperationGuard(): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
+        ]);
+
+        $handler = new CurlMultiHandler(['select_timeout' => 0]);
+        $delayed = null;
+        $started = false;
+        $destroying = false;
+        $depthDuringClose = null;
+        $deferredDuringClose = null;
+
+        $handler(new Request('GET', Server::$url), [
+            'timeout' => 5,
+            'progress' => static function () use ($handler, &$delayed, &$started, &$destroying, &$depthDuringClose, &$deferredDuringClose): void {
+                $started = true;
+
+                if ($destroying && $depthDuringClose === null) {
+                    $depthDuringClose = self::readMultiProperty($handler, 'multiExecDepth');
+                    $delayed->cancel();
+                    $deferredDuringClose = self::readMultiProperty($handler, 'deferredCancels');
+                }
+            },
+        ]);
+
+        // Never attached, so cancelling it is harmless even without the guard.
+        $delayed = $handler(new Request('GET', Server::$url), ['delay' => 10000]);
+
+        try {
+            $deadline = \microtime(true) + 5;
+            while (!$started) {
+                if (\microtime(true) >= $deadline) {
+                    self::fail('Timed out waiting for the transfer to start.');
+                }
+
+                $handler->tick();
+            }
+
+            $destroying = true;
+            $handler->__destruct();
+            $destroying = false;
+
+            if ($depthDuringClose === null) {
+                self::markTestSkipped('libcurl did not run a final progress update on closing the multi handle.');
+            }
+
+            self::assertSame(1, $depthDuringClose, 'Closing the multi handle must run under the native operation guard.');
+            self::assertCount(1, $deferredDuringClose, 'A cancel made during the close must be deferred.');
+            self::assertSame(0, self::readMultiProperty($handler, 'multiExecDepth'));
+            self::assertSame([], self::readMultiProperty($handler, 'deferredCancels'), 'A cancel deferred during the close must be dropped.');
+        } finally {
+            Server::flush();
+        }
+    }
+
     public function testCanCancel()
     {
         Server::flush();
