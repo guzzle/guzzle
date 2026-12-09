@@ -8126,7 +8126,7 @@ class CurlFactoryTest extends TestCase
     public function testRedactsPasswordInOnStatsHandlerStatsUrls(): void
     {
         Server::flush();
-        // libcurl 8.23.0 removes user info itself, but not from a Location it cannot parse.
+        // libcurl 8.23.0 and later remove user info themselves, but not from a Location they cannot parse.
         Server::enqueue([new Psr7\Response(302, ['Location' => 'http://user:secret@example.com:bad/next', 'Content-Length' => '0'])]);
         $req = new Psr7\Request('GET', (new Psr7\Uri(Server::$url))->withUserInfo('user', 'secret'));
         $gotStats = null;
