@@ -454,6 +454,12 @@ previously caught this path with `RequestException` or
 `TransferException` instead. `101 Switching Protocols` is unchanged and is still
 surfaced as a response.
 
+The built-in cURL and stream handlers now reject a response that has a space or
+tab between a header name and the colon, such as `X-Foo : bar`, and raise
+`RequestException`. Guzzle 7 accepts such a line as that header, except through
+the stream handler on PHP 8.1.32+, 8.2.28+, 8.3.19+, and 8.4.5+, where PHP
+rejects the response itself.
+
 The built-in cURL and stream handlers now reject a response subject to body
 framing when its `Content-Length` is malformed, conflicting, or present with
 `Transfer-Encoding`. Equivalent decimal duplicates remain valid, including

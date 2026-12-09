@@ -83,8 +83,8 @@ final class HeaderProcessor
                 continue;
             }
 
-            // A field name is a token; whitespace before the colon is tolerated.
-            if (\preg_match('/^([a-zA-Z0-9\'`#$%&*+.^_|~!-]+)[ \t]*:/', $header, $matches) !== 1) {
+            // A field name is a token directly followed by the colon.
+            if (\preg_match('/^([a-zA-Z0-9\'`#$%&*+.^_|~!-]+):/', $header, $matches) !== 1) {
                 throw new \RuntimeException('HTTP header line is invalid');
             }
 
