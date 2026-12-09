@@ -3455,7 +3455,7 @@ final class CurlFactory implements CurlFactoryInterface
                 }
 
                 $continueReceived = $easy->response === null
-                    && curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE) === 100;
+                    && ($continueReceived || curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE) === 100);
 
                 if ($onHeaders !== null && $easy->response !== null) {
                     try {

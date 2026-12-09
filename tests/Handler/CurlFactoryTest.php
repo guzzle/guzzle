@@ -7197,6 +7197,7 @@ class CurlFactoryTest extends TestCase
     {
         yield 'at once' => [["HTTP/1.1 200 OK\r\n", "\r\n"]];
         yield 'after another interim response' => [["HTTP/1.1 103 Early Hints\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"]];
+        yield 'after a 100 response to an earlier attempt' => [["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 401 Unauthorized\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"]];
     }
 
     /**
@@ -7209,8 +7210,13 @@ class CurlFactoryTest extends TestCase
         $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.17.0', 'features' => self::curlSslFeature()]);
 
         try {
-            self::receiveCurlHeaders($easy, $headers);
+            foreach (\array_chunk($headers, 2) as $block) {
+                // libcurl reports the status of the block it is reading.
+                $_SERVER['curl_getinfo'] = [\CURLINFO_HTTP_CODE => (int) \substr($block[0], 9, 3)];
+                self::receiveCurlHeaders($easy, $block);
+            }
         } finally {
+            unset($_SERVER['curl_getinfo']);
             self::setCurlVersionInfo($previousVersionInfo);
         }
 
@@ -7222,7 +7228,8 @@ class CurlFactoryTest extends TestCase
         yield 'a protocol switch' => ['8.17.0', 'test', ["HTTP/1.1 101 Switching Protocols\r\n", "\r\n"], []];
         yield 'an error response' => ['8.17.0', 'test', ["HTTP/1.1 401 Unauthorized\r\n", "\r\n"], []];
         yield 'libcurl that sends the request body' => ['8.18.0', 'test', ["HTTP/1.1 200 OK\r\n", "\r\n"], []];
-        yield 'after a 100 response' => ['8.17.0', 'test', ["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"], [\CURLINFO_HTTP_CODE => 100]];
+        yield 'after a 100 response' => ['8.17.0', 'test', ["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"], []];
+        yield 'after a 100 response and another interim response' => ['8.17.0', 'test', ["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 103 Early Hints\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"], []];
         yield 'no request body' => ['8.17.0', '', ["HTTP/1.1 200 OK\r\n", "\r\n"], []];
         yield 'request body sent' => ['8.17.0', 'test', ["HTTP/1.1 200 OK\r\n", "\r\n"], [\CURLINFO_SIZE_UPLOAD => 4.0]];
     }
@@ -7235,10 +7242,13 @@ class CurlFactoryTest extends TestCase
         $factory = new CurlFactory(1);
         $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], $body), []);
         $previousVersionInfo = self::setCurlVersionInfo(['version' => $version, 'features' => self::curlSslFeature()]);
-        $_SERVER['curl_getinfo'] = $info;
 
         try {
-            self::receiveCurlHeaders($easy, $headers);
+            foreach (\array_chunk($headers, 2) as $block) {
+                // libcurl reports the status of the block it is reading.
+                $_SERVER['curl_getinfo'] = $info + [\CURLINFO_HTTP_CODE => (int) \substr($block[0], 9, 3)];
+                self::receiveCurlHeaders($easy, $block);
+            }
         } finally {
             unset($_SERVER['curl_getinfo']);
             self::setCurlVersionInfo($previousVersionInfo);
