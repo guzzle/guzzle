@@ -6907,7 +6907,8 @@ class CurlFactoryTest extends TestCase
     public static function proxiedStatusLineProvider(): iterable
     {
         yield 'parsed by libcurl' => ["HTTP/1.1 204 No Content\r\n\r\n"];
-        yield 'not parsed by libcurl' => ["http/1.1 204 No Content\r\n\r\n"];
+        // libcurl 7.80.0 rejects such a line unless a response code is already set.
+        yield 'not parsed by libcurl' => ["HTTP/1.1 100 Continue\r\n\r\nhttp/1.1 204 No Content\r\n\r\n"];
         yield 'after an interim response' => ["HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 204 No Content\r\n\r\n"];
     }
 
