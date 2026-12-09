@@ -1070,6 +1070,12 @@ class CurlFactory implements CurlFactoryInterface
             $easy->errno = 65;
         }
 
+        if (!$easy->errno && !self::hasFinalResponse($easy)) {
+            // libcurl can report success for a request the server never
+            // answered.
+            $easy->response = null;
+        }
+
         if ($easy->errno === 65) {
             // A later header block may have cleared the response by now.
             $easy->response = $easy->response ?? $easy->clearedResponse;
@@ -1130,6 +1136,43 @@ class CurlFactory implements CurlFactoryInterface
             && $easy->response !== null
             && $easy->response->getStatusCode() === 417
             && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue');
+    }
+
+    /**
+     * Whether the handle holds the server's final response, rather than an
+     * interim response or a proxy's reply to CONNECT.
+     */
+    private static function hasFinalResponse(EasyHandle $easy): bool
+    {
+        if ($easy->response === null) {
+            return false;
+        }
+
+        $status = $easy->response->getStatusCode();
+        if ($status < 200) {
+            return $status === 101;
+        }
+
+        if ($status >= 300 || $easy->effectiveProxy === null) {
+            return true;
+        }
+
+        // Only a 2xx reply to CONNECT lets a transfer go on, and libcurl
+        // never reports the status of such a reply as the response code. It
+        // sets that code before a status line reaches the header callback,
+        // to 200 for a status line that it accepts but cannot parse.
+        $codes = [$status, 200];
+        if (!\in_array($easy->responseStartCode, $codes, true)) {
+            return false;
+        }
+
+        // By the end it reports 304 for a response that fails a time
+        // condition.
+        if (!empty($easy->options['curl'][\CURLOPT_TIMECONDITION])) {
+            $codes[] = 304;
+        }
+
+        return \in_array(\curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE), $codes, true);
     }
 
     private static function invokeStats(EasyHandle $easy): void
@@ -2848,6 +2891,7 @@ class CurlFactory implements CurlFactoryInterface
                     $collectingTrailers = false;
                     $easy->trailers = [];
                     $easy->headers = [$value];
+                    $easy->responseStartCode = \curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE);
                     if ($easy->response !== null && $easy->response->getStatusCode() >= 300) {
                         // A failed rewind is not about an interim response
                         // or a proxy's reply to CONNECT.
@@ -2859,6 +2903,10 @@ class CurlFactory implements CurlFactoryInterface
                 }
                 $startingResponse = false;
             } else {
+                if ($easy->headers === [] || Psr7\Utils::caselessEquals(\substr($h, 0, 5), 'HTTP/')) {
+                    // The header parser takes the last status line of a block.
+                    $easy->responseStartCode = \curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE);
+                }
                 // Leading whitespace marks a folded line for the header parser.
                 $easy->headers[] = \rtrim($h, " \n\r\t\0\x0B");
             }

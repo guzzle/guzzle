@@ -6777,6 +6777,206 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public static function interimOrProxyConnectResponseProvider(): iterable
+    {
+        yield 'interim response' => [
+            [],
+            ["HTTP/1.1 103 Early Hints\r\n", "Link: </style.css>; rel=preload\r\n", "\r\n"],
+        ];
+        yield 'proxy connect response' => [
+            ['proxy' => 'http://127.0.0.1:8125'],
+            ["HTTP/1.1 200 Connection established\r\n", "\r\n"],
+        ];
+    }
+
+    /**
+     * @dataProvider interimOrProxyConnectResponseProvider
+     *
+     * @param array<string, mixed> $options
+     * @param list<string>         $lines
+     */
+    public function testDoesNotReturnInterimOrProxyConnectResponseAsTheResult(array $options, array $lines)
+    {
+        $factory = new CurlFactory(1);
+        $stats = null;
+        $easy = $factory->create(new Psr7\Request('GET', 'https://example.com'), $options + [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats) {
+                $stats = $transferStats;
+            },
+        ]);
+
+        self::receiveCurlHeaders($easy, $lines);
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNull($e->getResponse());
+            self::assertFalse($stats->hasResponse());
+        }
+    }
+
+    public static function earlierRoundProvider(): iterable
+    {
+        yield 'unauthorized' => [401, [], false];
+        // libcurl's response code is 304, which the time condition allows.
+        yield 'not modified with a time condition' => [
+            304,
+            ['curl' => [\CURLOPT_TIMECONDITION => \CURL_TIMECOND_IFMODSINCE, \CURLOPT_TIMEVALUE => 1000000000]],
+            false,
+        ];
+        // libcurl 7.80.0 and later clear the response code once the tunnel is up.
+        yield 'ok with the response code cleared' => [200, [], true];
+    }
+
+    /**
+     * @dataProvider earlierRoundProvider
+     *
+     * @param array<string, mixed> $options
+     */
+    public function testDoesNotReturnProxyConnectResponseOfLaterRound(int $status, array $options, bool $cleared)
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response($status, ['Content-Length' => '0'])]);
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'http://www.example.com'), $options + ['proxy' => Server::$url]);
+        \curl_exec($easy->handle);
+        self::assertSame($status, $easy->response->getStatusCode());
+
+        // The reply to the CONNECT of the next round, which gets no answer.
+        self::receiveCurlHeaders($easy, ["HTTP/1.1 200 Connection established\r\n", "\r\n"]);
+        if ($cleared) {
+            \curl_reset($easy->handle);
+        }
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertNull($e->getResponse());
+        }
+    }
+
+    public static function finalResponseProvider(): iterable
+    {
+        yield 'switching protocols' => [
+            ["HTTP/1.1 101 Switching Protocols\r\n", "Upgrade: websocket\r\n", "\r\n"],
+            101,
+        ];
+        yield 'proxy authentication required' => [
+            ["HTTP/1.1 407 Proxy Authentication Required\r\n", "\r\n"],
+            407,
+        ];
+    }
+
+    /**
+     * @dataProvider finalResponseProvider
+     *
+     * @param list<string> $lines
+     */
+    public function testReturnsFinalResponseThroughProxy(array $lines, int $status)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'http://example.com'), ['proxy' => 'http://127.0.0.1:8125']);
+
+        self::receiveCurlHeaders($easy, $lines);
+
+        $response = CurlFactory::finish(
+            static function () {
+            },
+            $easy,
+            $factory
+        )->wait();
+
+        self::assertSame($status, $response->getStatusCode());
+    }
+
+    public static function proxiedStatusLineProvider(): iterable
+    {
+        yield 'parsed by libcurl' => ["HTTP/1.1 204 No Content\r\n\r\n"];
+        // libcurl 7.80.0 rejects such a line unless a response code is already set.
+        yield 'not parsed by libcurl' => ["HTTP/1.1 100 Continue\r\n\r\nhttp/1.1 204 No Content\r\n\r\n"];
+        yield 'after an interim response' => ["HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 204 No Content\r\n\r\n"];
+    }
+
+    /**
+     * @dataProvider proxiedStatusLineProvider
+     */
+    public function testReturnsSuccessfulResponseThroughProxy(string $bytes)
+    {
+        Server::flush();
+        Server::enqueueRawBytes($bytes);
+
+        $handler = new Handler\CurlHandler();
+        $response = $handler(new Psr7\Request('GET', 'http://www.example.com'), ['proxy' => Server::$url])->wait();
+
+        self::assertSame(204, $response->getStatusCode());
+    }
+
+    public function testReturnsSuccessfulResponseThroughProxyWhenStatusLineFollowsTrailer()
+    {
+        Server::flush();
+        Server::enqueue([
+            new Psr7\Response(401, ['Content-Length' => '0']),
+            new Psr7\Response(204),
+        ]);
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'http://www.example.com'), ['proxy' => Server::$url]);
+        \curl_exec($easy->handle);
+        self::assertSame(401, $easy->response->getStatusCode());
+
+        // A trailer of the response that libcurl answered. No blank line
+        // follows it, so the next status line arrives in the same block.
+        self::receiveCurlHeaders($easy, ["HTTP/1.1 100 Continue: x\r\n"]);
+        \curl_exec($easy->handle);
+
+        $response = CurlFactory::finish(
+            static function () {
+            },
+            $easy,
+            $factory
+        )->wait();
+
+        self::assertSame(204, $response->getStatusCode());
+    }
+
+    public function testReturnsResponseThatFailsTimeConditionThroughProxy()
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response(200, ['Last-Modified' => 'Mon, 01 Jan 2001 00:00:00 GMT'], 'test')]);
+
+        $stats = null;
+        $handler = new Handler\CurlHandler();
+        $response = $handler(new Psr7\Request('GET', 'http://www.example.com'), [
+            'proxy' => Server::$url,
+            'curl' => [
+                \CURLOPT_TIMECONDITION => \CURL_TIMECOND_IFMODSINCE,
+                \CURLOPT_TIMEVALUE => 1000000000,
+            ],
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats) {
+                $stats = $transferStats;
+            },
+        ])->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+        // libcurl withholds the body and reports a response code of its own.
+        self::assertSame(304, $stats->getHandlerStat('http_code'));
+    }
+
     public function testUnfoldsResponseHeaderLines()
     {
         $factory = new CurlFactory(1);
