@@ -1431,6 +1431,33 @@ final class CurlFactory implements CurlFactoryInterface
             && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue');
     }
 
+    /**
+     * Whether the response can leave the request body announced with Expect:
+     * 100-continue unsent on a connection that libcurl keeps: a 417, or, on
+     * libcurl that ends the transfer there, a 2xx that arrives while libcurl
+     * waits for the 100 response.
+     */
+    private static function leavesRequestBodyUnsent(EasyHandle $easy, bool $continueReceived): bool
+    {
+        if (
+            $easy->response === null
+            || \version_compare($easy->response->getProtocolVersion(), '2', '>=')
+            || !Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue')
+        ) {
+            return false;
+        }
+
+        $status = $easy->response->getStatusCode();
+
+        return $status === 417
+            || ($status >= 200
+                && $status < 300
+                && !CurlVersion::supportsConnectionReuseAfterSuccessBeforeRequestBody()
+                && !$continueReceived
+                && $easy->request->getBody()->getSize() !== 0
+                && curl_getinfo($easy->handle, \CURLINFO_SIZE_UPLOAD) === 0.0);
+    }
+
     private static function createErrorContext(EasyHandle $easy): array
     {
         return [
@@ -3382,6 +3409,7 @@ final class CurlFactory implements CurlFactoryInterface
         }
 
         $startingResponse = false;
+        $continueReceived = false;
         $collectingTrailers = false;
         $retainTrailers = isset($easy->options['on_trailers']);
 
@@ -3389,6 +3417,7 @@ final class CurlFactory implements CurlFactoryInterface
             $onHeaders,
             $easy,
             &$startingResponse,
+            &$continueReceived,
             &$collectingTrailers,
             $retainTrailers
         ): int {
@@ -3418,16 +3447,14 @@ final class CurlFactory implements CurlFactoryInterface
                     return -1;
                 }
 
-                if (
-                    $easy->response !== null
-                    && $easy->response->getStatusCode() === 417
-                    && \version_compare($easy->response->getProtocolVersion(), '2', '<')
-                    && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue')
-                ) {
-                    // libcurl keeps the connection for its replay although the
-                    // server can still be waiting for the request body on it.
+                if (self::leavesRequestBodyUnsent($easy, $continueReceived)) {
+                    // libcurl keeps the connection although the server can
+                    // still be waiting for the request body on it.
                     curl_setopt($easy->handle, \CURLOPT_FORBID_REUSE, true);
                 }
+
+                $continueReceived = $easy->response === null
+                    && curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE) === 100;
 
                 if ($onHeaders !== null && $easy->response !== null) {
                     try {
