@@ -2903,7 +2903,8 @@ class CurlFactory implements CurlFactoryInterface
                 }
                 $startingResponse = false;
             } else {
-                if ($easy->headers === []) {
+                if ($easy->headers === [] || Psr7\Utils::caselessEquals(\substr($h, 0, 5), 'HTTP/')) {
+                    // The header parser takes the last status line of a block.
                     $easy->responseStartCode = \curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE);
                 }
                 // Leading whitespace marks a folded line for the header parser.

@@ -6925,6 +6925,34 @@ class CurlFactoryTest extends TestCase
         self::assertSame(204, $response->getStatusCode());
     }
 
+    public function testReturnsSuccessfulResponseThroughProxyWhenStatusLineFollowsTrailer()
+    {
+        Server::flush();
+        Server::enqueue([
+            new Psr7\Response(401, ['Content-Length' => '0']),
+            new Psr7\Response(204),
+        ]);
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'http://www.example.com'), ['proxy' => Server::$url]);
+        \curl_exec($easy->handle);
+        self::assertSame(401, $easy->response->getStatusCode());
+
+        // A trailer of the response that libcurl answered. No blank line
+        // follows it, so the next status line arrives in the same block.
+        self::receiveCurlHeaders($easy, ["HTTP/1.1 100 Continue: x\r\n"]);
+        \curl_exec($easy->handle);
+
+        $response = CurlFactory::finish(
+            static function () {
+            },
+            $easy,
+            $factory
+        )->wait();
+
+        self::assertSame(204, $response->getStatusCode());
+    }
+
     public function testReturnsResponseThatFailsTimeConditionThroughProxy()
     {
         Server::flush();
