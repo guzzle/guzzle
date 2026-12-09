@@ -5778,6 +5778,9 @@ class CurlFactoryTest extends TestCase
             self::assertTrue($_SERVER['_curl'][\CURLOPT_UPLOAD]);
             self::assertNotContains('Transfer-Encoding: chunked', $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
 
+            $factory->release($factory->create($request->withHeader('Transfer-Encoding', 'gzip, chunked'), []));
+            self::assertNotContains('Transfer-Encoding: gzip, chunked', $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
+
             $factory->release($factory->create($request->withProtocolVersion('1.1'), []));
             self::assertContains('Transfer-Encoding: chunked', $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
 
