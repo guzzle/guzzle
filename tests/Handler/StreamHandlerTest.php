@@ -2984,6 +2984,20 @@ class StreamHandlerTest extends TestCase
         return $context;
     }
 
+    private function applyProxyTlsMaximum(string $uri, array $context): array
+    {
+        $handler = new StreamHandler();
+        $request = new Request('GET', $uri);
+        $method = new \ReflectionMethod(StreamHandler::class, 'addProxyTlsMaximum');
+        if (\PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
+
+        $method->invokeArgs($handler, [$request, &$context]);
+
+        return $context;
+    }
+
     private function buildHttpsTlsContext(string $uri, array $options): array
     {
         $handler = new StreamHandler();
@@ -3618,6 +3632,29 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testTunneledStreamRequestNegotiatesTls13(): void
+    {
+        if (@\stream_socket_client('tlsv1.3://127.0.0.1:0', $errno, $errstr, 0.0, 0) === false) {
+            self::markTestSkipped('TLS 1.3 requires PHP built with TLS 1.3 support.');
+        }
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer('tunnel');
+
+        try {
+            $handler = new StreamHandler();
+            $response = $handler(new Request('GET', 'https://example.com/'), [
+                RequestOptions::PROXY => 'http://'.$address,
+                RequestOptions::STREAM => true,
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => false,
+            ])->wait();
+
+            self::assertSame('TLSv1.3', $response->getBody()->getMetadata('crypto')['protocol']);
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
     public static function proxiedUriCredentialsProvider(): array
     {
         return [
@@ -3959,6 +3996,64 @@ class StreamHandlerTest extends TestCase
         $this->assertTlsVersionRangeForOptions('https://example.com', [
             'crypto_method_max' => \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT,
         ]);
+    }
+
+    public function testAllowsTls13ForProxiedHttps(): void
+    {
+        $context = $this->applyProxyTlsMaximum('https://example.com', [
+            'http' => ['proxy' => 'tcp://127.0.0.1:8125'],
+            'ssl' => ['min_proto_version' => \STREAM_CRYPTO_PROTO_TLSv1_2],
+        ]);
+
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_2, $context['ssl']['min_proto_version']);
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_3, $context['ssl']['max_proto_version']);
+    }
+
+    public function testDoesNotSetTlsMaximumForDirectHttps(): void
+    {
+        $context = $this->applyProxyTlsMaximum('https://example.com', ['http' => [], 'ssl' => []]);
+
+        self::assertArrayNotHasKey('max_proto_version', $context['ssl']);
+    }
+
+    public function testDoesNotSetTlsMaximumForProxiedHttp(): void
+    {
+        $context = $this->applyProxyTlsMaximum('http://example.com', [
+            'http' => ['proxy' => 'tcp://127.0.0.1:8125'],
+            'ssl' => [],
+        ]);
+
+        self::assertArrayNotHasKey('max_proto_version', $context['ssl']);
+    }
+
+    public function testDoesNotSetTlsMaximumForTlsProxy(): void
+    {
+        $context = $this->applyProxyTlsMaximum('https://example.com', [
+            'http' => ['proxy' => 'tlsv1.2://127.0.0.1:8125'],
+            'ssl' => [],
+        ]);
+
+        self::assertArrayNotHasKey('max_proto_version', $context['ssl']);
+    }
+
+    public function testDoesNotSetTlsMaximumWhenTlsContextExists(): void
+    {
+        $context = $this->applyProxyTlsMaximum('https://example.com', [
+            'http' => ['proxy' => 'tcp://127.0.0.1:8125'],
+            'ssl' => ['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT],
+        ]);
+
+        self::assertArrayNotHasKey('max_proto_version', $context['ssl']);
+    }
+
+    public function testKeepsCryptoMethodMaxForProxiedHttps(): void
+    {
+        $context = $this->applyProxyTlsMaximum('https://example.com', [
+            'http' => ['proxy' => 'tcp://127.0.0.1:8125'],
+            'ssl' => ['max_proto_version' => \STREAM_CRYPTO_PROTO_TLSv1_2],
+        ]);
+
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_2, $context['ssl']['max_proto_version']);
     }
 
     /**

@@ -1011,6 +1011,7 @@ final class StreamHandler
         }
 
         $this->addDefaultTlsMinimum($request, $context);
+        $this->addProxyTlsMaximum($request, $context);
 
         $commitTlsSessions = $this->applyTlsSessionResumption($request, $context, $customSslContext);
 
@@ -1371,6 +1372,34 @@ final class StreamHandler
         }
 
         $context['ssl']['min_proto_version'] = \STREAM_CRYPTO_PROTO_TLSv1_2;
+    }
+
+    private function addProxyTlsMaximum(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array &$context
+    ): void {
+        if ('https' !== $request->getUri()->getScheme() || !isset($context['ssl']) || !\is_array($context['ssl'])) {
+            return;
+        }
+
+        // PHP cannot tunnel through a TLS proxy, and would apply the maximum
+        // to the handshake with it.
+        $proxy = $context['http']['proxy'] ?? null;
+        if (!\is_string($proxy) || ProxyOptions::proxyScheme($proxy) !== 'tcp') {
+            return;
+        }
+
+        if (
+            \array_key_exists('crypto_method', $context['ssl'])
+            || \array_key_exists('max_proto_version', $context['ssl'])
+        ) {
+            return;
+        }
+
+        // PHP caps a proxy tunnel at TLS 1.2 by default.
+        $context['ssl']['max_proto_version'] = \STREAM_CRYPTO_PROTO_TLSv1_3;
     }
 
     /**
