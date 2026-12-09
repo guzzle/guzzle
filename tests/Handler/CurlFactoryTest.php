@@ -4126,6 +4126,18 @@ class CurlFactoryTest extends TestCase
         self::assertSame(\CURL_SSLVERSION_TLSv1_3, $_SERVER['_curl'][\CURLOPT_SSLVERSION]);
     }
 
+    public function testCryptoGroupsRaiseTheDefaultHttpsMinimumToTls13(): void
+    {
+        if (!CurlVersion::supportsTlsGroups()) {
+            self::markTestSkipped('TLS groups are not supported by this cURL installation.');
+        }
+
+        $f = new CurlFactory(3);
+        $f->create(new Psr7\Request('GET', 'https://example.com'), ['crypto_groups' => ['X25519MLKEM768']]);
+
+        self::assertSame(\CURL_SSLVERSION_TLSv1_3, $_SERVER['_curl'][\CURLOPT_SSLVERSION]);
+    }
+
     public static function invalidCryptoGroupsProvider(): array
     {
         return [
