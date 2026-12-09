@@ -116,6 +116,13 @@ class CurlVersionTest extends TestCase
         self::setVersionInfo([
             'version' => '8.14.1',
             'features' => 0,
+            'ssl_version' => '(wolfSSL/5.8.0) (GnuTLS/3.8.9) OpenSSL/3.5.0 (Schannel)',
+        ]);
+        self::assertTrue(CurlVersion::supportsTlsGroups());
+
+        self::setVersionInfo([
+            'version' => '8.14.1',
+            'features' => 0,
         ]);
         self::assertFalse(CurlVersion::supportsTlsGroups());
     }

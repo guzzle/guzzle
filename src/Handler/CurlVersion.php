@@ -169,10 +169,12 @@ final class CurlVersion
     {
         $versionInfo = self::getVersionInfo();
 
+        // A libcurl built with several TLS backends lists the inactive ones in
+        // parentheses, also ahead of the active one.
         return \defined('CURLOPT_SSL_EC_CURVES')
             && null !== $versionInfo
             && version_compare($versionInfo['version'], self::TLS_GROUPS_VERSION, '>=')
-            && 1 === \preg_match('#^OpenSSL/(\d+\.\d+\.\d+)#', $versionInfo['ssl_version'] ?? '', $matches)
+            && 1 === \preg_match('#^(?:\([^()]+\) )*OpenSSL/(\d+\.\d+\.\d+)#', $versionInfo['ssl_version'] ?? '', $matches)
             && version_compare($matches[1], self::TLS_GROUPS_OPENSSL_VERSION, '>=');
     }
 
