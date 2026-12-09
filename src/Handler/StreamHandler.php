@@ -949,6 +949,7 @@ final class StreamHandler
         RequestInterface $request,
         #[\SensitiveParameter]
         array $options,
+        #[\SensitiveParameter]
         string $body,
         ?float &$deadline,
         #[\SensitiveParameter]
@@ -1561,6 +1562,7 @@ final class StreamHandler
     private function getDefaultContext(
         #[\SensitiveParameter]
         RequestInterface $request,
+        #[\SensitiveParameter]
         string $body
     ): array {
         $headers = '';
