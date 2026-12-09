@@ -1136,7 +1136,7 @@ final class CurlFactory implements CurlFactoryInterface
         }
 
         // libcurl restarted the request after this response if its redirect
-        // time has moved. A failed rewind is about that response.
+        // time has moved. A failed rewind may still be about that response.
         if (
             $easy->errno !== self::CURLE_SEND_FAIL_REWIND
             && $easy->bodyRewindException === null
