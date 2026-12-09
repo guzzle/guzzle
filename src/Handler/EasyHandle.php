@@ -8,10 +8,10 @@ use GuzzleHttp\Exception\InvalidArgumentException;
 use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\NonSerializableTrait;
-use GuzzleHttp\ProxyOptions;
 use GuzzleHttp\Psr7\DiagnosticValue;
 use GuzzleHttp\Psr7\Exception\TimeoutException;
 use GuzzleHttp\Psr7\HttpFactory;
+use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\RequestOptions;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -51,6 +51,12 @@ final class EasyHandle
      * @var bool Whether this handle was configured with CURLOPT_PIPEWAIT
      */
     public bool $usesPipewait = false;
+
+    /**
+     * @var bool Whether this handle was configured for libcurl's cleartext
+     *           HTTP/2 upgrade
+     */
+    public bool $requestsHttp2Upgrade = false;
 
     /**
      * @var bool Whether processMessages() settled the deferred promise, which
@@ -191,18 +197,17 @@ final class EasyHandle
         $this->responseHeaderException = null;
 
         [$ver, $status, $reason, $headers] = HeaderProcessor::parseHeaders($this->headers);
+        $normalizedKeys = HeaderProcessor::normalizeHeaderKeys($headers);
 
         // Non-101 informational responses precede the final response. Do not
         // expose them as the response for a transfer that ends before the final
         // response arrives. 101 switches protocol and is kept as terminal,
-        // unless it answers the upgrade that libcurl itself requests for a
-        // cleartext HTTP/2 request: the response only follows that 101.
-        // Through an HTTPS proxy libcurl 8.12.0 to 8.20.0 requests no upgrade
-        // unless it tunnels, so a 101 there stays terminal.
-        $version = $this->request->getProtocolVersion();
-        $upgradesToHttp2 = 'http' === $this->request->getUri()->getScheme()
-            && ('2' === $version || '2.0' === $version)
-            && (null === $this->effectiveProxy || 'https' !== ProxyOptions::proxyScheme($this->effectiveProxy));
+        // unless it switches to h2c, the upgrade that libcurl itself requests
+        // for this handle: the response only follows that 101. libcurl can
+        // fall back to HTTP/1.1 within a transfer, where a 101 is terminal.
+        $upgradesToHttp2 = $this->requestsHttp2Upgrade
+            && isset($normalizedKeys['upgrade'])
+            && Utils::caselessContains(\implode(',', $headers[$normalizedKeys['upgrade']]), 'h2c');
         if ($status < 200 && ($status !== 101 || $upgradesToHttp2)) {
             return;
         }
@@ -215,7 +220,6 @@ final class EasyHandle
             $framingFailure = $e;
         }
 
-        $normalizedKeys = HeaderProcessor::normalizeHeaderKeys($headers);
         $decodeContent = $this->options['decode_content'] ?? false;
         if ($framingFailure === null && $decodeContent !== false && isset($normalizedKeys['content-encoding'])) {
             $headers['x-encoded-content-encoding'] = $headers[$normalizedKeys['content-encoding']];

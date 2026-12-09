@@ -8574,6 +8574,73 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testIgnoresCleartextHttp2Upgrade101OfHttp3RequestThroughProxy(): void
+    {
+        self::requireHttp3TestConstants();
+
+        $previousVersionInfo = self::setCurlVersionInfo([
+            'version' => '7.88.0',
+            'features' => self::http3FeatureMask(true),
+        ]);
+
+        try {
+            $factory = new CurlFactory(1);
+            $easy = $factory->create(new Psr7\Request('GET', 'http://example.com', [], null, '3.0'), [
+                'proxy' => 'http://proxy.example.com:8080',
+            ]);
+
+            try {
+                self::receiveCurlHeaders($easy, [
+                    "HTTP/1.1 101 Switching Protocols\r\n",
+                    "Upgrade: h2c\r\n",
+                    "\r\n",
+                ]);
+
+                self::assertNull($easy->response, 'libcurl requests the upgrade for the HTTP/2 it falls back to');
+            } finally {
+                if (\array_key_exists('handle', \get_object_vars($easy))) {
+                    $factory->release($easy);
+                }
+            }
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+    }
+
+    /**
+     * @dataProvider withoutCleartextHttp2UpgradeProvider
+     */
+    public function testKeeps101OfH2cUpgradeThatLibcurlDoesNotRequest(string $uri, string $protocolVersion): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', $uri, [], null, $protocolVersion), []);
+
+        try {
+            self::receiveCurlHeaders($easy, [
+                "HTTP/1.1 101 Switching Protocols\r\n",
+                "Upgrade: h2c\r\n",
+                "\r\n",
+            ]);
+
+            self::assertNotNull($easy->response, '101 is kept as a response');
+            self::assertSame(101, $easy->response->getStatusCode());
+        } finally {
+            if (\array_key_exists('handle', \get_object_vars($easy))) {
+                $factory->release($easy);
+            }
+        }
+    }
+
+    public static function withoutCleartextHttp2UpgradeProvider(): iterable
+    {
+        yield 'HTTP/1.1 request' => ['http://example.com', '1.1'];
+        yield 'HTTPS request' => ['https://example.com', '2.0'];
+    }
+
     public function testUnfoldsResponseHeaderLines(): void
     {
         $factory = new CurlFactory(1);
