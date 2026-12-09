@@ -72,8 +72,8 @@ final class EasyHandle
     public ?ResponseInterface $response = null;
 
     /**
-     * @var ResponseInterface|null Response cleared by a later interim
-     *                             response (if any)
+     * @var ResponseInterface|null Response cleared by a later header block
+     *                             (if any)
      */
     public ?ResponseInterface $clearedResponse = null;
 
@@ -187,7 +187,6 @@ final class EasyHandle
      */
     public function createResponse(): void
     {
-        $cleared = $this->response;
         $this->response = null;
         $this->responseBodyBytes = 0;
         $this->responseBodySizeException = null;
@@ -204,8 +203,6 @@ final class EasyHandle
         // expose them as the response for a transfer that ends before the final
         // response arrives. 101 switches protocol and is kept as terminal.
         if ($status < 200 && $status !== 101) {
-            $this->clearedResponse = $cleared ?? $this->clearedResponse;
-
             return;
         }
 

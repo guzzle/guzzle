@@ -348,9 +348,10 @@ final class RequestOptions
      * wrapping the thrown exception. Only the built-in cURL handlers invoke
      * on_trailers; the built-in stream handler rejects the option because it
      * cannot observe trailer fields, and the mock handler ignores it.
-     * Malformed trailer field lines are discarded before parsing. Trailer
-     * fields are reported separately from response headers and are never
-     * merged into the response. When this callback is supplied via
+     * Malformed trailer field lines are discarded before parsing, except that
+     * a line beginning with "HTTP/" in any letter case fails the transfer.
+     * Trailer fields are reported separately from response headers and are
+     * never merged into the response. When this callback is supplied via
      * GuzzleHttp\Pool's "options" configuration, the pool appends the
      * request's iterable key as a fourth argument.
      */

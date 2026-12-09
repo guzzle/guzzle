@@ -1438,9 +1438,10 @@ that identified the request as a fourth argument.
 > mock handler ignores it. When writing HTTP handlers that support trailer
 > fields, invoke the `on_trailers` callable exactly once per successful
 > transfer, after the response body has completed, and never for failed
-> transfers. Malformed trailer field lines are discarded before parsing. Trailer
-> fields are reported separately from response headers and are never merged into
-> the response.
+> transfers. Malformed trailer field lines are discarded before parsing, except
+> that a line beginning with `HTTP/` in any letter case fails the transfer.
+> Trailer fields are reported separately from response headers and are never
+> merged into the response.
 
 ## progress
 
