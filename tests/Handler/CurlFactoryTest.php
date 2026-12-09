@@ -7144,8 +7144,9 @@ class CurlFactoryTest extends TestCase
         $handler(new Psr7\Request('GET', Server::$url), $options)->wait();
         $handler(new Psr7\Request('GET', Server::$url), $options)->wait();
 
-        self::assertNotSame($ports[0], $ports[1]);
         // libcurl 7.75.0 to 7.78.0 reports -1 for a reused connection.
+        self::assertGreaterThan(0, $ports[1]);
+        self::assertNotSame($ports[0], $ports[1]);
         self::assertContains($ports[2], [$ports[1], -1]);
     }
 
