@@ -12,6 +12,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Free cancelled cURL multi transfers without waiting for garbage collection
 - Free `CurlHandler` transfers when a callback throws during the transfer
 - Fail only the cURL transfer whose sink, request body or `progress` throws
+- Stop the cURL handlers reusing a connection after an upload is cut short
 
 
 ## 7.17.4 - 2026-12-07
