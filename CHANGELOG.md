@@ -13,6 +13,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Free `CurlHandler` transfers when a callback throws during the transfer
 - Fail only the cURL transfer whose sink, request body or `progress` throws
 - Stop the cURL handlers reusing a connection after an upload is cut short
+- Honor a lowercase `no_proxy` environment variable alongside an uppercase `HTTP_PROXY` or `HTTPS_PROXY` in the client defaults
 
 
 ## 7.17.4 - 2026-12-07
