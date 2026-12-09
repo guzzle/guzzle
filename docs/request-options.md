@@ -2189,33 +2189,23 @@ before returning the response. If the sink is not seekable, the request still
 succeeds and the response body is left at the sink's current position, usually
 EOF.
 
-While `allow_redirects` is enabled, the built-in handlers keep the body of a
-redirect response, meaning a 301, 302, 303, 307, or 308 response with a
-`Location` header, out of the sink, and a string path sink is not opened for it.
-That body is available from the response passed to `on_redirect`, and from the
-`ResponseException` that Guzzle throws when it does not follow the redirect, for
-example because the `max` limit was reached. The body is held in a temporary
-stream, as a response body is when no sink is given, so a limit that the sink
-enforces does not apply to it; `on_headers`, `progress`, and `timeout` apply to
-it as to any other response. When `allow_redirects` is `false`, or its `max` is
-`0`, a redirect response is the final response and its body is written to the
-sink.
+While `allow_redirects` is enabled and its `max` is not `0`, the built-in
+handlers keep the body of a redirect response (a 301, 302, 303, 307, or 308 with
+a `Location` header) out of the sink, and a string path sink is not opened for
+it. That body is available from the response passed to `on_redirect` and from
+the `ResponseException` thrown when the redirect is not followed. It is held in
+a temporary stream, so a limit that the sink enforces does not apply to it.
 
 Digest authentication buffers intermediate challenge bodies away from a
 configured sink. A terminal 401 response, such as authentication failure or no
 usable Digest challenge, is the final response and its body is restored into the
 configured sink.
 
-Every other response body is written to the sink, including the body of a
-response that the retry middleware retries and of a response to a request that
-custom middleware sends again. A resource or stream sink is not emptied between
-responses: a seekable sink is rewound, so a shorter later body is followed by
-the tail of a longer earlier one, and after a failed attempt, or when the sink
-is not seekable, the next body is written after what is already there. Guzzle
-cannot tell a retry that replaces the earlier attempt from one that continues
-it, for example with a `Range` header. Pass a string path to have each body
-replace the file, or have the retry decider empty the sink before each retry
-that starts over:
+Every other response body is written to the sink, including one that the retry
+middleware retries. A resource or stream sink is not emptied between responses,
+so it can end up holding parts of several bodies. Pass a string path to have
+each body replace the file, or have the retry decider empty the sink before a
+retry that starts over:
 
 ```php
 use Psr\Http\Message\RequestInterface;
