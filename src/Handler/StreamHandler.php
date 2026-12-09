@@ -52,7 +52,7 @@ final class StreamHandler
      */
     private const TLS_SESSION_CACHE_MAX_KEYS = 25;
 
-    // Each phrase has a space, which a URL in PHP's warning cannot contain.
+    // Each phrase has a space, which Psr7\Uri keeps out of the URL PHP quotes.
     private const CONNECTION_ERRORS = [
         'php_network_getaddresses: ',
         'gethostbyname failed',
