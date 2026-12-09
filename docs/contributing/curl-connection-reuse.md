@@ -541,16 +541,21 @@ therefore never handed to a transfer that restricts its groups, and Guzzle
 sections nothing. The checks are about where libcurl applies the option at all:
 only OpenSSL 1.1.1 or newer has applied it in every release since, and HTTP/3
 only dependably from 8.16.0 (`TLS_GROUPS_HTTP_3_VERSION`), so each of the other
-cases is rejected with a `RequestException`. The option restricts the connection
-to the origin; libcurl has no group setting for the connection to an HTTPS
-proxy, which keeps the TLS library's default groups. The OpenSSL check reads the
-version libcurl runs on, so one accepted residual remains: a libcurl 7.73.0 to
-7.82.0 that was built against OpenSSL 1.1.0 headers and runs on OpenSSL 1.1.1 is
-not detected, and applies neither the groups nor the TLS 1.3 minimum. A second
-lies outside libcurl: where the system's OpenSSL configuration allows TLS 1.3
-resumption without a key exchange (`AllowNoDHEKEX`, off by default) and the
-server selects it, a resumed connection negotiates no group; its keys still
-derive from a session made under the same group list.
+cases is rejected with a `RequestException`. The HTTP/3 check reads the
+request's protocol version, which is the only way to an HTTP/3 connection:
+Alt-Svc is off the allow-list, Guzzle always sets `CURLOPT_HTTP_VERSION`, and
+libcurl from 7.88.0 (`HTTP_3_VERSION`) never hands an HTTP/3 connection to a
+transfer for which Guzzle set a lower version. The option restricts the
+connection to the origin; libcurl has no group setting for the connection to an
+HTTPS proxy, which keeps the TLS library's default groups. The OpenSSL check
+reads the version libcurl runs on, so one accepted residual remains: a libcurl
+7.73.0 to 7.81.0 that was built against OpenSSL 1.1.0 headers and runs on
+OpenSSL 1.1.1 is not detected, and applies neither the groups nor the TLS 1.3
+minimum. A second lies outside libcurl: where the system's OpenSSL configuration
+allows TLS 1.3 resumption without a key exchange (`AllowNoDHEKEX`, off by
+default) and the server selects it, a resumed connection negotiates no group and
+has no forward secrecy; its keys still derive from a session made under the same
+group list.
 
 ## 9. How the tests enforce this
 
