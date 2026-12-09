@@ -2278,7 +2278,7 @@ class CurlFactory implements CurlFactoryInterface
                     // A throwable left pending inside cURL would keep PHP
                     // from running the callbacks of the multi handle's other
                     // transfers.
-                    $easy->callbackException = $e;
+                    $easy->callbackException = $easy->callbackException ?? $e;
 
                     return self::CURL_READFUNC_ABORT;
                 }
@@ -2290,10 +2290,13 @@ class CurlFactory implements CurlFactoryInterface
                 return $data;
             };
 
+            $rawOptions = isset($options['curl']) && \is_array($options['curl']) ? $options['curl'] : [];
+
             if (
                 (\PHP_VERSION_ID < 80117 || (\PHP_VERSION_ID >= 80200 && \PHP_VERSION_ID < 80204))
-                && !isset($options['curl'][\CURLOPT_NOPROGRESS])
-                && !isset($options['curl'][\CURLOPT_PROGRESSFUNCTION])
+                && !\array_key_exists(\CURLOPT_NOPROGRESS, $rawOptions)
+                && !\array_key_exists(\CURLOPT_PROGRESSFUNCTION, $rawOptions)
+                && !(\defined('CURLOPT_XFERINFOFUNCTION') && \array_key_exists((int) \constant('CURLOPT_XFERINFOFUNCTION'), $rawOptions))
             ) {
                 // Before PHP 8.1.17 and 8.2.4, ext-curl took the read
                 // callback's abort for the end of the body
@@ -2441,7 +2444,7 @@ class CurlFactory implements CurlFactoryInterface
             try {
                 return $sink->write($write);
             } catch (\Throwable $e) {
-                $easy->callbackException = $e;
+                $easy->callbackException = $easy->callbackException ?? $e;
 
                 return -1;
             }

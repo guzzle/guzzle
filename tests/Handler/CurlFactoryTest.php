@@ -5948,6 +5948,13 @@ class CurlFactoryTest extends TestCase
 
         yield 'CURLOPT_PROGRESSFUNCTION' => [[\CURLOPT_PROGRESSFUNCTION => static function () {
         }]];
+
+        yield 'null CURLOPT_PROGRESSFUNCTION' => [[\CURLOPT_PROGRESSFUNCTION => null]];
+
+        if (\defined('CURLOPT_XFERINFOFUNCTION')) {
+            yield 'CURLOPT_XFERINFOFUNCTION' => [[(int) \constant('CURLOPT_XFERINFOFUNCTION') => static function () {
+            }]];
+        }
     }
 
     /**
@@ -5963,10 +5970,8 @@ class CurlFactoryTest extends TestCase
         ]);
         $request = new Psr7\Request('PUT', Server::$url, [], $bd);
         $f->create($request, ['curl' => $curl]);
-        self::assertSame($curl, \array_intersect_key($_SERVER['_curl'], [
-            \CURLOPT_NOPROGRESS => true,
-            \CURLOPT_PROGRESSFUNCTION => true,
-        ]));
+        self::assertSame($curl[\CURLOPT_NOPROGRESS] ?? null, $_SERVER['_curl'][\CURLOPT_NOPROGRESS] ?? null);
+        self::assertSame($curl[\CURLOPT_PROGRESSFUNCTION] ?? null, $_SERVER['_curl'][\CURLOPT_PROGRESSFUNCTION] ?? null);
     }
 
     public function testBoundsStreamingBodyReadsToDeclaredContentLength()
@@ -7025,6 +7030,44 @@ class CurlFactoryTest extends TestCase
                     }
                 },
             ]);
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame($sentinel, $e);
+        }
+    }
+
+    public function testReportsFirstThrowableWhenSinkThrowsAfterRequestBody()
+    {
+        $sentinel = new \RuntimeException('read failed');
+        $body = Psr7\FnStream::decorate(Psr7\Utils::streamFor('foo'), [
+            'getSize' => static function () {
+                return null;
+            },
+            'read' => static function () use ($sentinel) {
+                throw $sentinel;
+            },
+        ]);
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], $body), [
+            'sink' => Psr7\FnStream::decorate(Psr7\Utils::streamFor(), [
+                'write' => static function () {
+                    throw new \LogicException('sink failed');
+                },
+            ]),
+        ]);
+
+        // PHP before 8.1.17 and 8.2.4 takes the read callback's abort for
+        // the end of the body, so a response can still reach the sink.
+        $_SERVER['_curl'][\CURLOPT_READFUNCTION]($easy->handle, null, 3);
+        $_SERVER['_curl'][\CURLOPT_WRITEFUNCTION]($easy->handle, 'abc');
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            );
             self::fail('Expected RuntimeException');
         } catch (\RuntimeException $e) {
             self::assertSame($sentinel, $e);
