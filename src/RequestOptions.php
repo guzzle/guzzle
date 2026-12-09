@@ -114,6 +114,25 @@ final class RequestOptions
     public const CONNECT_TIMEOUT = 'connect_timeout';
 
     /**
+     * crypto_groups: (non-empty-array<array-key, string>) The TLS key exchange
+     * groups a request may negotiate, in order of preference.
+     *
+     * Only the listed groups are offered to the origin server, and the request
+     * fails before it is sent when the server accepts none of them. Setting
+     * this option raises the minimum TLS version to TLS 1.3 but does not
+     * require HTTPS; set protocols to ['https'] for that. Groups are named as
+     * in the IANA TLS Supported Groups registry, without regard to case:
+     * X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM512,
+     * MLKEM768, MLKEM1024, x25519, x448, secp256r1, secp384r1 and secp521r1 are
+     * accepted. The cURL handler requires PHP 8.2 or higher and cURL 7.73.0 or
+     * higher built with OpenSSL 1.1.1 or higher, cURL 8.16.0 or higher for
+     * HTTP/3, and OpenSSL 3.5 or higher for the post-quantum groups. The
+     * connection to a proxy is never restricted. The stream handler rejects
+     * this option for HTTPS requests.
+     */
+    public const CRYPTO_GROUPS = 'crypto_groups';
+
+    /**
      * crypto_method: (int) A value describing the minimum TLS protocol
      * version to use. The built-in cURL and stream handlers default HTTPS
      * requests to TLS 1.2 or newer.

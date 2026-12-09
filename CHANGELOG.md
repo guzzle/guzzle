@@ -5,6 +5,10 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 ## 8.7.0 - Upcoming
 
+### Added
+
+- Add `crypto_groups` request option to restrict TLS key exchange groups
+
 ### Changed
 
 - Classify cURL responses cut off inside the header block as `NetworkException`

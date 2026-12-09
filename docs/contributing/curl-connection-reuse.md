@@ -69,9 +69,9 @@ its "primary" SSL config. There is an important split in libcurl's data model
 that several decisions below depend on:
 
 - **`ssl_primary_config` (compared for reuse):** client certificate and cert
-  blob, CA info, TLS version, cipher lists, pinned key, TLS-SRP credentials,
-  verify flags, issuer cert, and, from 7.83.1, the `CURLOPT_SSL_OPTIONS`
-  bitmask.
+  blob, CA info, TLS version, cipher lists, key exchange groups, pinned key,
+  TLS-SRP credentials, verify flags, issuer cert, and, from 7.83.1, the
+  `CURLOPT_SSL_OPTIONS` bitmask.
 - **`ssl_config_data` (not compared):** the private key, key blob, key
   passphrase, and the cert/key *encoding* (PEM/DER/…).
 
@@ -532,6 +532,30 @@ expose, so the origin handshake of the same request can inherit it. Guzzle
 documents this and does not section it; `CURLSSLOPT_NATIVE_CA` transfers bypass
 that cache, and libcurl 8.18.0 fixed it. `CURLOPT_PROXY_SSL_OPTIONS` stays off
 the allow-list.
+
+`TLS_GROUPS_VERSION = 7.73.0`. The `crypto_groups` request option sets
+`CURLOPT_SSL_EC_CURVES`, which libcurl has kept in `ssl_primary_config`, and so
+compared when reusing connections and TLS sessions, since the release that
+introduced it. A connection or session set up under another group list is
+therefore never handed to a transfer that restricts its groups, and Guzzle
+sections nothing. The checks are about where libcurl applies the option at all:
+only OpenSSL 1.1.1 or newer has applied it in every release since, and HTTP/3
+only dependably from 8.16.0 (`TLS_GROUPS_HTTP_3_VERSION`), so each of the other
+cases is rejected with a `RequestException`. The HTTP/3 check reads the
+request's protocol version, which is the only way to an HTTP/3 connection:
+Alt-Svc is off the allow-list, Guzzle always sets `CURLOPT_HTTP_VERSION`, and
+libcurl from 7.88.0 (`HTTP_3_VERSION`) never hands an HTTP/3 connection to a
+transfer for which Guzzle set a lower version. The option restricts the
+connection to the origin; libcurl has no group setting for the connection to an
+HTTPS proxy, which keeps the TLS library's default groups. The OpenSSL check
+reads the version libcurl runs on, so one accepted residual remains: a libcurl
+7.73.0 to 7.81.0 that was built against OpenSSL 1.1.0 headers and runs on
+OpenSSL 1.1.1 is not detected, and applies neither the groups nor the TLS 1.3
+minimum. A second lies outside libcurl: where the system's OpenSSL configuration
+allows TLS 1.3 resumption without a key exchange (`AllowNoDHEKEX`, off by
+default) and the server selects it, a resumed connection negotiates no group and
+has no forward secrecy; its keys still derive from a session made under the same
+group list.
 
 ## 9. How the tests enforce this
 

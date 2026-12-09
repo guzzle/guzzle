@@ -137,6 +137,11 @@ final class CurlFactory implements CurlFactoryInterface
     private const CURLE_SEND_FAIL_REWIND = 65;
 
     /**
+     * libcurl's CURLSSLOPT_EARLYDATA value.
+     */
+    private const CURLSSLOPT_EARLYDATA = 64;
+
+    /**
      * Guzzle's default connect timeout in milliseconds, replacing libcurl's
      * 300 seconds.
      */
@@ -2930,6 +2935,7 @@ final class CurlFactory implements CurlFactoryInterface
             $conf[\CURLOPT_NOPROXY] = $proxy->isBypassed() ? '*' : '';
         }
 
+        self::applyTlsGroups($easy, $conf);
         $this->applyTlsVersionRange($easy, $conf);
 
         $certType = null;
@@ -3062,6 +3068,58 @@ final class CurlFactory implements CurlFactoryInterface
         }
     }
 
+    /**
+     * libcurl applies the groups to the connection to the origin, and only on
+     * some TLS backends.
+     *
+     * @param array<int|string, mixed> $conf
+     */
+    private static function applyTlsGroups(
+        #[\SensitiveParameter]
+        EasyHandle $easy,
+        #[\SensitiveParameter]
+        array &$conf
+    ): void {
+        $options = $easy->options;
+        if (!isset($options['crypto_groups'])) {
+            return;
+        }
+
+        $groups = TlsGroups::normalize($options['crypto_groups']);
+        TlsGroups::assertRange($options['crypto_method_max'] ?? null);
+
+        // A raw value, even null, would replace the groups set here.
+        if (
+            \defined('CURLOPT_SSL_EC_CURVES')
+            && isset($options['curl'])
+            && \is_array($options['curl'])
+            && \array_key_exists((int) \constant('CURLOPT_SSL_EC_CURVES'), $options['curl'])
+        ) {
+            throw new InvalidArgumentException('The CURLOPT_SSL_EC_CURVES cURL option cannot be combined with the "crypto_groups" request option.');
+        }
+
+        // Early data is sent before the handshake of its connection completes.
+        $sslOptions = $options['curl'][\CURLOPT_SSL_OPTIONS] ?? 0;
+        if (!\is_scalar($sslOptions) || ((int) $sslOptions & self::CURLSSLOPT_EARLYDATA) !== 0) {
+            throw new InvalidArgumentException('The CURLSSLOPT_EARLYDATA bit of the CURLOPT_SSL_OPTIONS cURL option cannot be combined with the "crypto_groups" request option.');
+        }
+
+        if ('https' !== $easy->request->getUri()->getScheme()) {
+            return;
+        }
+
+        if (!CurlVersion::supportsTlsGroups()) {
+            throw new RequestException('Invalid crypto_groups request option: TLS groups require PHP 8.2 or newer and libcurl 7.73.0 or newer built with OpenSSL 1.1.1 or newer', $easy->request);
+        }
+
+        $protocolVersion = $easy->request->getProtocolVersion();
+        if (('3' === $protocolVersion || '3.0' === $protocolVersion) && !CurlVersion::supportsHttp3TlsGroups()) {
+            throw new RequestException('Invalid crypto_groups request option: TLS groups require libcurl 8.16.0 or newer for HTTP/3 requests', $easy->request);
+        }
+
+        $conf[(int) \constant('CURLOPT_SSL_EC_CURVES')] = \implode(':', $groups);
+    }
+
     private function applyTlsVersionRange(
         #[\SensitiveParameter]
         EasyHandle $easy,
@@ -3074,6 +3132,15 @@ final class CurlFactory implements CurlFactoryInterface
 
         if ($cryptoMethod === null && 'https' === $easy->request->getUri()->getScheme()) {
             $cryptoMethod = \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT;
+        }
+
+        // TLS 1.2 and older can complete a handshake without a group.
+        if (
+            isset($options['crypto_groups'])
+            && 'https' === $easy->request->getUri()->getScheme()
+            && TlsVersion::ordinal('crypto_method', $cryptoMethod) < 13
+        ) {
+            $cryptoMethod = \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
         }
 
         if ($cryptoMethod === null && $cryptoMethodMax === null) {
