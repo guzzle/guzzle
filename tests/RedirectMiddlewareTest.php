@@ -903,10 +903,13 @@ class RedirectMiddlewareTest extends TestCase
         self::assertTrue($call);
     }
 
-    public function testKeepsRedirectResponseBodyOutOfSink(): void
+    /**
+     * @dataProvider redirectStatusWithLocationProvider
+     */
+    public function testKeepsRedirectResponseBodyOutOfSink(int $statusCode): void
     {
         $mock = new MockHandler([
-            new Response(302, ['Location' => 'http://test.com'], 'redirecting'),
+            new Response($statusCode, ['Location' => 'http://test.com'], 'redirecting'),
             new Response(200, [], 'hello'),
         ]);
         $stack = new HandlerStack($mock);
@@ -977,7 +980,7 @@ class RedirectMiddlewareTest extends TestCase
             'redirects disabled' => [new Response(302, ['Location' => 'http://test.com'], 'body'), false],
             'redirect limit of zero' => [new Response(302, ['Location' => 'http://test.com'], 'body'), ['max' => 0]],
             'no Location header' => [new Response(302, [], 'body'), true],
-            'not a redirect status' => [new Response(201, ['Location' => 'http://test.com'], 'body'), true],
+            'not a redirect status' => [new Response(300, ['Location' => 'http://test.com'], 'body'), true],
         ];
     }
 

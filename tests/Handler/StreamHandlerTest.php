@@ -1966,10 +1966,19 @@ class StreamHandlerTest extends TestCase
         $sink = Psr7\Utils::streamFor();
         $handler = new RedirectMiddleware(new StreamHandler());
         $request = new Request('GET', Server::$url);
-        $response = $handler($request, ['allow_redirects' => true, 'sink' => $sink])->wait();
+        $redirectBody = null;
+        $response = $handler($request, [
+            'allow_redirects' => [
+                'on_redirect' => static function (RequestInterface $request, ResponseInterface $response) use (&$redirectBody): void {
+                    $redirectBody = (string) $response->getBody();
+                },
+            ],
+            'sink' => $sink,
+        ])->wait();
 
         self::assertSame($sink, $response->getBody());
         self::assertSame('hello', (string) $sink);
+        self::assertSame('redirecting', $redirectBody);
     }
 
     public function testRedirectResponseDoesNotCreateStringSinkFile(): void
@@ -7103,6 +7112,25 @@ class StreamHandlerTest extends TestCase
         // The stream option short-circuits sink creation, so only the body
         // source is wrapped by the stream factory, beneath Guzzle's decorators.
         self::assertSame(1, $factory->createStreamFromResourceCalls);
+    }
+
+    public function testRedirectResponseBodyIsBuiltViaStreamFactory(): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(302, ['Location' => Server::$url, 'Content-Length' => '11'], 'redirecting'),
+        ]);
+        $handler = new StreamHandler();
+        $factory = new Psr17SpyFactory();
+
+        $response = $handler(new Request('GET', Server::$url), [
+            RequestOptions::SINK => Psr7\Utils::streamFor(),
+            RequestOptions::STREAM_FACTORY => $factory,
+            '__guzzle_handles_redirects' => true,
+        ])->wait();
+
+        self::assertInstanceOf(SpyStream::class, $response->getBody());
+        self::assertSame('redirecting', (string) $response->getBody());
     }
 
     public function testGzipDecodeRoutesBodySourceThroughStreamFactory(): void
