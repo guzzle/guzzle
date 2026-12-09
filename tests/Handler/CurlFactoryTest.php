@@ -8849,6 +8849,39 @@ class CurlFactoryTest extends TestCase
         )->wait();
     }
 
+    /**
+     * End-to-end companion to
+     * testDoesNotAttachEarlierResponseWhenRestartedRequestTimesOut: libcurl
+     * answers the node server's digest challenge itself, and the request it
+     * sends again gets no response.
+     */
+    public function testDoesNotAttachChallengeWhenAuthenticatedRequestTimesOut(): void
+    {
+        Server::flush();
+        Server::enqueueRawByteParts([10000]);
+
+        $handler = new Handler\CurlHandler();
+        $stats = null;
+
+        try {
+            $handler(new Psr7\Request('GET', Server::$url.'secure/by-digest/qop-auth/'), [
+                'curl' => [
+                    \CURLOPT_HTTPAUTH => \CURLAUTH_DIGEST,
+                    \CURLOPT_USERPWD => 'me:test',
+                ],
+                'timeout' => 1,
+                'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                    $stats = $transferStats;
+                },
+            ])->wait();
+            self::fail('Expected NetworkTimeoutException');
+        } catch (NetworkTimeoutException $e) {
+            self::assertFalse($stats->hasResponse());
+        }
+
+        self::assertCount(1, Server::received(), 'The authenticated request should have passed the digest firewall');
+    }
+
     public static function failedRewindAfterRestartProvider(): iterable
     {
         yield 'cURL error 65' => [65, null, null];
