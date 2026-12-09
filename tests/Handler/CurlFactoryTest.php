@@ -6246,6 +6246,58 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public static function streamingBodyEndProvider(): iterable
+    {
+        yield 'before the declared length' => [500000, '1000000', true];
+        yield 'at the declared length' => [1000000, '1000000', false];
+        yield 'without a declared length' => [600000, null, false];
+    }
+
+    /**
+     * @dataProvider streamingBodyEndProvider
+     */
+    public function testForbidsConnectionReuseOnlyWhenStreamingBodyEndsBeforeDeclaredContentLength(int $size, ?string $declaredLength, bool $forbidden)
+    {
+        $body = Psr7\Utils::streamFor(\str_repeat('x', $size));
+        $factory = new CurlFactory(1);
+        $request = new Psr7\Request('PUT', Server::$url, $declaredLength === null ? [] : ['Content-Length' => $declaredLength], $body);
+        $easy = $factory->create($request, []);
+
+        try {
+            $callback = $_SERVER['_curl'][\CURLOPT_READFUNCTION];
+
+            self::assertSame(\min($size, 600000), \strlen($callback($easy->handle, null, 600000)));
+            self::assertArrayNotHasKey(\CURLOPT_FORBID_REUSE, $_SERVER['_curl']);
+            self::assertSame(\max($size - 600000, 0), \strlen($callback($easy->handle, null, 600000)));
+            self::assertSame('', $callback($easy->handle, null, 600000));
+            self::assertSame($forbidden, $_SERVER['_curl'][\CURLOPT_FORBID_REUSE] ?? false);
+        } finally {
+            $factory->release($easy);
+        }
+    }
+
+    public function testForbidsConnectionReuseWhenStreamingBodyReadThrows()
+    {
+        $sentinel = new \Error('read failed');
+        $body = Psr7\FnStream::decorate(Psr7\Utils::streamFor(\str_repeat('x', 1000000)), [
+            'read' => static function () use ($sentinel) {
+                throw $sentinel;
+            },
+        ]);
+        $factory = new CurlFactory(1);
+        $request = new Psr7\Request('PUT', Server::$url, ['Content-Length' => '1000000'], $body);
+        $easy = $factory->create($request, []);
+
+        try {
+            $_SERVER['_curl'][\CURLOPT_READFUNCTION]($easy->handle, null, 600000);
+
+            self::assertSame($sentinel, $easy->callbackException);
+            self::assertTrue($_SERVER['_curl'][\CURLOPT_FORBID_REUSE]);
+        } finally {
+            $factory->release($easy);
+        }
+    }
+
     public function testEnsuresDirExistsBeforeThrowingWarning()
     {
         $f = new CurlFactory(3);

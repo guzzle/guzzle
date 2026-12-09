@@ -2383,6 +2383,7 @@ class CurlFactory implements CurlFactoryInterface
                 }
 
                 $limit = $remaining === null ? $length : \min($length, $remaining);
+                $data = '';
 
                 try {
                     $data = $body->read($limit);
@@ -2393,6 +2394,16 @@ class CurlFactory implements CurlFactoryInterface
                     $easy->callbackException = $easy->callbackException ?? $e;
 
                     return self::CURL_READFUNC_ABORT;
+                } finally {
+                    if ($data === '' && $remaining !== null) {
+                        // libcurl before 8.7 takes an empty read for the end
+                        // of the body, and PHP before 8.1.17 and 8.2.4 turns
+                        // the abort into one, while the server still waits
+                        // for the rest.
+                        // Unqualified curl_setopt so the test bootstrap
+                        // shadow records it.
+                        curl_setopt($ch, \CURLOPT_FORBID_REUSE, true);
+                    }
                 }
 
                 if ($remaining !== null) {
