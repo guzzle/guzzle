@@ -27,7 +27,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop reusing cURL connections after a 417 response to `Expect: 100-continue`
 
 
-## 8.6.5 - Upcoming
+## 8.6.5 - 2026-12-09
 
 ### Fixed
 
