@@ -6730,6 +6730,9 @@ class CurlFactoryTest extends TestCase
         yield 'first line' => [
             ["HTTP/1.1 200 OK\r\n"],
         ];
+        yield 'interim response' => [
+            ["HTTP/1.1 100 Continue\r\n", "\r\n"],
+        ];
         yield 'proxy connect response and first line' => [
             ["HTTP/1.1 200 Connection established\r\n", "\r\n", "HTTP/1.1 200 OK\r\n"],
         ];
@@ -6867,6 +6870,132 @@ class CurlFactoryTest extends TestCase
         } catch (RequestException $e) {
             self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
             self::assertNull($e->getResponse());
+        }
+    }
+
+    /**
+     * @dataProvider interimOrProxyConnectResponseProvider
+     *
+     * @param array<string, mixed> $options
+     * @param list<string>         $lines
+     */
+    public function testDoesNotAttachInterimOrProxyConnectResponseToException(array $options, array $lines)
+    {
+        $factory = new CurlFactory(1);
+        $stats = null;
+        $easy = $factory->create(new Psr7\Request('GET', 'https://example.com'), $options + [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats) {
+                $stats = $transferStats;
+            },
+        ]);
+
+        self::receiveCurlHeaders($easy, $lines);
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertNull($e->getResponse());
+            self::assertFalse($stats->hasResponse());
+        }
+    }
+
+    public function testDoesNotAttachProxyConnectResponseToExceptionWhenStatusLineIsRejected()
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'https://example.com'), ['proxy' => 'http://127.0.0.1:8125']);
+
+        self::receiveCurlHeaders($easy, ["HTTP/1.1 200 Connection established\r\n", "\r\n"]);
+        // libcurl takes the response code from a status line before it
+        // rejects the line, which the header callback then never sees.
+        $easy->handle = self::createRedirectedHandle();
+        self::assertSame(200, \curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE));
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertNull($e->getResponse());
+        }
+    }
+
+    public function testAttachesFinalResponseToExceptionThroughProxy()
+    {
+        Server::flush();
+        // The body is cut short.
+        Server::enqueueRawBytes("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n");
+
+        $handler = new Handler\CurlHandler();
+
+        try {
+            $handler(new Psr7\Request('GET', 'http://www.example.com'), ['proxy' => Server::$url])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame(200, $e->getResponse()->getStatusCode());
+        }
+    }
+
+    public function testAttachesProxyResponseToExceptionWhenTunnelIsRefused()
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', 'https://example.com'), ['proxy' => 'http://127.0.0.1:8125']);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 407 Proxy Authentication Required\r\n",
+            "\r\n",
+        ]);
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame(407, $e->getResponse()->getStatusCode());
+        }
+    }
+
+    public function testAttachesInterimResponseToExceptionWhenOnHeadersFails()
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), [
+            'on_headers' => static function () {
+                throw new \Exception('test');
+            },
+        ]);
+
+        $header = $_SERVER['_curl'][\CURLOPT_HEADERFUNCTION];
+        $header($easy->handle, "HTTP/1.1 103 Early Hints\r\n");
+        self::assertSame(-1, $header($easy->handle, "\r\n"));
+        $easy->errno = \CURLE_WRITE_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function () {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('An error was encountered during the on_headers event', $e->getMessage());
+            self::assertSame(103, $e->getResponse()->getStatusCode());
         }
     }
 
