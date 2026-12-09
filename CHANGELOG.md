@@ -18,6 +18,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the cURL handlers returning an earlier response when the next is cut off
 - Stop the cURL handlers replaying unanswered tunneled requests
 - Fix the cURL handlers returning a proxy's CONNECT response as the result
+- Honor a lowercase `no_proxy` environment variable alongside an uppercase `HTTP_PROXY` or `HTTPS_PROXY` in the client defaults
 
 
 ## 7.17.5 - Upcoming
