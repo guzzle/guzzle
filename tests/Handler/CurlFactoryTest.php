@@ -183,13 +183,19 @@ class CurlFactoryTest extends TestCase
         ]);
         $factory = new CurlFactory(1);
         $easy = null;
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.17.0', 'features' => 0]);
 
         try {
-            $easy = $factory->create(new Psr7\Request('HEAD', Server::$url, [], $body), []);
+            $easy = $factory->create(new Psr7\Request('HEAD', Server::$url, ['Expect' => '100-Continue'], $body), []);
 
             self::assertTrue($_SERVER['_curl'][\CURLOPT_NOBODY]);
             self::assertArrayNotHasKey(\CURLOPT_CUSTOMREQUEST, $_SERVER['_curl']);
+
+            self::receiveCurlHeaders($easy, ["HTTP/1.1 200 OK\r\n", "\r\n"]);
+
+            self::assertArrayNotHasKey(\CURLOPT_FORBID_REUSE, $_SERVER['_curl']);
         } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
             if ($easy !== null) {
                 $factory->release($easy);
             }

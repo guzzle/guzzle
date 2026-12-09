@@ -1175,7 +1175,7 @@ class CurlFactory implements CurlFactoryInterface
                 && !CurlVersion::supportsConnectionReuseAfterSuccessBeforeRequestBody()
                 && !$continueReceived
                 && self::hasFinalResponse($easy)
-                && $easy->request->getBody()->getSize() !== 0
+                && $easy->sendsBody
                 && curl_getinfo($easy->handle, \CURLINFO_SIZE_UPLOAD) === 0.0);
     }
 
@@ -2377,6 +2377,7 @@ class CurlFactory implements CurlFactoryInterface
         $size = $request->hasHeader('Content-Length')
             ? (int) $request->getHeaderLine('Content-Length')
             : null;
+        $easy->sendsBody = true;
 
         // Send the body as a string if the size is less than 1MB OR if the
         // [curl][body_as_string] request value is set.

@@ -43,6 +43,11 @@ final class EasyHandle
     public $usesPipewait = false;
 
     /**
+     * @var bool Whether this handle was configured to send a request body
+     */
+    public $sendsBody = false;
+
+    /**
      * @var ResponseInterface|null Received response (if any)
      */
     public $response;
