@@ -28,6 +28,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Reject a TLS 1.3 `crypto_method` on the stream handler when PHP lacks TLS 1.3
 - Free cancelled cURL multi transfers without waiting for garbage collection
 - Free `CurlHandler` transfers when a callback throws during the transfer
+- Fail only the cURL transfer whose sink, request body or `progress` throws
 
 
 ## 7.17.4 - 2026-12-07
