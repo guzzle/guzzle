@@ -2914,6 +2914,56 @@ class ClientTest extends TestCase
         );
     }
 
+    public function testUsesLowercaseNoProxyEnvironmentVariable(): void
+    {
+        $names = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'no_proxy'];
+        $previousEnv = [];
+        $previousServer = [];
+        foreach ($names as $name) {
+            $previousEnv[$name] = \getenv($name, true);
+            $previousServer[$name] = $_SERVER[$name] ?? null;
+            unset($_SERVER[$name]);
+            \putenv($name);
+        }
+
+        try {
+            \putenv('HTTPS_PROXY=127.0.0.2');
+            \putenv('no_proxy=internal.example, .corp.example');
+            $config = (new Client())->getConfig();
+            self::assertSame(
+                ['https' => '127.0.0.2', 'no' => ['internal.example', '.corp.example']],
+                $config['proxy']
+            );
+
+            // Environment variable names are case-insensitive on Windows, so
+            // `putenv('NO_PROXY=...')` would overwrite `no_proxy` there. $_SERVER
+            // keys are case-sensitive on every platform, and the client reads
+            // $_SERVER before the process environment, so use it to set both
+            // spellings independently.
+            $_SERVER['NO_PROXY'] = 'other.example';
+            $config = (new Client())->getConfig();
+            self::assertSame(['internal.example', '.corp.example'], $config['proxy']['no']);
+
+            $_SERVER['no_proxy'] = '';
+            $config = (new Client())->getConfig();
+            self::assertSame(['other.example'], $config['proxy']['no']);
+        } finally {
+            foreach ($names as $name) {
+                if (false === $previousEnv[$name]) {
+                    \putenv($name);
+                } else {
+                    \putenv($name.'='.$previousEnv[$name]);
+                }
+
+                if (null === $previousServer[$name]) {
+                    unset($_SERVER[$name]);
+                } else {
+                    $_SERVER[$name] = $previousServer[$name];
+                }
+            }
+        }
+    }
+
     public function testUsesProxyEnvironmentVariables(): void
     {
         // Snapshot the proxy environment so the assertions below run against a

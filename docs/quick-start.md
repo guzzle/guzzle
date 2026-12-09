@@ -437,7 +437,8 @@ Note: because the HTTP_PROXY variable may contain arbitrary user input on some
 Defines the proxy to use when sending requests using the "https" protocol.
 
 `NO_PROXY`
-Defines hosts and IP rules for which a proxy should not be used. See the
+Defines hosts and IP rules for which a proxy should not be used. A non-empty
+lowercase `no_proxy` takes precedence. See the
 [`proxy` option](request-options.md#proxy).
 
 In addition to the uppercase variables above, which a `GuzzleHttp\Client` maps

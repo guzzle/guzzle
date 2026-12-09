@@ -1578,9 +1578,9 @@ port in the URI, otherwise the scheme default (`80` for "http", `443` for
 
 > [!NOTE]
 > Guzzle will automatically populate this value with your environment's
-> `NO_PROXY` environment variable. However, when providing a `proxy` request
-> option, it is up to you to provide the `no` value from the `NO_PROXY`
-> environment variable.
+> `NO_PROXY` (or lowercase `no_proxy`) environment variable. However, when
+> providing a `proxy` request option, it is up to you to provide the `no` value
+> from that environment variable.
 
 Custom handlers can use `GuzzleHttp\ProxyOptions::resolve()` to apply
 Guzzle-compatible proxy selection. The helper resolves the documented `proxy`
@@ -1745,7 +1745,8 @@ instead.
 
 Separately from the handler-level resolution above, a `GuzzleHttp\Client` maps
 the uppercase `HTTP_PROXY` (CLI SAPI only), `HTTPS_PROXY`, and `NO_PROXY`
-environment variables into a default for the `proxy` request option. The client
+environment variables into a default for the `proxy` request option, where a
+non-empty lowercase `no_proxy` takes precedence over `NO_PROXY`. The client
 mapping reads `$_SERVER` first, so it does honor SAPI-provided values such as
 those set with `fastcgi_param` or `SetEnv`. See
 [Environment Variables](quick-start.md#environment-variables).

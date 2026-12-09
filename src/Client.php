@@ -897,7 +897,11 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
             $defaults['proxy']['https'] = $proxy;
         }
 
-        $noProxy = Env::get('NO_PROXY');
+        $noProxy = Env::get('no_proxy');
+        if ($noProxy === null || $noProxy === '') {
+            $noProxy = Env::get('NO_PROXY');
+        }
+
         if ($noProxy !== null) {
             $noProxy = ProxyOptions::normalizeNoProxy($noProxy);
             if ($noProxy !== []) {

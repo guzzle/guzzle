@@ -10,6 +10,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Fix every later request failing with cURL error 65 on libcurl 8.14 and 8.15
 - Reject a TLS 1.3 `crypto_method` on the stream handler when PHP lacks TLS 1.3
 - Stop the stream handler mistaking `getaddrinfo` in a URL for a DNS failure
+- Honor a lowercase `no_proxy` environment variable alongside an uppercase `HTTP_PROXY` or `HTTPS_PROXY` in the client defaults
 
 
 ## 8.6.4 - 2026-12-07
