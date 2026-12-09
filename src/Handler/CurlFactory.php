@@ -1714,10 +1714,8 @@ final class CurlFactory implements CurlFactoryInterface
      *
      * @return array<string, mixed>
      */
-    private static function redactHandlerStats(
-        #[\SensitiveParameter]
-        array $stats
-    ): array {
+    private static function redactHandlerStats(array $stats): array
+    {
         foreach (['url', 'redirect_url'] as $key) {
             $url = $stats[$key] ?? null;
 
@@ -1729,10 +1727,8 @@ final class CurlFactory implements CurlFactoryInterface
         return $stats;
     }
 
-    private static function redactUrlUserInfo(
-        #[\SensitiveParameter]
-        string $url
-    ): string {
+    private static function redactUrlUserInfo(string $url): string
+    {
         $scheme = \strpos($url, '://');
 
         // A redirect URL without a scheme is a Location libcurl could not parse.
