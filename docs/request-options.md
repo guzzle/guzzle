@@ -2194,9 +2194,12 @@ redirect response, meaning a 301, 302, 303, 307, or 308 response with a
 `Location` header, out of the sink, and a string path sink is not opened for it.
 That body is available from the response passed to `on_redirect`, and from the
 `ResponseException` that Guzzle throws when it does not follow the redirect, for
-example because the `max` limit was reached. When `allow_redirects` is `false`,
-or its `max` is `0`, a redirect response is the final response and its body is
-written to the sink.
+example because the `max` limit was reached. The body is held in a temporary
+stream, as a response body is when no sink is given, so a limit that the sink
+enforces does not apply to it; `on_headers`, `progress`, and `timeout` apply to
+it as to any other response. When `allow_redirects` is `false`, or its `max` is
+`0`, a redirect response is the final response and its body is written to the
+sink.
 
 Digest authentication buffers intermediate challenge bodies away from a
 configured sink. A terminal 401 response, such as authentication failure or no
@@ -2210,8 +2213,9 @@ responses: a seekable sink is rewound, so a shorter later body is followed by
 the tail of a longer earlier one, and after a failed attempt, or when the sink
 is not seekable, the next body is written after what is already there. Guzzle
 cannot tell a retry that replaces the earlier attempt from one that continues
-it, for example with a `Range` header. Pass a string path to avoid this, or
-have the retry decider empty the sink before each retry that starts over:
+it, for example with a `Range` header. Pass a string path to have each body
+replace the file, or have the retry decider empty the sink before each retry
+that starts over:
 
 ```php
 use Psr\Http\Message\RequestInterface;

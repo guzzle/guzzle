@@ -918,8 +918,10 @@ redirect response to the sink while `allow_redirects` is enabled, and a string
 path sink is no longer created or emptied for one. The body remains available
 from the response passed to `on_redirect`, and from the `ResponseException` that
 Guzzle throws when it does not follow the redirect; code that read it from the
-sink must read it from that response instead. Responses that the retry
-middleware retries are still written to the sink.
+sink must read it from that response instead. It is held in a temporary stream,
+as a response body is when no sink is given, so a limit that the sink enforces
+no longer applies to it. Other responses that the retry middleware retries are
+still written to the sink.
 
 #### Stream Handler Header Serialization
 
