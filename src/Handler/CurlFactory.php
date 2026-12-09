@@ -2977,7 +2977,8 @@ class CurlFactory implements CurlFactoryInterface
                     // still be waiting for the request body on it.
                     curl_setopt($easy->handle, \CURLOPT_FORBID_REUSE, true);
                 }
-                $continueReceived = $easy->response !== null && $easy->response->getStatusCode() === 100;
+                $status = $easy->response !== null ? $easy->response->getStatusCode() : 0;
+                $continueReceived = $status === 100 || ($continueReceived && $status > 101 && $status < 200);
                 if ($onHeaders !== null) {
                     try {
                         $onHeaders($easy->response);
