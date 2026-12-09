@@ -148,6 +148,14 @@ rejected promise, and `send()` and `sendRequest()` throw it. Where Guzzle PSR-7
 3.x rejected the URI as well, Guzzle 8 threw its `\InvalidArgumentException`
 from all three, which also stopped a `Pool`; it is now the previous exception.
 
+#### Sink Contents After Redirects
+
+While `allow_redirects` is enabled, the built-in handlers now keep the body of a
+redirect response out of the `sink`, and a string path sink is not created or
+emptied for it. Guzzle 8 wrote that body to the sink. It remains available from
+the response passed to `on_redirect` and from the `ResponseException` thrown
+when the redirect is not followed.
+
 #### Removed Utils Helper APIs
 
 The deprecated `Utils::defaultUserAgent()`, `Utils::headersFromLines()`,
@@ -908,14 +916,6 @@ PHP resources passed as the `sink` request option are no longer closed when the
 response body is closed or garbage-collected by the built-in cURL and stream
 handlers. Applications that relied on Guzzle closing a raw resource sink should
 close the resource explicitly or pass a string path instead.
-
-#### Sink Contents After Redirects
-
-While `allow_redirects` is enabled, the built-in handlers now keep the body of a
-redirect response out of the `sink`, and a string path sink is not created or
-emptied for it. Guzzle 7 writes that body to the sink. It remains available from
-the response passed to `on_redirect` and from the `ResponseException` thrown
-when the redirect is not followed.
 
 #### Stream Handler Header Serialization
 
