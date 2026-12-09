@@ -8782,6 +8782,191 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public static function unansweredRestartProvider(): iterable
+    {
+        yield 'nothing' => [[]];
+        yield 'a blank line' => [["\r\n"]];
+    }
+
+    /**
+     * @dataProvider unansweredRestartProvider
+     *
+     * @param list<string> $laterLines
+     */
+    public function testDoesNotReturnEarlierResponseWhenRestartedRequestGoesUnanswered(array $laterLines): void
+    {
+        $factory = new CurlFactory(1);
+        $stats = null;
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
+            },
+        ]);
+
+        $header = self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        $easy->handle = self::createRedirectedHandle();
+        foreach ($laterLines as $line) {
+            $header($easy->handle, $line);
+        }
+
+        try {
+            CurlFactory::finish(
+                static function (): void {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected TransferException');
+        } catch (TransferException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertFalse($stats->hasResponse());
+        }
+    }
+
+    public function testDoesNotAttachEarlierResponseWhenRestartedRequestTimesOut(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        $easy->handle = self::createRedirectedHandle();
+        $easy->errno = \CURLE_OPERATION_TIMEOUTED;
+
+        $this->expectException(NetworkTimeoutException::class);
+        CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        )->wait();
+    }
+
+    public static function failedRewindAfterRestartProvider(): iterable
+    {
+        yield 'cURL error 65' => [65, null, null];
+        yield 'seek failure' => [\CURLE_ABORTED_BY_CALLBACK, new \RuntimeException('boom while seeking'), null];
+        yield 'seek timeout' => [\CURLE_ABORTED_BY_CALLBACK, null, new Psr7\Exception\TimeoutException('timed out while seeking')];
+    }
+
+    /**
+     * @dataProvider failedRewindAfterRestartProvider
+     */
+    public function testAttachesEarlierResponseWhenBodyRewindFailsAfterRestart(int $errno, ?\Throwable $rewindException, ?Psr7\Exception\TimeoutException $rewindTimeoutException): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), []);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        $easy->handle = self::createRedirectedHandle();
+        $easy->errno = $errno;
+        $easy->bodyRewindException = $rewindException;
+        $easy->bodyRewindTimeoutException = $rewindTimeoutException;
+
+        try {
+            CurlFactory::finish(
+                static function (): void {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertSame(401, $e->getResponse()->getStatusCode());
+        }
+    }
+
+    public function testReturnsLaterResponseWhenRestartedRequestIsAnswered(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        $header = self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        $easy->handle = self::createRedirectedHandle();
+        $header($easy->handle, "HTTP/1.1 200 OK\r\n");
+        $header($easy->handle, "Content-Length: 0\r\n");
+        $header($easy->handle, "\r\n");
+
+        $response = CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        )->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testAttachesLaterResponseWhenOnHeadersRejectsItAfterRestart(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), [
+            'on_headers' => static function (ResponseInterface $response): void {
+                if ($response->getStatusCode() === 200) {
+                    throw new \RuntimeException('test');
+                }
+            },
+        ]);
+
+        $header = self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        $easy->handle = self::createRedirectedHandle();
+        $header($easy->handle, "HTTP/1.1 200 OK\r\n");
+        self::assertSame(-1, $header($easy->handle, "\r\n"));
+        $easy->errno = \CURLE_WRITE_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function (): void {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertStringContainsString('An error was encountered during the on_headers event', $e->getMessage());
+            self::assertSame(200, $e->getResponse()->getStatusCode());
+        }
+    }
+
+    public function testReturnsResponseOfCustomHandleFactoryAfterRestart(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        // A custom handle factory's own header callback does not record the
+        // redirect time.
+        $easy->response = new Psr7\Response(200);
+        $easy->handle = self::createRedirectedHandle();
+
+        $response = CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        )->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+    }
+
     public function testDoesNotStartFreshHeaderBlockForIndentedHttpTrailerLine(): void
     {
         $factory = new CurlFactory(1);

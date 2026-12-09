@@ -1135,6 +1135,18 @@ final class CurlFactory implements CurlFactoryInterface
             $easy->response = $easy->response ?? $easy->clearedResponse;
         }
 
+        // libcurl restarted the request after this response if its redirect
+        // time has moved. A failed rewind is about that response.
+        if (
+            $easy->errno !== self::CURLE_SEND_FAIL_REWIND
+            && $easy->bodyRewindException === null
+            && $easy->bodyRewindTimeoutException === null
+            && $easy->responseAttempt !== null
+            && $easy->responseAttempt !== \curl_getinfo($easy->handle, \CURLINFO_REDIRECT_TIME)
+        ) {
+            $easy->response = null;
+        }
+
         /** @var (callable(TransferStats): mixed)|null $onStats */
         $onStats = $easy->options['on_stats'] ?? null;
         $stats = $onStats !== null ? self::createStats($easy) : null;
@@ -3379,9 +3391,10 @@ final class CurlFactory implements CurlFactoryInterface
         ): int {
             $value = \trim($h, " \n\r\t\0\x0B");
             if ($h === "\r\n" || $h === "\n" || $h === "\r" || $h === '') {
-                if ($collectingTrailers) {
-                    // A blank line ends the trailer section; the response has
-                    // already been created.
+                if ($collectingTrailers || $startingResponse) {
+                    // A blank line ends the trailer section or repeats the
+                    // one that ended the block; the response has already
+                    // been created.
                     return \strlen($h);
                 }
 
@@ -3395,6 +3408,8 @@ final class CurlFactory implements CurlFactoryInterface
 
                     return -1;
                 }
+
+                $easy->responseAttempt = \curl_getinfo($easy->handle, \CURLINFO_REDIRECT_TIME);
 
                 if ($easy->responseHeaderException !== null) {
                     return -1;

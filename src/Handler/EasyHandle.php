@@ -69,6 +69,13 @@ final class EasyHandle
     public ?ResponseInterface $clearedResponse = null;
 
     /**
+     * @var float|null libcurl's redirect time when the response's header
+     *                 block ended, which a custom handle factory may not
+     *                 record
+     */
+    public ?float $responseAttempt = null;
+
+    /**
      * @var array Request options
      */
     public array $options = [];
