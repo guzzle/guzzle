@@ -53,9 +53,9 @@ final class StreamHandler
      */
     private const TLS_SESSION_CACHE_MAX_KEYS = 25;
 
+    // Each phrase has a space, which Psr7\Uri keeps out of the URL PHP quotes.
     private const CONNECTION_ERRORS = [
-        'php_network_getaddresses:',
-        'getaddrinfo',
+        'php_network_getaddresses: ',
         'gethostbyname failed',
         'Unable to connect to',
         'Connection refused',
@@ -948,6 +948,7 @@ final class StreamHandler
         RequestInterface $request,
         #[\SensitiveParameter]
         array $options,
+        #[\SensitiveParameter]
         string $body,
         ?float &$deadline,
         #[\SensitiveParameter]
@@ -994,6 +995,8 @@ final class StreamHandler
         // so an env-configured proxy applies even when no proxy option is set.
         $this->applyProxy($request, $context, $options['proxy'] ?? null);
 
+        self::rejectCryptoGroups($callerRequest, $options);
+
         if (isset($options['stream_context'])) {
             $streamContext = $options['stream_context'];
             if (!\is_array($streamContext)) {
@@ -1010,6 +1013,7 @@ final class StreamHandler
         }
 
         $this->addDefaultTlsMinimum($request, $context);
+        $this->addProxyTlsMaximum($request, $context);
 
         $commitTlsSessions = $this->applyTlsSessionResumption($request, $context, $customSslContext);
 
@@ -1372,6 +1376,34 @@ final class StreamHandler
         $context['ssl']['min_proto_version'] = \STREAM_CRYPTO_PROTO_TLSv1_2;
     }
 
+    private function addProxyTlsMaximum(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array &$context
+    ): void {
+        if ('https' !== $request->getUri()->getScheme() || !isset($context['ssl']) || !\is_array($context['ssl'])) {
+            return;
+        }
+
+        // PHP cannot tunnel through a TLS proxy, and would apply the maximum
+        // to the handshake with it.
+        $proxy = $context['http']['proxy'] ?? null;
+        if (!\is_string($proxy) || ProxyOptions::proxyScheme($proxy) !== 'tcp') {
+            return;
+        }
+
+        if (
+            \array_key_exists('crypto_method', $context['ssl'])
+            || \array_key_exists('max_proto_version', $context['ssl'])
+        ) {
+            return;
+        }
+
+        // PHP caps a proxy tunnel at TLS 1.2 by default.
+        $context['ssl']['max_proto_version'] = \STREAM_CRYPTO_PROTO_TLSv1_3;
+    }
+
     /**
      * Wires PHP 8.6+ TLS session resumption into the SSL context. Preferred
      * sharing modes fall back to no sharing when a request cannot safely use
@@ -1529,6 +1561,7 @@ final class StreamHandler
     private function getDefaultContext(
         #[\SensitiveParameter]
         RequestInterface $request,
+        #[\SensitiveParameter]
         string $body
     ): array {
         $headers = '';
@@ -2004,6 +2037,28 @@ final class StreamHandler
         mixed $value
     ): void {
         $context['ssl']['max_proto_version'] = TlsVersion::streamProtocolVersion('crypto_method_max', $value);
+    }
+
+    /**
+     * PHP cannot restrict the groups of a TLS handshake, and ignores stream
+     * context options it does not know.
+     */
+    private static function rejectCryptoGroups(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array $options
+    ): void {
+        if (!isset($options['crypto_groups'])) {
+            return;
+        }
+
+        TlsGroups::normalize($options['crypto_groups']);
+        TlsGroups::assertRange($options['crypto_method_max'] ?? null);
+
+        if ('https' === $request->getUri()->getScheme()) {
+            throw new RequestException('Invalid crypto_groups request option: TLS groups not supported by the stream handler', $request);
+        }
     }
 
     private static function assertTlsVersionRangeForOptions(

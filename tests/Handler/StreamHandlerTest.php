@@ -53,6 +53,8 @@ use Psr\Http\Message\StreamInterface;
  */
 class StreamHandlerTest extends TestCase
 {
+    use TlsHttpServerFixtureTrait;
+
     private function queueRes(): void
     {
         Server::flush();
@@ -556,6 +558,32 @@ class StreamHandlerTest extends TestCase
         )->wait();
     }
 
+    /**
+     * @dataProvider resolverWordProvider
+     */
+    public function testUrlTextDoesNotMakeUnansweredRequestConnectException(string $path): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes('');
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url.$path);
+
+        try {
+            $handler($request, [])->wait();
+            self::fail('Expected TransferException');
+        } catch (TransferException $e) {
+            self::assertSame($request, $e->getRequest());
+            self::assertStringContainsString('HTTP request failed!', $e->getMessage());
+            self::assertNotInstanceOf(ConnectException::class, $e);
+        }
+    }
+
+    public static function resolverWordProvider(): iterable
+    {
+        yield 'function name' => ['getaddrinfo'];
+        yield 'message prefix' => ['php_network_getaddresses:'];
+    }
+
     public function testDoesNotLeakRequestUriCredentialsInConnectionErrorMessage(): void
     {
         $handler = new StreamHandler();
@@ -623,6 +651,8 @@ class StreamHandlerTest extends TestCase
     public function testClassifiesStreamConnectionErrors(): void
     {
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'php_network_getaddresses: getaddrinfo for example.test failed'));
+        // PHP 8.0 and older do not name the host.
+        self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'php_network_getaddresses: getaddrinfo failed: Name or service not known'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'Unable to connect to example.test:80'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'fopen(): Failed to open stream: Connection refused'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'fopen(): Failed to open stream: No connection could be made because the target machine actively refused it'));
@@ -633,6 +663,9 @@ class StreamHandlerTest extends TestCase
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'fopen(): Failed to open stream: Host is down'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'A connection attempt failed because the connected party did not properly respond after a period of time'));
         self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'HTTP request failed!'));
+        // PHP 8.5 and older quote the URL, which must not supply a match.
+        self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(http://getaddrinfo.example.test/getaddrinfo): Failed to open stream: HTTP request failed!'));
+        self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(http://example.test/php_network_getaddresses:): Failed to open stream: HTTP request failed!'));
     }
 
     public function testClassifiesStreamSendErrors(): void
@@ -3034,6 +3067,20 @@ class StreamHandlerTest extends TestCase
         return $context;
     }
 
+    private function applyProxyTlsMaximum(string $uri, array $context): array
+    {
+        $handler = new StreamHandler();
+        $request = new Request('GET', $uri);
+        $method = new \ReflectionMethod(StreamHandler::class, 'addProxyTlsMaximum');
+        if (\PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
+
+        $method->invokeArgs($handler, [$request, &$context]);
+
+        return $context;
+    }
+
     private function buildHttpsTlsContext(string $uri, array $options): array
     {
         $handler = new StreamHandler();
@@ -3668,6 +3715,29 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testTunneledStreamRequestNegotiatesTls13(): void
+    {
+        if (@\stream_socket_client('tlsv1.3://127.0.0.1:0', $errno, $errstr, 0.0, 0) === false) {
+            self::markTestSkipped('TLS 1.3 requires PHP built with TLS 1.3 support.');
+        }
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer('tunnel');
+
+        try {
+            $handler = new StreamHandler();
+            $response = $handler(new Request('GET', 'https://example.com/'), [
+                RequestOptions::PROXY => 'http://'.$address,
+                RequestOptions::STREAM => true,
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => false,
+            ])->wait();
+
+            self::assertSame('TLSv1.3', $response->getBody()->getMetadata('crypto')['protocol']);
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
     public static function proxiedUriCredentialsProvider(): array
     {
         return [
@@ -4009,6 +4079,121 @@ class StreamHandlerTest extends TestCase
         $this->assertTlsVersionRangeForOptions('https://example.com', [
             'crypto_method_max' => \STREAM_CRYPTO_METHOD_TLSv1_1_CLIENT,
         ]);
+    }
+
+    public function testAllowsTls13ForProxiedHttps(): void
+    {
+        $context = $this->applyProxyTlsMaximum('https://example.com', [
+            'http' => ['proxy' => 'tcp://127.0.0.1:8125'],
+            'ssl' => ['min_proto_version' => \STREAM_CRYPTO_PROTO_TLSv1_2],
+        ]);
+
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_2, $context['ssl']['min_proto_version']);
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_3, $context['ssl']['max_proto_version']);
+    }
+
+    public function testDoesNotSetTlsMaximumForDirectHttps(): void
+    {
+        $context = $this->applyProxyTlsMaximum('https://example.com', ['http' => [], 'ssl' => []]);
+
+        self::assertArrayNotHasKey('max_proto_version', $context['ssl']);
+    }
+
+    public function testDoesNotSetTlsMaximumForProxiedHttp(): void
+    {
+        $context = $this->applyProxyTlsMaximum('http://example.com', [
+            'http' => ['proxy' => 'tcp://127.0.0.1:8125'],
+            'ssl' => [],
+        ]);
+
+        self::assertArrayNotHasKey('max_proto_version', $context['ssl']);
+    }
+
+    public function testDoesNotSetTlsMaximumForTlsProxy(): void
+    {
+        $context = $this->applyProxyTlsMaximum('https://example.com', [
+            'http' => ['proxy' => 'tlsv1.2://127.0.0.1:8125'],
+            'ssl' => [],
+        ]);
+
+        self::assertArrayNotHasKey('max_proto_version', $context['ssl']);
+    }
+
+    public function testDoesNotSetTlsMaximumWhenTlsContextExists(): void
+    {
+        $context = $this->applyProxyTlsMaximum('https://example.com', [
+            'http' => ['proxy' => 'tcp://127.0.0.1:8125'],
+            'ssl' => ['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT],
+        ]);
+
+        self::assertArrayNotHasKey('max_proto_version', $context['ssl']);
+    }
+
+    public function testKeepsCryptoMethodMaxForProxiedHttps(): void
+    {
+        $context = $this->applyProxyTlsMaximum('https://example.com', [
+            'http' => ['proxy' => 'tcp://127.0.0.1:8125'],
+            'ssl' => ['max_proto_version' => \STREAM_CRYPTO_PROTO_TLSv1_2],
+        ]);
+
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_2, $context['ssl']['max_proto_version']);
+    }
+
+    public function testRejectsCryptoGroupsForHttpsRequests(): void
+    {
+        $options = ['crypto_groups' => ['X25519MLKEM768']];
+
+        // Without TLS there are no groups to restrict.
+        self::assertSame(200, $this->getSendResult($options)->getStatusCode());
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('Invalid crypto_groups request option: TLS groups not supported by the stream handler');
+
+        (new StreamHandler())(new Request('GET', 'https://example.com'), $options)->wait();
+    }
+
+    public function testCryptoGroupsDoNotRestrictTheConnectionToAProxy(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+
+        try {
+            $response = (new StreamHandler())(new Request('GET', 'http://example.com/'), [
+                'crypto_groups' => ['X25519MLKEM768'],
+                'proxy' => "tls://$address",
+                'verify' => false,
+                'timeout' => 10,
+            ])->wait();
+
+            self::assertSame('ok', (string) $response->getBody());
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
+    public static function invalidCryptoGroupsProvider(): array
+    {
+        return [
+            'unknown group' => [
+                ['crypto_groups' => ['?X25519MLKEM768']],
+                'Invalid crypto_groups request option: unknown group provided',
+            ],
+            'maximum below TLS 1.3' => [
+                ['crypto_groups' => ['X25519MLKEM768'], 'crypto_method_max' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT],
+                'Invalid crypto_method_max request option: crypto_groups requires TLS 1.3',
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidCryptoGroupsProvider
+     */
+    public function testValidatesCryptoGroups(array $options, string $message): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->getSendResult($options);
     }
 
     /**
@@ -5968,90 +6153,6 @@ class StreamHandlerTest extends TestCase
         } finally {
             $this->stopTlsHttpServer($process, $pipes, $certificate);
         }
-    }
-
-    private function skipIfTlsHttpServerIsUnavailable(): void
-    {
-        if (\DIRECTORY_SEPARATOR === '\\') {
-            self::markTestSkipped('The TLS server fixture requires a POSIX environment.');
-        }
-        if (!\function_exists('proc_open')) {
-            self::markTestSkipped('The TLS server fixture requires proc_open().');
-        }
-        if (!\filter_var(\ini_get('allow_url_fopen'), \FILTER_VALIDATE_BOOLEAN)) {
-            self::markTestSkipped('The TLS server fixture requires allow_url_fopen.');
-        }
-    }
-
-    /**
-     * @return array{0: string, 1: string, 2: resource, 3: array<int, resource>}
-     */
-    private function startTlsHttpServer(?string $mode = null): array
-    {
-        $certificate = LoopbackTlsSession::createSelfSignedCertificate();
-        $command = [\PHP_BINARY, __DIR__.'/tls-http-server.php', $certificate];
-        if ($mode !== null) {
-            $command[] = $mode;
-        }
-
-        $process = \proc_open(
-            $command,
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes
-        );
-        if (!\is_resource($process)) {
-            @\unlink($certificate);
-            self::fail('Unable to start the TLS server fixture.');
-        }
-
-        \stream_set_blocking($pipes[1], false);
-        \stream_set_blocking($pipes[2], false);
-        $output = '';
-        $lineEnd = false;
-        $deadline = \microtime(true) + 10;
-        while (\microtime(true) < $deadline) {
-            $chunk = \fread($pipes[1], 8192);
-            if ($chunk !== false) {
-                $output .= $chunk;
-                $lineEnd = \strpos($output, "\n");
-                if ($lineEnd !== false) {
-                    break;
-                }
-            }
-
-            $status = \proc_get_status($process);
-            if (!$status['running']) {
-                break;
-            }
-
-            \usleep(1000);
-        }
-
-        $address = $lineEnd === false
-            ? ''
-            : \trim(\substr($output, 0, $lineEnd), " \r\n");
-        if ($address === '') {
-            $error = \trim((string) \stream_get_contents($pipes[2]), " \r\n");
-            $this->stopTlsHttpServer($process, $pipes, $certificate);
-
-            self::fail('The TLS server fixture did not report an address'.($error !== '' ? ': '.\json_encode($error) : '.'));
-        }
-
-        return [$address, $certificate, $process, $pipes];
-    }
-
-    /**
-     * @param resource             $process
-     * @param array<int, resource> $pipes
-     */
-    private function stopTlsHttpServer($process, array $pipes, string $certificate): void
-    {
-        \proc_terminate($process);
-        foreach ($pipes as $pipe) {
-            \fclose($pipe);
-        }
-        \proc_close($process);
-        @\unlink($certificate);
     }
 
     /**

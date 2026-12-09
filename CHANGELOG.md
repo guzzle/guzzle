@@ -26,6 +26,10 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 ## 8.7.0 - Upcoming
 
+### Added
+
+- Add `crypto_groups` request option to restrict TLS key exchange groups
+
 ### Changed
 
 - Classify cURL responses cut off inside the header block as `NetworkException`
@@ -33,6 +37,8 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Reject stream handler response headers cut off by a closed connection
 - Stop the cURL handlers returning an earlier response when the next is cut off
 - Reject whitespace between a response header name and the colon
+- Allow TLS 1.3 for stream handler HTTPS requests sent through a proxy
+- Redact the request body in stream handler exception traces on PHP 8.2+
 
 ### Fixed
 
@@ -46,6 +52,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 - Fix every later request failing with cURL error 65 on libcurl 8.14 and 8.15
 - Reject a TLS 1.3 `crypto_method` on the stream handler when PHP lacks TLS 1.3
+- Stop the stream handler mistaking `getaddrinfo` in a URL for a DNS failure
 
 
 ## 8.6.4 - 2026-12-07

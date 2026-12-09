@@ -459,6 +459,7 @@ request options are a subset of request options called "transfer options".
 - [`cert`](request-options.md#cert)
 - [`cert_type`](request-options.md#cert_type)
 - [`connect_timeout`](request-options.md#connect_timeout)
+- [`crypto_groups`](request-options.md#crypto_groups)
 - [`crypto_method`](request-options.md#crypto_method)
 - [`crypto_method_max`](request-options.md#crypto_method_max)
 - [`debug`](request-options.md#debug)

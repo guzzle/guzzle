@@ -17,6 +17,20 @@ final class CurlVersion
 
     private const TLS_13_VERSION = '7.52.0';
 
+    // curl 7.73.0 introduced CURLOPT_SSL_EC_CURVES, and has compared it when
+    // matching connections and TLS sessions for reuse from that release. Only
+    // OpenSSL 1.1.1 or newer has applied it in every release since; the other
+    // TLS backends ignore it without an error or apply it only in part,
+    // depending on the release.
+    private const TLS_GROUPS_VERSION = '7.73.0';
+
+    private const TLS_GROUPS_OPENSSL_VERSION = '1.1.1';
+
+    // HTTP/3 connections used a fixed group list until curl 8.4.0, and the
+    // msh3 backend, which PHP cannot detect, ignored the option until it was
+    // removed in 8.16.0.
+    private const TLS_GROUPS_HTTP_3_VERSION = '8.16.0';
+
     // CURLOPT_PIPEWAIT exists since libcurl 7.43.0, and multi handles have
     // multiplexed by default since 7.62.0 - but a 7.65.0-7.65.1 regression
     // dropped that default, which 7.65.2 restored, so 7.65.2 is the floor at
@@ -121,7 +135,7 @@ final class CurlVersion
     private const PROXY_TUNNEL_VERSION = '7.54.0';
 
     /**
-     * @var array{version: string, features: int}|false|null
+     * @var array{version: string, features: int, ssl_version?: string}|false|null
      */
     private static $versionInfo;
 
@@ -149,6 +163,28 @@ final class CurlVersion
         return \defined('CURL_SSLVERSION_TLSv1_3')
             && null !== $version
             && version_compare($version, self::TLS_13_VERSION, '>=');
+    }
+
+    public static function supportsTlsGroups(): bool
+    {
+        $versionInfo = self::getVersionInfo();
+
+        // A libcurl built with several TLS backends lists the inactive ones in
+        // parentheses, also ahead of the active one.
+        return \defined('CURLOPT_SSL_EC_CURVES')
+            && null !== $versionInfo
+            && version_compare($versionInfo['version'], self::TLS_GROUPS_VERSION, '>=')
+            && 1 === \preg_match('#^(?:\([^()]+\) )*OpenSSL/(\d+\.\d+\.\d+)#', $versionInfo['ssl_version'] ?? '', $matches)
+            && version_compare($matches[1], self::TLS_GROUPS_OPENSSL_VERSION, '>=');
+    }
+
+    public static function supportsHttp3TlsGroups(): bool
+    {
+        $version = self::get();
+
+        return self::supportsTlsGroups()
+            && null !== $version
+            && version_compare($version, self::TLS_GROUPS_HTTP_3_VERSION, '>=');
     }
 
     public static function supportsMultiplex(): bool
@@ -411,7 +447,7 @@ final class CurlVersion
     }
 
     /**
-     * @return array{version: string, features: int}|null
+     * @return array{version: string, features: int, ssl_version?: string}|null
      */
     private static function getVersionInfo(): ?array
     {
@@ -427,6 +463,7 @@ final class CurlVersion
                         ? [
                             'version' => $versionInfo['version'],
                             'features' => $versionInfo['features'],
+                            'ssl_version' => \is_string($versionInfo['ssl_version'] ?? null) ? $versionInfo['ssl_version'] : '',
                         ]
                         : false;
             }

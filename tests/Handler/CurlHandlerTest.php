@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GuzzleHttp\Tests\Handler;
 
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\InvalidArgumentException;
 use GuzzleHttp\Exception\NetworkException;
 use GuzzleHttp\Exception\RequestException;
@@ -37,6 +38,8 @@ use Psr\Http\Message\RequestInterface;
  */
 class CurlHandlerTest extends TestCase
 {
+    use TlsHttpServerFixtureTrait;
+
     protected function getHandler(array $options = []): CurlHandler
     {
         return new CurlHandler($options);
@@ -93,6 +96,30 @@ class CurlHandlerTest extends TestCase
         $this->expectException(NetworkException::class);
         $this->expectExceptionMessage('cURL');
         $handler($request, ['timeout' => 0.001, 'connect_timeout' => 0.001])->wait();
+    }
+
+    public function testCryptoGroupsFailTheHandshakeWithoutACommonGroup(): void
+    {
+        if (!CurlVersion::supportsTlsGroups()) {
+            self::markTestSkipped('TLS groups are not supported by this cURL installation.');
+        }
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer(null, 'P-256');
+
+        try {
+            $handler = new CurlHandler();
+            $request = new Request('GET', "https://$address/");
+            $options = [RequestOptions::TIMEOUT => 10, RequestOptions::VERIFY => false];
+
+            $response = $handler($request, $options + [RequestOptions::CRYPTO_GROUPS => ['secp384r1', 'secp256r1']])->wait();
+            self::assertSame('ok', (string) $response->getBody());
+
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage('cURL error 35');
+            $handler($request, $options + [RequestOptions::CRYPTO_GROUPS => ['secp384r1']])->wait();
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
     }
 
     public function testRedactsUserInfoInErrors(): void

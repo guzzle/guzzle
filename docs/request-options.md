@@ -502,6 +502,41 @@ $client->request('GET', '/delay/5', ['connect_timeout' => 3.14]);
 See [Timeout phases](#timeout-phases) for a summary of the timeout options
 across the built-in handlers.
 
+## crypto_groups
+
+Summary
+The TLS key exchange groups a request may negotiate, in order of preference.
+
+Types
+- non-empty array
+
+Default
+None. The TLS library offers its default groups.
+
+Constant
+`GuzzleHttp\RequestOptions::CRYPTO_GROUPS`
+
+```php
+// Require hybrid post-quantum key exchange.
+$client->request('GET', 'https://example.com', [
+    'crypto_groups' => ['X25519MLKEM768'],
+]);
+```
+
+> [!NOTE]
+> Only the listed groups are offered to the origin server, and the request fails
+> before it is sent when the server accepts none of them. Setting this option
+> raises the minimum TLS version to TLS 1.3 but does not require HTTPS; set
+> [`protocols`](#protocols) to `['https']` for that. Groups are named as in the
+> IANA TLS Supported Groups registry, without regard to case: `X25519MLKEM768`,
+> `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `MLKEM512`, `MLKEM768`,
+> `MLKEM1024`, `x25519`, `x448`, `secp256r1`, `secp384r1` and `secp521r1` are
+> accepted. The cURL handler requires PHP 8.2 or higher and cURL 7.73.0 or
+> higher built with OpenSSL 1.1.1 or higher, cURL 8.16.0 or higher for HTTP/3,
+> and OpenSSL 3.5 or higher for the post-quantum groups. The connection to a
+> proxy is never restricted. The stream handler rejects this option for HTTPS
+> requests.
+
 ## crypto_method
 
 Summary
@@ -554,7 +589,9 @@ $client->request('GET', '/foo', [
 > effective minimum version. For HTTPS requests, the built-in handlers default
 > the minimum to TLS 1.2 or newer unless `crypto_method` is explicitly set.
 > cURL 7.54.0 or higher is required to use maximum TLS-version bounds with the
-> cURL handler.
+> cURL handler. The stream handler allows TLS 1.3 for HTTPS requests sent
+> through a proxy, which PHP limits to TLS 1.2 by default; set this option to
+> `STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT` to keep those requests on TLS 1.2.
 
 ## curl
 
@@ -652,6 +689,10 @@ are removed. Before libcurl 8.3.0, a 417 response that arrives while the upload
 is in progress leaves the connection open with the upload unfinished, so the
 next request on that connection can stall. A raw `CURLOPT_HTTPAUTH` option keeps
 libcurl's replays, because answering a challenge needs them.
+
+`CURLOPT_SSL_EC_CURVES` does not stop a TLS 1.2 handshake that uses no group;
+prefer the [`crypto_groups`](#crypto_groups) request option, which cannot be
+combined with it.
 
 `CURLOPT_SSL_OPTIONS` requires libcurl 7.83.1 or newer, the first release that
 compares SSL options when deciding whether a connection or a TLS session can be
@@ -1652,9 +1693,9 @@ that decision:
 | Proxy resolution from environment variables | yes | yes |
 
 The TLS request options (`verify`, `cert`, `cert_type`, `ssl_key`,
-`ssl_key_type`, `crypto_method` and `crypto_method_max`) configure the
-connection to the origin server, also when it is tunneled through a proxy, and
-not the connection to an HTTPS proxy.
+`ssl_key_type`, `crypto_groups`, `crypto_method` and `crypto_method_max`)
+configure the connection to the origin server, also when it is tunneled through
+a proxy, and not the connection to an HTTPS proxy.
 
 The stream handler forwards requests through PHP's HTTP stream wrapper, which
 sends "http" requests to the proxy and establishes a CONNECT tunnel through it

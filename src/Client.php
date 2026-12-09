@@ -111,6 +111,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
      *     cert_type?: string,
      *     connect_timeout?: int|float,
      *     cookies?: bool|CookieJarInterface,
+     *     crypto_groups?: non-empty-array<array-key, string>,
      *     crypto_method?: int,
      *     crypto_method_max?: int,
      *     debug?: bool|resource,
@@ -269,6 +270,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
      *     cert_type?: string,
      *     connect_timeout?: int|float,
      *     cookies?: false|CookieJarInterface,
+     *     crypto_groups?: non-empty-array<array-key, string>,
      *     crypto_method?: int,
      *     crypto_method_max?: int,
      *     debug?: bool|resource,
@@ -369,6 +371,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
      *     cert_type?: string,
      *     connect_timeout?: int|float,
      *     cookies?: false|CookieJarInterface,
+     *     crypto_groups?: non-empty-array<array-key, string>,
      *     crypto_method?: int,
      *     crypto_method_max?: int,
      *     debug?: bool|resource,
@@ -482,6 +485,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
      *     cert_type?: string,
      *     connect_timeout?: int|float,
      *     cookies?: false|CookieJarInterface,
+     *     crypto_groups?: non-empty-array<array-key, string>,
      *     crypto_method?: int,
      *     crypto_method_max?: int,
      *     debug?: bool|resource,
@@ -610,6 +614,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
      *     cert_type?: string,
      *     connect_timeout?: int|float,
      *     cookies?: false|CookieJarInterface,
+     *     crypto_groups?: non-empty-array<array-key, string>,
      *     crypto_method?: int,
      *     crypto_method_max?: int,
      *     debug?: bool|resource,
@@ -998,6 +1003,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
         self::assertTlsFileOptionTypes($options, 'cert');
         self::assertIfPresentAndNotString($options, 'cert_type');
         self::assertIfPresentAndNotNumber($options, 'connect_timeout');
+        self::assertIfPresentAndNotArray($options, 'crypto_groups', 'non-empty-array<array-key, string>');
         self::assertIfPresentAndNotInt($options, 'crypto_method');
         self::assertIfPresentAndNotInt($options, 'crypto_method_max');
         self::assertIfPresentAndNotBoolOrResource($options, 'debug');
