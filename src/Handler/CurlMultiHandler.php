@@ -1359,12 +1359,15 @@ class CurlMultiHandler
             }
         }
 
+        // Nothing else will report what a callback of this transfer threw.
+        $failure = $failure ?? $easy->callbackException;
+
         $this->unmarkProxyTunnelActive($easy);
 
         if ($detached) {
-            // The header and read callbacks capture the easy handle, which
-            // holds this handle, so the request would live until garbage
-            // collection. libcurl may still run a handle it would not detach.
+            // The callbacks capture the easy handle, which holds this
+            // handle, so the request would live until garbage collection.
+            // libcurl may still run a handle it would not detach.
             \curl_setopt($handle, \CURLOPT_HEADERFUNCTION, null);
             \curl_setopt($handle, \CURLOPT_READFUNCTION, null);
             \curl_setopt($handle, \CURLOPT_WRITEFUNCTION, null);

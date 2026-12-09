@@ -26,6 +26,11 @@ class CurlFactory implements CurlFactoryInterface
 {
     public const CURL_VERSION_STR = 'curl_version';
 
+    /**
+     * libcurl's CURL_READFUNC_ABORT value.
+     */
+    private const CURL_READFUNC_ABORT = 0x10000000;
+
     private const DELEGATED_PROXY_TUNNEL_OWNER = 'proxy-tunnel:delegated-to-libcurl';
 
     /**
@@ -1010,7 +1015,7 @@ class CurlFactory implements CurlFactoryInterface
 
         if (
             \count($this->handles) >= $this->maxHandles
-            || $easy->interrupted
+            || $easy->callbackException
             || ($easy->proxyTunnelSignature !== null && $easy->proxyTunnelSignature !== $this->proxyTunnelOwner)
             || (($easy->errno === 65 || $easy->bodyRewindPending) && !CurlVersion::supportsHandleReuseAfterPendingRewind())
         ) {
@@ -1046,6 +1051,19 @@ class CurlFactory implements CurlFactoryInterface
      */
     public static function finish(callable $handler, EasyHandle $easy, CurlFactoryInterface $factory): PromiseInterface
     {
+        if ($easy->callbackException) {
+            $e = $easy->callbackException;
+
+            try {
+                $factory->release($easy);
+            } catch (\Throwable $releaseFailure) {
+                // Keep the callback's throwable as the visible failure.
+            }
+
+            // As it was thrown, for callers that catch it by its type.
+            throw $e;
+        }
+
         if (!$easy->errno) {
             // libcurl leaves no rewind pending when it completes a transfer;
             // the replay refused below is one it did not complete.
@@ -2253,13 +2271,42 @@ class CurlFactory implements CurlFactoryInterface
                 }
 
                 $limit = $remaining === null ? $length : \min($length, $remaining);
-                $data = $body->read($limit);
+
+                try {
+                    $data = $body->read($limit);
+                } catch (\Throwable $e) {
+                    // A throwable left pending inside cURL would keep PHP
+                    // from running the callbacks of the multi handle's other
+                    // transfers.
+                    $easy->callbackException = $easy->callbackException ?? $e;
+
+                    return self::CURL_READFUNC_ABORT;
+                }
+
                 if ($remaining !== null) {
                     $remaining -= \strlen($data);
                 }
 
                 return $data;
             };
+
+            $rawOptions = isset($options['curl']) && \is_array($options['curl']) ? $options['curl'] : [];
+
+            if (
+                (\PHP_VERSION_ID < 80117 || (\PHP_VERSION_ID >= 80200 && \PHP_VERSION_ID < 80204))
+                && !\array_key_exists(\CURLOPT_NOPROGRESS, $rawOptions)
+                && !\array_key_exists(\CURLOPT_PROGRESSFUNCTION, $rawOptions)
+                && !(\defined('CURLOPT_XFERINFOFUNCTION') && \array_key_exists((int) \constant('CURLOPT_XFERINFOFUNCTION'), $rawOptions))
+            ) {
+                // Before PHP 8.1.17 and 8.2.4, ext-curl took the read
+                // callback's abort for the end of the body
+                // (https://github.com/php/php-src/pull/10607), so a progress
+                // callback aborts instead.
+                $conf[\CURLOPT_NOPROGRESS] = false;
+                $conf[\CURLOPT_PROGRESSFUNCTION] = static function () use ($easy): int {
+                    return $easy->callbackException ? 1 : 0;
+                };
+            }
         }
 
         // If the Expect header is not present, prevent curl from adding it
@@ -2393,8 +2440,14 @@ class CurlFactory implements CurlFactoryInterface
             $sink = new LazyOpenStream($sink, 'w+');
         }
         $easy->sink = $sink;
-        $conf[\CURLOPT_WRITEFUNCTION] = static function ($ch, $write) use ($sink): int {
-            return $sink->write($write);
+        $conf[\CURLOPT_WRITEFUNCTION] = static function ($ch, $write) use ($easy, $sink): int {
+            try {
+                return $sink->write($write);
+            } catch (\Throwable $e) {
+                $easy->callbackException = $easy->callbackException ?? $e;
+
+                return -1;
+            }
         };
 
         $timeoutRequiresNoSignal = false;
@@ -2508,8 +2561,18 @@ class CurlFactory implements CurlFactoryInterface
                 throw new \InvalidArgumentException('progress client option must be callable');
             }
             $conf[\CURLOPT_NOPROGRESS] = false;
-            $conf[\CURLOPT_PROGRESSFUNCTION] = static function ($resource, int $downloadSize, int $downloaded, int $uploadSize, int $uploaded) use ($progress) {
-                $progress($downloadSize, $downloaded, $uploadSize, $uploaded);
+            $conf[\CURLOPT_PROGRESSFUNCTION] = static function ($resource, int $downloadSize, int $downloaded, int $uploadSize, int $uploaded) use ($easy, $progress): int {
+                // libcurl still reports progress after another callback has
+                // failed the transfer.
+                if (!$easy->callbackException) {
+                    try {
+                        $progress($downloadSize, $downloaded, $uploadSize, $uploaded);
+                    } catch (\Throwable $e) {
+                        $easy->callbackException = $e;
+                    }
+                }
+
+                return $easy->callbackException ? 1 : 0;
             };
         }
 

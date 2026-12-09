@@ -2157,6 +2157,94 @@ class CurlMultiHandlerTest extends TestCase
         }
     }
 
+    public static function throwingCallbackProvider(): iterable
+    {
+        yield 'progress' => [static function (\Throwable $failure): array {
+            return [new Request('GET', Server::$url.'guzzle-server/read-timeout'), [
+                'progress' => static function () use ($failure): void {
+                    throw $failure;
+                },
+            ]];
+        }];
+
+        yield 'sink' => [static function (\Throwable $failure): array {
+            return [new Request('GET', Server::$url.'guzzle-server/read-timeout'), [
+                'sink' => Psr7\FnStream::decorate(Psr7\Utils::streamFor(), [
+                    'write' => static function () use ($failure): int {
+                        throw $failure;
+                    },
+                ]),
+            ]];
+        }];
+
+        yield 'request body' => [static function (\Throwable $failure): array {
+            $body = Psr7\FnStream::decorate(Psr7\Utils::streamFor(), [
+                'getSize' => static function (): ?int {
+                    return null;
+                },
+                'read' => static function () use ($failure): string {
+                    throw $failure;
+                },
+            ]);
+
+            // The server never answers a PUT to this path.
+            return [new Request('PUT', Server::$url.'guzzle-server/read-timeout', [], $body), []];
+        }];
+
+        yield 'request body with progress' => [static function (\Throwable $failure): array {
+            $body = Psr7\FnStream::decorate(Psr7\Utils::streamFor(), [
+                'getSize' => static function (): ?int {
+                    return null;
+                },
+                'read' => static function () use ($failure): string {
+                    throw $failure;
+                },
+            ]);
+
+            return [new Request('PUT', Server::$url.'guzzle-server/read-timeout', [], $body), [
+                'progress' => static function (): void {
+                },
+            ]];
+        }];
+    }
+
+    /**
+     * @dataProvider throwingCallbackProvider
+     */
+    public function testCallbackThrowRejectsOnlyItsOwnTransfer(callable $transfer)
+    {
+        Server::flush();
+        Server::enqueue([new Response(200, [], 'sibling')]);
+
+        $handler = new CurlMultiHandler(['select_timeout' => 0]);
+        $previous = new \Error('callback failed');
+        [$request, $options] = $transfer($previous);
+
+        $bad = $handler($request, $options);
+        $good = $handler(new Request('GET', Server::$url), []);
+
+        try {
+            $deadline = \microtime(true) + 5;
+            while ((P\State::isPending($bad) || P\State::isPending($good)) && \microtime(true) < $deadline) {
+                $handler->tick();
+            }
+
+            self::assertTrue(P\State::isFulfilled($good));
+            self::assertSame('sibling', (string) $good->wait()->getBody());
+
+            self::assertTrue(P\State::isRejected($bad));
+            try {
+                $bad->wait();
+                self::fail('Expected Error');
+            } catch (\Error $e) {
+                self::assertSame($previous, $e);
+            }
+        } finally {
+            $bad->cancel();
+            Server::flush();
+        }
+    }
+
     public function testReleasesHandleWhenOnStatsThrowsDuringTick()
     {
         Server::flush();
