@@ -913,15 +913,15 @@ close the resource explicitly or pass a string path instead.
 
 Guzzle 7 also writes the body of a redirect response that is then followed to a
 resource or stream `sink`, so such a sink can end up holding parts of several
-bodies. From Guzzle 8.7, the built-in handlers do not write the body of a
-redirect response to the sink while `allow_redirects` is enabled, and a string
-path sink is no longer created or emptied for one. The body remains available
-from the response passed to `on_redirect`, and from the `ResponseException` that
-Guzzle throws when it does not follow the redirect; code that read it from the
-sink must read it from that response instead. It is held in a temporary stream,
-as a response body is when no sink is given, so a limit that the sink enforces
-no longer applies to it. Other responses that the retry middleware retries are
-still written to the sink.
+bodies. The built-in handlers now keep the body of a redirect response out of
+the sink while `allow_redirects` is enabled, and a string path sink is no longer
+created or emptied for one. The body remains available from the response passed
+to `on_redirect`, and from the `ResponseException` that Guzzle throws when it
+does not follow the redirect; code that read it from the sink must read it from
+that response instead. It is held in a temporary stream, as a response body is
+when no sink is given, so a limit that the sink enforces no longer applies to
+it. Other responses that the retry middleware retries are still written to the
+sink.
 
 #### Stream Handler Header Serialization
 
