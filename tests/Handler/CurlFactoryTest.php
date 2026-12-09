@@ -2378,7 +2378,7 @@ class CurlFactoryTest extends TestCase
      */
     public function testRedactsUserInfoInHandlerStatsUrls(string $url, string $expected): void
     {
-        self::assertSame($expected, self::redactUrlUserInfo($url));
+        self::assertSame(['url' => $expected, 'redirect_url' => $expected], self::redactHandlerStats(['url' => $url, 'redirect_url' => $url]));
     }
 
     public static function handlerStatsUrlProvider(): iterable
@@ -2391,6 +2391,7 @@ class CurlFactoryTest extends TestCase
         yield 'at sign in the query' => ['http://example.com:8125?a:b@c', 'http://example.com:8125?a:b@c'];
         yield 'at sign in the fragment' => ['http://example.com:8125#a:b@c', 'http://example.com:8125#a:b@c'];
         yield 'no scheme' => ['mailto:someone@example.com', 'mailto:someone@example.com'];
+        yield 'no scheme, URL in the path' => ['//example.com:bad/a/http://b:c@d/', '//example.com:bad/a/http://b:c@d/'];
         yield 'no scheme, URL in the query' => ['mailto:someone@example.com?body=http://b:c@d/', 'mailto:someone@example.com?body=http://b:c@d/'];
     }
 
@@ -11044,7 +11045,7 @@ class CurlFactoryTest extends TestCase
     public function testRedactsCredentialsInOnStatsHandlerStatsUrls(): void
     {
         Server::flush();
-        // libcurl 8.23.0 removes user info itself, but not from a Location it cannot parse.
+        // libcurl 8.23.0 and later remove user info themselves, but not from a Location they cannot parse.
         Server::enqueue([new Psr7\Response(302, ['Location' => 'http://user:secret@example.com:bad/next', 'Content-Length' => '0'])]);
         $req = new Psr7\Request('GET', (new Psr7\Uri(Server::$url))->withUserInfo('user', 'secret'));
         $gotStats = null;
@@ -11557,14 +11558,19 @@ class CurlFactoryTest extends TestCase
         return $method->invoke(null, $error, $proxy);
     }
 
-    private static function redactUrlUserInfo(string $url): string
+    /**
+     * @param array<string, mixed> $stats
+     *
+     * @return array<string, mixed>
+     */
+    private static function redactHandlerStats(array $stats): array
     {
-        $method = new \ReflectionMethod(CurlFactory::class, 'redactUrlUserInfo');
+        $method = new \ReflectionMethod(CurlFactory::class, 'redactHandlerStats');
         if (\PHP_VERSION_ID < 80100) {
             $method->setAccessible(true);
         }
 
-        return $method->invoke(null, $url);
+        return $method->invoke(null, $stats);
     }
 
     /**
