@@ -1505,6 +1505,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
         array $options
     ): PromiseInterface {
         $request = $this->applyOptions($request, $options);
+        unset($options['__guzzle_handles_redirects']);
 
         /** @var callable(RequestInterface, array<array-key, mixed>): PromiseInterface<ResponseInterface, mixed> $handler */
         $handler = $this->config['handler'];

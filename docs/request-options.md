@@ -2189,28 +2189,49 @@ before returning the response. If the sink is not seekable, the request still
 succeeds and the response body is left at the sink's current position, usually
 EOF.
 
+While `allow_redirects` is enabled and its `max` is not `0`, the built-in
+handlers keep the body of a redirect response (a 301, 302, 303, 307, or 308 with
+a `Location` header) out of the sink, and a string path sink is not opened for
+it. That body is available from the response passed to `on_redirect` and from
+the `ResponseException` thrown when the redirect is not followed. It is held in
+a temporary stream, so a limit that the sink enforces does not apply to it.
+
 Digest authentication buffers intermediate challenge bodies away from a
 configured sink. A terminal 401 response, such as authentication failure or no
 usable Digest challenge, is the final response and its body is restored into the
 configured sink.
 
-Every other response body is written to the sink, including the body of a
-redirect that is followed and of a response that is retried. A resource or
-stream sink is not emptied between responses: a seekable sink is rewound, so a
-shorter final body is followed by the tail of a longer earlier one. Pass a
-string path to avoid this, or empty the sink before each redirect is followed:
+Every other response body is written to the sink, including one that the retry
+middleware retries. A resource or stream sink is not emptied between responses,
+so it can end up holding parts of several bodies. Pass a string path to have
+each body replace the file, or have the retry decider empty the sink before a
+retry that starts over:
 
 ```php
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
+
 $resource = \GuzzleHttp\Psr7\Utils::tryFopen('/path/to/file', 'w');
-$client->request('GET', '/redirect/1', [
-    'sink' => $resource,
-    'allow_redirects' => [
-        'on_redirect' => static function () use ($resource): void {
-            \ftruncate($resource, 0);
-            \rewind($resource);
-        },
-    ],
-]);
+$decider = static function (
+    int $retries,
+    RequestInterface $request,
+    ?ResponseInterface $response = null,
+    $reason = null
+) use ($resource): bool {
+    $retry = $retries < 3
+        && ($reason !== null || $response->getStatusCode() >= 500);
+
+    if ($retry) {
+        \ftruncate($resource, 0);
+        \rewind($resource);
+    }
+
+    return $retry;
+};
+$stack = \GuzzleHttp\HandlerStack::create();
+$stack->push(\GuzzleHttp\Middleware::retry($decider));
+$client = new \GuzzleHttp\Client(['handler' => $stack]);
+$client->request('GET', 'https://example.com', ['sink' => $resource]);
 ```
 
 If `sink` is a string path, Guzzle opens the file and owns that stream.

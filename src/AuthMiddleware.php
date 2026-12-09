@@ -731,7 +731,9 @@ final class AuthMiddleware
         #[\SensitiveParameter]
         array $options
     ): ResponseInterface {
-        if (!\array_key_exists('__guzzle_auth_original_sink', $options)) {
+        if (!\array_key_exists('__guzzle_auth_original_sink', $options)
+            || RedirectMiddleware::handlesResponse($options, $response->getStatusCode(), $response->getHeaders())
+        ) {
             return $response;
         }
 

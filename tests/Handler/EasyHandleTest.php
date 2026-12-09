@@ -11,6 +11,7 @@ use GuzzleHttp\Psr7;
 use GuzzleHttp\RequestOptions;
 use GuzzleHttp\Tests\Psr17SpyFactory;
 use GuzzleHttp\Tests\SpyResponse;
+use GuzzleHttp\Tests\SpyStream;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -74,6 +75,27 @@ class EasyHandleTest extends TestCase
 
         self::assertNotNull($easy->response, '101 is terminal and must be kept as a response');
         self::assertSame(101, $easy->response->getStatusCode());
+    }
+
+    public function testRedirectResponseBodyIsKeptOutOfSinkUntilNextResponse(): void
+    {
+        $sink = Psr7\Utils::streamFor('');
+        $easy = self::createEasyHandle();
+        $easy->sink = $sink;
+        $easy->options = ['__guzzle_handles_redirects' => true];
+        $easy->headers = ['HTTP/1.1 302 Found', 'location: /next'];
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response);
+        self::assertNotSame($sink, $easy->sink);
+        self::assertSame($easy->sink, $easy->response->getBody());
+
+        $easy->headers = ['HTTP/1.1 200 OK'];
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response);
+        self::assertSame($sink, $easy->sink);
+        self::assertSame($sink, $easy->response->getBody());
     }
 
     public function testInvalidResponseFramingSkipsDecodedHeaderRewrites(): void
@@ -213,6 +235,21 @@ class EasyHandleTest extends TestCase
         self::assertSame(200, $easy->response->getStatusCode());
         self::assertSame('Bar', $easy->response->getHeaderLine('Foo'));
         self::assertSame('hi', (string) $easy->response->getBody());
+    }
+
+    public function testRedirectResponseBodyIsBuiltViaConfiguredStreamFactory(): void
+    {
+        $factory = new Psr17SpyFactory();
+        $easy = self::createEasyHandle();
+        $easy->sink = Psr7\Utils::streamFor('');
+        $easy->headers = ['HTTP/1.1 302 Found', 'Location: /next'];
+        $easy->options = ['__guzzle_handles_redirects' => true, RequestOptions::STREAM_FACTORY => $factory];
+
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response);
+        self::assertInstanceOf(SpyStream::class, $easy->response->getBody());
+        self::assertSame(1, $factory->createStreamFromResourceCalls);
     }
 
     public function testCreateResponsePreservesMixedCaseDuplicateHeaders(): void

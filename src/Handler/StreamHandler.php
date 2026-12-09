@@ -22,6 +22,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\ProxyOptions;
 use GuzzleHttp\Psr7;
 use GuzzleHttp\Psr7\Exception\TimeoutException;
+use GuzzleHttp\RedirectMiddleware;
 use GuzzleHttp\RequestOptions;
 use GuzzleHttp\TransferStats;
 use GuzzleHttp\TransportSharing;
@@ -482,9 +483,13 @@ final class StreamHandler
             [$stream, $headers, $encodedBody] = self::checkDecode($options, $headers, $stream, $declaredLength);
         }
 
-        $sink = $framingFailure !== null || !$canHaveBody
-            ? $streamFactory->createStream('')
-            : $this->createSink($stream, $options);
+        if ($framingFailure !== null || !$canHaveBody) {
+            $sink = $streamFactory->createStream('');
+        } elseif (RedirectMiddleware::handlesResponse($options, $status, $headers)) {
+            $sink = $this->createSink($stream, ['sink' => null] + $options);
+        } else {
+            $sink = $this->createSink($stream, $options);
+        }
 
         try {
             $response = $responseFactory->createResponse($status, $reason ?? '')->withProtocolVersion($ver);

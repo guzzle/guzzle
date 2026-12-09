@@ -67,6 +67,8 @@ class RedirectMiddleware
         array $options
     ): PromiseInterface {
         $fn = $this->nextHandler;
+        // Only the mark set below may reach the handler.
+        unset($options['__guzzle_handles_redirects']);
 
         if (empty($options['allow_redirects'])) {
             return $fn($request, $options);
@@ -85,6 +87,8 @@ class RedirectMiddleware
             return $fn($request, $options);
         }
 
+        $options['__guzzle_handles_redirects'] = true;
+
         return $fn($request, $options)
             ->then(function (
                 #[\SensitiveParameter]
@@ -92,6 +96,30 @@ class RedirectMiddleware
             ) use ($request, $options) {
                 return $this->checkRedirect($request, $options, $response);
             });
+    }
+
+    /**
+     * Whether the middleware handles the response as a redirect, so that the
+     * handler keeps its body out of the sink. The middleware marks the handler
+     * calls whose responses it checks with `__guzzle_handles_redirects`.
+     *
+     * @param array<array-key, string[]> $headers
+     *
+     * @internal
+     */
+    public static function handlesResponse(array $options, int $statusCode, array $headers): bool
+    {
+        if (empty($options['__guzzle_handles_redirects']) || !self::isRedirectStatusCode($statusCode)) {
+            return false;
+        }
+
+        foreach (\array_keys($headers) as $name) {
+            if (Psr7\Utils::caselessEquals((string) $name, 'Location')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

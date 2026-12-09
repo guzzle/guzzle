@@ -903,6 +903,87 @@ class RedirectMiddlewareTest extends TestCase
         self::assertTrue($call);
     }
 
+    /**
+     * @dataProvider redirectStatusWithLocationProvider
+     */
+    public function testKeepsRedirectResponseBodyOutOfSink(int $statusCode): void
+    {
+        $mock = new MockHandler([
+            new Response($statusCode, ['Location' => 'http://test.com'], 'redirecting'),
+            new Response(200, [], 'hello'),
+        ]);
+        $stack = new HandlerStack($mock);
+        $stack->push(Middleware::redirect());
+        $handler = $stack->resolve();
+        $request = new Request('GET', 'http://example.com');
+        $sink = Psr7\Utils::streamFor();
+        $redirectBody = null;
+        $promise = $handler($request, [
+            'allow_redirects' => [
+                'max' => 2,
+                'on_redirect' => static function (RequestInterface $request, ResponseInterface $response) use (&$redirectBody): void {
+                    $redirectBody = (string) $response->getBody();
+                },
+            ],
+            'sink' => $sink,
+        ]);
+        $promise->wait();
+        self::assertSame('hello', (string) $sink);
+        self::assertSame('redirecting', $redirectBody);
+    }
+
+    public function testKeepsRedirectResponseBodyOutOfSinkWhenLimitIsReached(): void
+    {
+        $mock = new MockHandler([
+            new Response(301, ['Location' => 'http://test.com'], 'first'),
+            new Response(302, ['Location' => 'http://test.com'], 'second'),
+        ]);
+        $stack = new HandlerStack($mock);
+        $stack->push(Middleware::redirect());
+        $handler = $stack->resolve();
+        $request = new Request('GET', 'http://example.com');
+        $sink = Psr7\Utils::streamFor();
+        $promise = $handler($request, ['allow_redirects' => ['max' => 1], 'sink' => $sink]);
+
+        try {
+            $promise->wait();
+            self::fail();
+        } catch (TooManyRedirectsException $e) {
+            self::assertSame('second', (string) $e->getResponse()->getBody());
+            self::assertSame('', (string) $sink);
+        }
+    }
+
+    /**
+     * @dataProvider returnedResponseProvider
+     *
+     * @param bool|array $allowRedirects
+     */
+    public function testWritesReturnedResponseBodyToSink(Response $response, $allowRedirects): void
+    {
+        $stack = new HandlerStack(new MockHandler([$response]));
+        $stack->push(Middleware::redirect());
+        $handler = $stack->resolve();
+        $request = new Request('GET', 'http://example.com');
+        $sink = Psr7\Utils::streamFor();
+        $handler($request, [
+            'allow_redirects' => $allowRedirects,
+            'sink' => $sink,
+            '__guzzle_handles_redirects' => true,
+        ])->wait();
+        self::assertSame('body', (string) $sink);
+    }
+
+    public static function returnedResponseProvider(): array
+    {
+        return [
+            'redirects disabled' => [new Response(302, ['Location' => 'http://test.com'], 'body'), false],
+            'redirect limit of zero' => [new Response(302, ['Location' => 'http://test.com'], 'body'), ['max' => 0]],
+            'no Location header' => [new Response(302, [], 'body'), true],
+            'not a redirect status' => [new Response(300, ['Location' => 'http://test.com'], 'body'), true],
+        ];
+    }
+
     public function testDoesNotReapplyDelayOnRedirect(): void
     {
         $optionsSeen = [];

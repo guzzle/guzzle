@@ -1042,6 +1042,27 @@ class AuthMiddlewareTest extends TestCase
         }
     }
 
+    public function testDigestDoesNotWriteRedirectBodyToUserSink(): void
+    {
+        $sink = Psr7\Utils::streamFor('');
+
+        $mock = new MockHandler([
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
+            new Response(302, ['Location' => 'http://example.com/next'], 'redirecting'),
+            new Response(200, [], 'ok'),
+        ]);
+        $stack = self::handlerWithAuth($mock);
+        $stack->unshift(Middleware::redirect(), 'allow_redirects');
+        $client = new Client(['handler' => $stack]);
+
+        $client->get('http://example.com', [
+            'auth' => ['a', 'b', 'digest'],
+            'sink' => $sink,
+        ]);
+
+        self::assertSame('ok', (string) $sink);
+    }
+
     public function testDigestTemporarySinkUsesConfiguredStreamFactory(): void
     {
         $sink = \tempnam(\sys_get_temp_dir(), 'guzzle-auth-sink');
