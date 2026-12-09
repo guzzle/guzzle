@@ -23,7 +23,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Fix crashes and hangs when a cURL multi handler is destroyed mid-transfer
 
 
-## 7.17.5 - Upcoming
+## 7.17.5 - 2026-12-09
 
 ### Fixed
 
