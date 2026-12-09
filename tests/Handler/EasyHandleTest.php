@@ -90,6 +90,19 @@ class EasyHandleTest extends TestCase
         }
     }
 
+    public function testCreateResponseIgnores101OfCleartextHttp2UpgradeThroughHttpProxy(): void
+    {
+        $easy = self::createEasyHandle();
+        $easy->request = $easy->request->withProtocolVersion('2.0');
+        $easy->effectiveProxy = 'http://proxy.example.com:8125';
+        $easy->sink = Psr7\Utils::streamFor('');
+        $easy->headers = ['HTTP/1.1 101 Switching Protocols', 'Connection: Upgrade', 'Upgrade: h2c'];
+
+        $easy->createResponse();
+
+        self::assertNull($easy->response, 'libcurl requests the upgrade through an HTTP proxy as well');
+    }
+
     public function testCreateResponsePreserves101ForHttp2RequestOverTls(): void
     {
         $easy = self::createEasyHandle();
@@ -100,6 +113,20 @@ class EasyHandleTest extends TestCase
         $easy->createResponse();
 
         self::assertNotNull($easy->response, 'libcurl requests no upgrade over TLS, so the 101 is terminal');
+        self::assertSame(101, $easy->response->getStatusCode());
+    }
+
+    public function testCreateResponsePreserves101ForHttp2RequestThroughHttpsProxy(): void
+    {
+        $easy = self::createEasyHandle();
+        $easy->request = $easy->request->withProtocolVersion('2.0');
+        $easy->effectiveProxy = 'https://proxy.example.com:8125';
+        $easy->sink = Psr7\Utils::streamFor('');
+        $easy->headers = ['HTTP/1.1 101 Switching Protocols', 'Connection: Upgrade', 'Upgrade: websocket'];
+
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response, 'libcurl 8.12.0 to 8.20.0 requests no upgrade through an HTTPS proxy, so the 101 is terminal');
         self::assertSame(101, $easy->response->getStatusCode());
     }
 

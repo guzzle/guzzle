@@ -6719,6 +6719,35 @@ class CurlFactoryTest extends TestCase
         $promise->wait(true);
     }
 
+    public function testRetriesFailedRewindAfterCleartextHttp2Upgrade101(): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $handlerCalled = false;
+        $handler = static function () use (&$handlerCalled): P\PromiseInterface {
+            $handlerCalled = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test', '2.0'), []);
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 101 Switching Protocols\r\n",
+            "Upgrade: h2c\r\n",
+            "\r\n",
+        ]);
+        // Simulate libcurl failing to rewind (errno 65) when it restarts the
+        // request after the upgrade.
+        $easy->errno = 65;
+
+        $response = CurlFactory::finish($handler, $easy, $factory)->wait();
+
+        self::assertTrue($handlerCalled, 'The request should have been retried');
+        self::assertSame(200, $response->getStatusCode());
+    }
+
     /**
      * Companion boundary to the errno-65 retry tests: when the failed rewind
      * was demanded by a challenge response, re-issuing the identical request

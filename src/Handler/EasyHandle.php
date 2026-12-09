@@ -8,6 +8,7 @@ use GuzzleHttp\Exception\InvalidArgumentException;
 use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\NonSerializableTrait;
+use GuzzleHttp\ProxyOptions;
 use GuzzleHttp\Psr7\DiagnosticValue;
 use GuzzleHttp\Psr7\Exception\TimeoutException;
 use GuzzleHttp\Psr7\HttpFactory;
@@ -196,8 +197,12 @@ final class EasyHandle
         // response arrives. 101 switches protocol and is kept as terminal,
         // unless it answers the upgrade that libcurl itself requests for a
         // cleartext HTTP/2 request: the response only follows that 101.
+        // Through an HTTPS proxy libcurl 8.12.0 to 8.20.0 requests no upgrade
+        // unless it tunnels, so a 101 there stays terminal.
         $version = $this->request->getProtocolVersion();
-        $upgradesToHttp2 = 'http' === $this->request->getUri()->getScheme() && ('2' === $version || '2.0' === $version);
+        $upgradesToHttp2 = 'http' === $this->request->getUri()->getScheme()
+            && ('2' === $version || '2.0' === $version)
+            && (null === $this->effectiveProxy || 'https' !== ProxyOptions::proxyScheme($this->effectiveProxy));
         if ($status < 200 && ($status !== 101 || $upgradesToHttp2)) {
             return;
         }
