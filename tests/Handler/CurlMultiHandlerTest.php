@@ -328,6 +328,40 @@ class CurlMultiHandlerTest extends TestCase
         }
     }
 
+    public function testOpensNewConnectionAfterStreamingBodyEndsBeforeDeclaredContentLength(): void
+    {
+        $server = \stream_socket_server('tcp://127.0.0.1:0');
+        $url = 'http://'.\stream_socket_get_name($server, false);
+        $handler = new CurlMultiHandler(['select_timeout' => 0.01]);
+        $accept = static function () use ($server, $handler) {
+            $deadline = \microtime(true) + 5;
+            do {
+                $handler->tick();
+                $connection = @\stream_socket_accept($server, 0);
+            } while ($connection === false && \microtime(true) < $deadline);
+
+            return $connection;
+        };
+
+        $upload = $handler(new Request('PUT', $url, ['Content-Length' => '1000000'], 'short'), []);
+        // The server answers before it has the body and keeps the connection.
+        $first = $accept();
+        self::assertNotFalse($first);
+        \fwrite($first, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        $upload->wait(false);
+
+        $next = $handler(new Request('GET', $url), []);
+
+        try {
+            $second = $accept();
+            self::assertNotFalse($second, 'The next request was sent on the connection that still waits for the upload.');
+            \fwrite($second, "HTTP/1.1 204 No Content\r\n\r\n");
+            self::assertSame(204, $next->wait()->getStatusCode());
+        } finally {
+            $next->cancel();
+        }
+    }
+
     public function testDelayedSynchronousWaitIsNotBoundToSiblingSelectTimeout(): void
     {
         Server::flush();
