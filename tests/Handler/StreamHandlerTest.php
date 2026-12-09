@@ -553,6 +553,32 @@ class StreamHandlerTest extends TestCase
         )->wait();
     }
 
+    /**
+     * @dataProvider resolverWordProvider
+     */
+    public function testUrlTextDoesNotMakeUnansweredRequestConnectException(string $path): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes('');
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url.$path);
+
+        try {
+            $handler($request, [])->wait();
+            self::fail('Expected TransferException');
+        } catch (TransferException $e) {
+            self::assertSame($request, $e->getRequest());
+            self::assertStringContainsString('HTTP request failed!', $e->getMessage());
+            self::assertNotInstanceOf(ConnectException::class, $e);
+        }
+    }
+
+    public static function resolverWordProvider(): iterable
+    {
+        yield 'function name' => ['getaddrinfo'];
+        yield 'message prefix' => ['php_network_getaddresses:'];
+    }
+
     public function testDoesNotLeakRequestUriCredentialsInConnectionErrorMessage(): void
     {
         $handler = new StreamHandler();
@@ -593,6 +619,8 @@ class StreamHandlerTest extends TestCase
     public function testClassifiesStreamConnectionErrors(): void
     {
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'php_network_getaddresses: getaddrinfo for example.test failed'));
+        // PHP 8.0 and older do not name the host.
+        self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'php_network_getaddresses: getaddrinfo failed: Name or service not known'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'Unable to connect to example.test:80'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'fopen(): Failed to open stream: Connection refused'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'fopen(): Failed to open stream: No connection could be made because the target machine actively refused it'));
@@ -603,6 +631,9 @@ class StreamHandlerTest extends TestCase
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'fopen(): Failed to open stream: Host is down'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'A connection attempt failed because the connected party did not properly respond after a period of time'));
         self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'HTTP request failed!'));
+        // PHP 8.5 and older quote the URL, which must not supply a match.
+        self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(http://getaddrinfo.example.test/getaddrinfo): Failed to open stream: HTTP request failed!'));
+        self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(http://example.test/php_network_getaddresses:): Failed to open stream: HTTP request failed!'));
     }
 
     public function testClassifiesStreamSendErrors(): void
