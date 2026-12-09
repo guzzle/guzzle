@@ -44,6 +44,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 - Stop libcurl resending streamed request bodies without rewinding them
 - Fix the stream handler returning an interim response as the final response
+- Stop reusing cURL connections after a 417 response to `Expect: 100-continue`
 
 
 ## 8.6.5 - Upcoming
