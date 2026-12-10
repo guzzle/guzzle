@@ -7224,6 +7224,27 @@ class CurlFactoryTest extends TestCase
         self::assertTrue($_SERVER['_curl'][\CURLOPT_FORBID_REUSE]);
     }
 
+    public function testForbidsConnectionReuseAfterSuccessBeforeRequestBodyOfRestartedRequest(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.17.0', 'features' => self::curlSslFeature()]);
+
+        try {
+            // libcurl restarts a request that a server refuses on HTTP/2
+            // with HTTP_1_1_REQUIRED, which moves the redirect time.
+            $_SERVER['curl_getinfo'] = [\CURLINFO_HTTP_CODE => 100, \CURLINFO_REDIRECT_TIME => 0.0];
+            self::receiveCurlHeaders($easy, ["HTTP/2 100 \r\n", "\r\n"]);
+            $_SERVER['curl_getinfo'] = [\CURLINFO_HTTP_CODE => 200, \CURLINFO_REDIRECT_TIME => 0.1];
+            self::receiveCurlHeaders($easy, ["HTTP/1.1 200 OK\r\n", "\r\n"]);
+        } finally {
+            unset($_SERVER['curl_getinfo']);
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+
+        self::assertTrue($_SERVER['_curl'][\CURLOPT_FORBID_REUSE]);
+    }
+
     public static function reusableConnectionSuccessProvider(): iterable
     {
         yield 'a protocol switch' => ['8.17.0', 'test', ["HTTP/1.1 101 Switching Protocols\r\n", "\r\n"], []];

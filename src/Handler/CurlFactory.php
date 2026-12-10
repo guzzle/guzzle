@@ -3442,7 +3442,11 @@ final class CurlFactory implements CurlFactoryInterface
                     return -1;
                 }
 
-                $easy->responseAttempt = \curl_getinfo($easy->handle, \CURLINFO_REDIRECT_TIME);
+                $attempt = curl_getinfo($easy->handle, \CURLINFO_REDIRECT_TIME);
+                // libcurl can restart a request without a final response; a
+                // 100 response to the attempt it gave up no longer counts.
+                $continueReceived = $continueReceived && $attempt === $easy->responseAttempt;
+                $easy->responseAttempt = $attempt;
 
                 if ($easy->responseHeaderException !== null) {
                     return -1;
