@@ -971,13 +971,13 @@ final class CurlFactory implements CurlFactoryInterface
             || ($easy->proxyTunnelSignature !== null && $easy->proxyTunnelSignature !== $this->proxyTunnelOwner)
             || (($easy->errno === self::CURLE_SEND_FAIL_REWIND || $easy->bodyRewindPending) && !CurlVersion::supportsHandleReuseAfterPendingRewind())
         ) {
-            // Pool is full, a throwable escaped the transfer and stopped the
-            // callbacks that decide whether its connection may be reused, this
-            // handle belongs to a superseded tunnel owner (an async
-            // create/release overlap can hand a stale-owner handle back after a
-            // purge), or it failed to rewind or may still want to, which
-            // libcurl 8.14 and 8.15 turn into a failed rewind on every later
-            // transfer even after curl_reset() - drop it instead of pooling it.
+            // Pool is full, a throwable escaped the transfer before Guzzle saw
+            // how it ended, this handle belongs to a superseded tunnel owner
+            // (an async create/release overlap can hand a stale-owner handle
+            // back after a purge), or it failed to rewind or may still want
+            // to, which libcurl 8.14 and 8.15 turn into a failed rewind on
+            // every later transfer even after curl_reset() - drop it instead
+            // of pooling it.
             $this->discardHandle($resource);
 
             return;
