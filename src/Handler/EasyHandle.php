@@ -61,6 +61,17 @@ final class EasyHandle
     public bool $usesPipewait = false;
 
     /**
+     * @var bool Whether this handle was configured for libcurl's cleartext
+     *           HTTP/2 upgrade
+     */
+    public bool $requestsHttp2Upgrade = false;
+
+    /**
+     * @var bool Whether this handle was configured to send a request body
+     */
+    public bool $sendsBody = false;
+
+    /**
      * @var bool Whether processMessages() settled the deferred promise, which
      *           a rewind retry settles with a still-pending promise
      */
@@ -76,6 +87,12 @@ final class EasyHandle
      *                             (if any)
      */
     public ?ResponseInterface $clearedResponse = null;
+
+    /**
+     * @var float|null libcurl's redirect time when the response's header block
+     *                 ended, which a custom handle factory may not record
+     */
+    public ?float $responseAttempt = null;
 
     /**
      * @var array Request options
@@ -198,11 +215,18 @@ final class EasyHandle
         }
 
         [$ver, $status, $reason, $headers] = HeaderProcessor::parseHeaders($this->headers);
+        $normalizedKeys = HeaderProcessor::normalizeHeaderKeys($headers);
 
         // Non-101 informational responses precede the final response. Do not
         // expose them as the response for a transfer that ends before the final
-        // response arrives. 101 switches protocol and is kept as terminal.
-        if ($status < 200 && $status !== 101) {
+        // response arrives. 101 switches protocol and is kept as terminal,
+        // unless it switches to h2c, the upgrade that libcurl itself requests
+        // for this handle: the response only follows that 101. libcurl can
+        // fall back to HTTP/1.1 within a transfer, where a 101 is terminal.
+        $upgradesToHttp2 = $this->requestsHttp2Upgrade
+            && isset($normalizedKeys['upgrade'])
+            && Utils::caselessContains(\implode(',', $headers[$normalizedKeys['upgrade']]), 'h2c');
+        if ($status < 200 && ($status !== 101 || $upgradesToHttp2)) {
             return;
         }
 
@@ -214,7 +238,6 @@ final class EasyHandle
             $framingFailure = $e;
         }
 
-        $normalizedKeys = HeaderProcessor::normalizeHeaderKeys($headers);
         $decodeContent = $this->options['decode_content'] ?? false;
         if ($framingFailure === null && $decodeContent !== false && isset($normalizedKeys['content-encoding'])) {
             $headers['x-encoded-content-encoding'] = $headers[$normalizedKeys['content-encoding']];

@@ -64,6 +64,11 @@ namespace GuzzleHttp\Handler {
         return \curl_setopt_array($handle, $options);
     }
 
+    function curl_getinfo($handle, int $option)
+    {
+        return $_SERVER['curl_getinfo'][$option] ?? \curl_getinfo($handle, $option);
+    }
+
     function curl_multi_setopt($handle, int $option, $value): bool
     {
         if (!empty($_SERVER['curl_test'])) {

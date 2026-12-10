@@ -331,7 +331,10 @@ final class RequestOptions
      * a 101 Switching Protocols response, have been received but the body has
      * not yet begun to download. The callable is passed the response and
      * request as {@see ResponseInterface} and {@see RequestInterface} objects,
-     * respectively. If it throws, the request promise is rejected with a
+     * respectively. Built-in handlers do not invoke it for interim
+     * informational responses such as 100 Continue or 103 Early Hints, or for
+     * the 101 that answers libcurl's own upgrade of an HTTP/2 request over
+     * http://. If it throws, the request promise is rejected with a
      * GuzzleHttp\Exception\ResponseException (a RequestException subtype)
      * wrapping the thrown exception. When this callback is supplied via
      * GuzzleHttp\Pool's "options" configuration, the pool appends the request's

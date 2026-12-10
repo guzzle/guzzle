@@ -373,6 +373,9 @@ final class CurlFactory implements CurlFactoryInterface
             $easy->usesPipewait = !empty($conf[(int) \constant('CURLOPT_PIPEWAIT')]);
         }
 
+        $easy->requestsHttp2Upgrade = $conf[\CURLOPT_HTTP_VERSION] === \CURL_HTTP_VERSION_2_0
+            && 'http' === $request->getUri()->getScheme();
+
         $handle = $this->handles ? \array_pop($this->handles) : \curl_init();
         if (false === $handle) {
             throw new RequestException('Can not initialize cURL handle.', $request);
@@ -1095,6 +1098,18 @@ final class CurlFactory implements CurlFactoryInterface
             $easy->response = $easy->response ?? $easy->clearedResponse;
         }
 
+        // libcurl restarted the request after this response if its redirect
+        // time has moved. A failed rewind may still be about that response.
+        if (
+            $easy->errno !== self::CURLE_SEND_FAIL_REWIND
+            && $easy->bodyRewindException === null
+            && $easy->bodyRewindTimeoutException === null
+            && $easy->responseAttempt !== null
+            && $easy->responseAttempt !== \curl_getinfo($easy->handle, \CURLINFO_REDIRECT_TIME)
+        ) {
+            $easy->response = null;
+        }
+
         /** @var (callable(TransferStats): mixed)|null $onStats */
         $onStats = $easy->options['on_stats'] ?? null;
         $stats = $onStats !== null ? self::createStats($easy) : null;
@@ -1374,6 +1389,33 @@ final class CurlFactory implements CurlFactoryInterface
             && $easy->progressException === null
             && !$easy->progressAborted
             && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue');
+    }
+
+    /**
+     * Whether the response can leave the request body announced with Expect:
+     * 100-continue unsent on a connection that libcurl keeps: a 417, or, on
+     * libcurl that ends the transfer there, a 2xx that arrives while libcurl
+     * waits for the 100 response.
+     */
+    private static function leavesRequestBodyUnsent(EasyHandle $easy, bool $continueReceived): bool
+    {
+        if (
+            $easy->response === null
+            || \version_compare($easy->response->getProtocolVersion(), '2', '>=')
+            || !Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue')
+        ) {
+            return false;
+        }
+
+        $status = $easy->response->getStatusCode();
+
+        return $status === 417
+            || ($status >= 200
+                && $status < 300
+                && !CurlVersion::supportsConnectionReuseAfterSuccessBeforeRequestBody()
+                && !$continueReceived
+                && $easy->sendsBody
+                && curl_getinfo($easy->handle, \CURLINFO_SIZE_UPLOAD) === 0.0);
     }
 
     private static function createErrorContext(EasyHandle $easy): array
@@ -2504,6 +2546,7 @@ final class CurlFactory implements CurlFactoryInterface
         $request = $easy->request;
         $options = $easy->options;
         $contentLength = $framing->contentLength;
+        $easy->sendsBody = true;
 
         // Send the body as a string if the size is less than 1MB OR if the
         // [curl][body_as_string] request value is set.
@@ -3318,6 +3361,7 @@ final class CurlFactory implements CurlFactoryInterface
         }
 
         $startingResponse = false;
+        $continueReceived = false;
         $collectingTrailers = false;
         $retainTrailers = isset($easy->options['on_trailers']);
 
@@ -3325,14 +3369,16 @@ final class CurlFactory implements CurlFactoryInterface
             $onHeaders,
             $easy,
             &$startingResponse,
+            &$continueReceived,
             &$collectingTrailers,
             $retainTrailers
         ): int {
             $value = \trim($h, " \n\r\t\0\x0B");
             if ($h === "\r\n" || $h === "\n" || $h === "\r" || $h === '') {
-                if ($collectingTrailers) {
-                    // A blank line ends the trailer section; the response has
-                    // already been created.
+                if ($collectingTrailers || $startingResponse) {
+                    // A blank line ends the trailer section or repeats the
+                    // one that ended the block; the response has already
+                    // been created.
                     return \strlen($h);
                 }
 
@@ -3347,20 +3393,24 @@ final class CurlFactory implements CurlFactoryInterface
                     return -1;
                 }
 
+                $attempt = curl_getinfo($easy->handle, \CURLINFO_REDIRECT_TIME);
+                // libcurl can restart a request without a final response; a
+                // 100 response to the attempt it gave up no longer counts.
+                $continueReceived = $continueReceived && $attempt === $easy->responseAttempt;
+                $easy->responseAttempt = $attempt;
+
                 if ($easy->responseHeaderException !== null) {
                     return -1;
                 }
 
-                if (
-                    $easy->response !== null
-                    && $easy->response->getStatusCode() === 417
-                    && \version_compare($easy->response->getProtocolVersion(), '2', '<')
-                    && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue')
-                ) {
-                    // libcurl keeps the connection for its replay although the
-                    // server can still be waiting for the request body on it.
+                if (self::leavesRequestBodyUnsent($easy, $continueReceived)) {
+                    // libcurl keeps the connection although the server can
+                    // still be waiting for the request body on it.
                     curl_setopt($easy->handle, \CURLOPT_FORBID_REUSE, true);
                 }
+
+                $continueReceived = $easy->response === null
+                    && ($continueReceived || curl_getinfo($easy->handle, \CURLINFO_HTTP_CODE) === 100);
 
                 if ($onHeaders !== null && $easy->response !== null) {
                     try {

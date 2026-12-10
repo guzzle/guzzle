@@ -340,13 +340,19 @@ class CurlFactoryTest extends TestCase
         ]);
         $factory = new CurlFactory(1);
         $easy = null;
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.17.0', 'features' => self::curlSslFeature()]);
 
         try {
-            $easy = $factory->create(new Psr7\Request('HEAD', Server::$url, [], $body), []);
+            $easy = $factory->create(new Psr7\Request('HEAD', Server::$url, ['Expect' => '100-Continue'], $body), []);
 
             self::assertTrue($_SERVER['_curl'][\CURLOPT_NOBODY]);
             self::assertArrayNotHasKey(\CURLOPT_CUSTOMREQUEST, $_SERVER['_curl']);
+
+            self::receiveCurlHeaders($easy, ["HTTP/1.1 200 OK\r\n", "\r\n"]);
+
+            self::assertArrayNotHasKey(\CURLOPT_FORBID_REUSE, $_SERVER['_curl']);
         } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
             if ($easy !== null) {
                 $factory->release($easy);
             }
@@ -6599,6 +6605,35 @@ class CurlFactoryTest extends TestCase
         $promise->wait(true);
     }
 
+    public function testRetriesFailedRewindAfterCleartextHttp2Upgrade101(): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $handlerCalled = false;
+        $handler = static function () use (&$handlerCalled): P\PromiseInterface {
+            $handlerCalled = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test', '2.0'), []);
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 101 Switching Protocols\r\n",
+            "Upgrade: h2c\r\n",
+            "\r\n",
+        ]);
+        // Simulate libcurl failing to rewind (errno 65) when it restarts the
+        // request after the upgrade.
+        $easy->errno = 65;
+
+        $response = CurlFactory::finish($handler, $easy, $factory)->wait();
+
+        self::assertTrue($handlerCalled, 'The request should have been retried');
+        self::assertSame(200, $response->getStatusCode());
+    }
+
     /**
      * Companion boundary to the errno-65 retry tests: when the failed rewind
      * was demanded by a challenge response, re-issuing the identical request
@@ -7006,8 +7041,14 @@ class CurlFactoryTest extends TestCase
     {
         $factory = new CurlFactory(1);
         $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+        // Unlike the 2xx case, the 417 does not depend on the libcurl version.
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.18.0', 'features' => self::curlSslFeature()]);
 
-        self::receiveCurlHeaders($easy, ["HTTP/1.1 417 Expectation Failed\r\n", "\r\n"]);
+        try {
+            self::receiveCurlHeaders($easy, ["HTTP/1.1 417 Expectation Failed\r\n", "\r\n"]);
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
 
         self::assertTrue($_SERVER['_curl'][\CURLOPT_FORBID_REUSE]);
     }
@@ -7028,6 +7069,92 @@ class CurlFactoryTest extends TestCase
         $easy = $factory->create(new Psr7\Request('PUT', Server::$url, $headers, 'test'), []);
 
         self::receiveCurlHeaders($easy, [$statusLine, "\r\n"]);
+
+        self::assertArrayNotHasKey(\CURLOPT_FORBID_REUSE, $_SERVER['_curl']);
+    }
+
+    public static function successBeforeRequestBodyProvider(): iterable
+    {
+        yield 'at once' => [["HTTP/1.1 200 OK\r\n", "\r\n"]];
+        yield 'another 2xx status' => [["HTTP/1.1 204 No Content\r\n", "\r\n"]];
+        yield 'after another interim response' => [["HTTP/1.1 103 Early Hints\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"]];
+        yield 'after a 100 response to an earlier attempt' => [["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 401 Unauthorized\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"]];
+    }
+
+    /**
+     * @dataProvider successBeforeRequestBodyProvider
+     */
+    public function testForbidsConnectionReuseAfterSuccessBeforeRequestBody(array $headers): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.17.0', 'features' => self::curlSslFeature()]);
+
+        try {
+            foreach (\array_chunk($headers, 2) as $block) {
+                // libcurl reports the status of the block it is reading.
+                $_SERVER['curl_getinfo'] = [\CURLINFO_HTTP_CODE => (int) \substr($block[0], 9, 3)];
+                self::receiveCurlHeaders($easy, $block);
+            }
+        } finally {
+            unset($_SERVER['curl_getinfo']);
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+
+        self::assertTrue($_SERVER['_curl'][\CURLOPT_FORBID_REUSE]);
+    }
+
+    public function testForbidsConnectionReuseAfterSuccessBeforeRequestBodyOfRestartedRequest(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.17.0', 'features' => self::curlSslFeature()]);
+
+        try {
+            // libcurl restarts a request that a server refuses on HTTP/2
+            // with HTTP_1_1_REQUIRED, which moves the redirect time.
+            $_SERVER['curl_getinfo'] = [\CURLINFO_HTTP_CODE => 100, \CURLINFO_REDIRECT_TIME => 0.0];
+            self::receiveCurlHeaders($easy, ["HTTP/2 100 \r\n", "\r\n"]);
+            $_SERVER['curl_getinfo'] = [\CURLINFO_HTTP_CODE => 200, \CURLINFO_REDIRECT_TIME => 0.1];
+            self::receiveCurlHeaders($easy, ["HTTP/1.1 200 OK\r\n", "\r\n"]);
+        } finally {
+            unset($_SERVER['curl_getinfo']);
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+
+        self::assertTrue($_SERVER['_curl'][\CURLOPT_FORBID_REUSE]);
+    }
+
+    public static function reusableConnectionSuccessProvider(): iterable
+    {
+        yield 'a protocol switch' => ['8.17.0', 'test', ["HTTP/1.1 101 Switching Protocols\r\n", "\r\n"], []];
+        yield 'an error response' => ['8.17.0', 'test', ["HTTP/1.1 401 Unauthorized\r\n", "\r\n"], []];
+        yield 'libcurl that sends the request body' => ['8.18.0', 'test', ["HTTP/1.1 200 OK\r\n", "\r\n"], []];
+        yield 'after a 100 response' => ['8.17.0', 'test', ["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"], []];
+        yield 'after a 100 response and another interim response' => ['8.17.0', 'test', ["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 103 Early Hints\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"], []];
+        yield 'no request body' => ['8.17.0', '', ["HTTP/1.1 200 OK\r\n", "\r\n"], []];
+        yield 'request body sent' => ['8.17.0', 'test', ["HTTP/1.1 200 OK\r\n", "\r\n"], [\CURLINFO_SIZE_UPLOAD => 4.0]];
+    }
+
+    /**
+     * @dataProvider reusableConnectionSuccessProvider
+     */
+    public function testKeepsConnectionReuseAfterSuccess(string $version, string $body, array $headers, array $info): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], $body), []);
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => $version, 'features' => self::curlSslFeature()]);
+
+        try {
+            foreach (\array_chunk($headers, 2) as $block) {
+                // libcurl reports the status of the block it is reading.
+                $_SERVER['curl_getinfo'] = $info + [\CURLINFO_HTTP_CODE => (int) \substr($block[0], 9, 3)];
+                self::receiveCurlHeaders($easy, $block);
+            }
+        } finally {
+            unset($_SERVER['curl_getinfo']);
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
 
         self::assertArrayNotHasKey(\CURLOPT_FORBID_REUSE, $_SERVER['_curl']);
     }
@@ -7241,6 +7368,46 @@ class CurlFactoryTest extends TestCase
             self::assertInstanceOf(NetworkExceptionInterface::class, $e);
             self::assertNotInstanceOf(RequestExceptionInterface::class, $e);
             self::assertSame($request, $e->getRequest());
+        }
+    }
+
+    public function testCleartextHttp2Upgrade101FollowedByRecvErrorIsNetworkException(): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $factory = new CurlFactory(1);
+        $request = new Psr7\Request('GET', Server::$url, [], null, '2.0');
+        $stats = null;
+        $easy = $factory->create($request, [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
+            },
+        ]);
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 101 Switching Protocols\r\n",
+            "Upgrade: h2c\r\n",
+            "\r\n",
+        ]);
+        self::assertNull($easy->response);
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        $promise = CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        );
+
+        try {
+            $promise->wait();
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
+            self::assertInstanceOf(NetworkExceptionInterface::class, $e);
+            self::assertNotInstanceOf(RequestExceptionInterface::class, $e);
+            self::assertSame($request, $e->getRequest());
+            self::assertFalse($stats->hasResponse());
         }
     }
 
@@ -8387,6 +8554,111 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testIgnoresCleartextHttp2Upgrade101AndInvokesOnHeadersForTheResponse(): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $factory = new CurlFactory(1);
+        $statuses = [];
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url, [], null, '2.0'), [
+            'on_headers' => static function (ResponseInterface $response) use (&$statuses): void {
+                $statuses[] = $response->getStatusCode();
+            },
+        ]);
+
+        try {
+            /** @var callable $headerFn */
+            $headerFn = $_SERVER['_curl'][\CURLOPT_HEADERFUNCTION];
+
+            $headerFn($easy->handle, "HTTP/1.1 101 Switching Protocols\r\n");
+            $headerFn($easy->handle, "Upgrade: h2c\r\n");
+            $headerFn($easy->handle, "\r\n");
+
+            self::assertNull($easy->response, 'the response only follows the 101');
+            self::assertSame([], $statuses);
+
+            $headerFn($easy->handle, "HTTP/2 200 \r\n");
+            $headerFn($easy->handle, "\r\n");
+
+            self::assertNotNull($easy->response);
+            self::assertSame(200, $easy->response->getStatusCode());
+            self::assertSame([200], $statuses, 'on_headers fires for the HTTP/2 response only');
+        } finally {
+            if (\array_key_exists('handle', \get_object_vars($easy))) {
+                $factory->release($easy);
+            }
+        }
+    }
+
+    public function testIgnoresCleartextHttp2Upgrade101OfHttp3RequestThroughProxy(): void
+    {
+        self::requireHttp3TestConstants();
+
+        $previousVersionInfo = self::setCurlVersionInfo([
+            'version' => '7.88.0',
+            'features' => self::http3FeatureMask(true),
+        ]);
+
+        try {
+            $factory = new CurlFactory(1);
+            $easy = $factory->create(new Psr7\Request('GET', 'http://example.com', [], null, '3.0'), [
+                'proxy' => 'http://proxy.example.com:8080',
+            ]);
+
+            try {
+                self::receiveCurlHeaders($easy, [
+                    "HTTP/1.1 101 Switching Protocols\r\n",
+                    "Upgrade: h2c\r\n",
+                    "\r\n",
+                ]);
+
+                self::assertNull($easy->response, 'libcurl requests the upgrade for the HTTP/2 it falls back to');
+            } finally {
+                if (\array_key_exists('handle', \get_object_vars($easy))) {
+                    $factory->release($easy);
+                }
+            }
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+    }
+
+    /**
+     * @dataProvider withoutCleartextHttp2UpgradeProvider
+     */
+    public function testKeeps101OfH2cUpgradeThatLibcurlDoesNotRequest(string $uri, string $protocolVersion): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', $uri, [], null, $protocolVersion), []);
+
+        try {
+            self::receiveCurlHeaders($easy, [
+                "HTTP/1.1 101 Switching Protocols\r\n",
+                "Upgrade: h2c\r\n",
+                "\r\n",
+            ]);
+
+            self::assertNotNull($easy->response, '101 is kept as a response');
+            self::assertSame(101, $easy->response->getStatusCode());
+        } finally {
+            if (\array_key_exists('handle', \get_object_vars($easy))) {
+                $factory->release($easy);
+            }
+        }
+    }
+
+    public static function withoutCleartextHttp2UpgradeProvider(): iterable
+    {
+        yield 'HTTP/1.1 request' => ['http://example.com', '1.1'];
+        yield 'HTTPS request' => ['https://example.com', '2.0'];
+    }
+
     public function testUnfoldsResponseHeaderLines(): void
     {
         $factory = new CurlFactory(1);
@@ -8660,6 +8932,224 @@ class CurlFactoryTest extends TestCase
             self::assertSame(401, $e->getResponse()->getStatusCode());
             self::assertStringContainsString('The server issued an authentication challenge after the request body had already been sent', $e->getMessage());
         }
+    }
+
+    public static function unansweredRestartProvider(): iterable
+    {
+        yield 'nothing' => [[]];
+        yield 'a blank line' => [["\r\n"]];
+    }
+
+    /**
+     * @dataProvider unansweredRestartProvider
+     *
+     * @param list<string> $laterLines
+     */
+    public function testDoesNotReturnEarlierResponseWhenRestartedRequestGoesUnanswered(array $laterLines): void
+    {
+        $factory = new CurlFactory(1);
+        $stats = null;
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
+            },
+        ]);
+
+        $header = self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        $easy->handle = self::createRedirectedHandle();
+        foreach ($laterLines as $line) {
+            $header($easy->handle, $line);
+        }
+
+        try {
+            CurlFactory::finish(
+                static function (): void {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected TransferException');
+        } catch (TransferException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+            self::assertFalse($stats->hasResponse());
+        }
+    }
+
+    public function testDoesNotAttachEarlierResponseWhenRestartedRequestTimesOut(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        $easy->handle = self::createRedirectedHandle();
+        $easy->errno = \CURLE_OPERATION_TIMEOUTED;
+
+        $this->expectException(NetworkTimeoutException::class);
+        CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        )->wait();
+    }
+
+    /**
+     * End-to-end companion to
+     * testDoesNotAttachEarlierResponseWhenRestartedRequestTimesOut: libcurl
+     * answers the node server's digest challenge itself, and the request it
+     * sends again gets no response.
+     */
+    public function testDoesNotAttachChallengeWhenAuthenticatedRequestTimesOut(): void
+    {
+        Server::flush();
+        Server::enqueueRawByteParts([10000]);
+
+        $handler = new Handler\CurlHandler();
+        $stats = null;
+
+        try {
+            $handler(new Psr7\Request('GET', Server::$url.'secure/by-digest/qop-auth/'), [
+                'curl' => [
+                    \CURLOPT_HTTPAUTH => \CURLAUTH_DIGEST,
+                    \CURLOPT_USERPWD => 'me:test',
+                ],
+                'timeout' => 1,
+                'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                    $stats = $transferStats;
+                },
+            ])->wait();
+            self::fail('Expected NetworkTimeoutException');
+        } catch (NetworkTimeoutException $e) {
+            self::assertFalse($stats->hasResponse());
+        }
+
+        self::assertCount(1, Server::received(), 'The authenticated request should have passed the digest firewall');
+    }
+
+    public static function failedRewindAfterRestartProvider(): iterable
+    {
+        yield 'cURL error 65' => [65, null, null];
+        yield 'seek failure' => [\CURLE_ABORTED_BY_CALLBACK, new \RuntimeException('boom while seeking'), null];
+        yield 'seek timeout' => [\CURLE_ABORTED_BY_CALLBACK, null, new Psr7\Exception\TimeoutException('timed out while seeking')];
+    }
+
+    /**
+     * @dataProvider failedRewindAfterRestartProvider
+     */
+    public function testAttachesEarlierResponseWhenBodyRewindFailsAfterRestart(int $errno, ?\Throwable $rewindException, ?Psr7\Exception\TimeoutException $rewindTimeoutException): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), []);
+
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        $easy->handle = self::createRedirectedHandle();
+        $easy->errno = $errno;
+        $easy->bodyRewindException = $rewindException;
+        $easy->bodyRewindTimeoutException = $rewindTimeoutException;
+
+        try {
+            CurlFactory::finish(
+                static function (): void {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertSame(401, $e->getResponse()->getStatusCode());
+        }
+    }
+
+    public function testReturnsLaterResponseWhenRestartedRequestIsAnswered(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        $header = self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        $easy->handle = self::createRedirectedHandle();
+        $header($easy->handle, "HTTP/1.1 200 OK\r\n");
+        $header($easy->handle, "Content-Length: 0\r\n");
+        $header($easy->handle, "\r\n");
+
+        $response = CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        )->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testAttachesLaterResponseWhenOnHeadersRejectsItAfterRestart(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), [
+            'on_headers' => static function (ResponseInterface $response): void {
+                if ($response->getStatusCode() === 200) {
+                    throw new \RuntimeException('test');
+                }
+            },
+        ]);
+
+        $header = self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 401 Unauthorized\r\n",
+            "WWW-Authenticate: Negotiate\r\n",
+            "\r\n",
+        ]);
+        $easy->handle = self::createRedirectedHandle();
+        $header($easy->handle, "HTTP/1.1 200 OK\r\n");
+        self::assertSame(-1, $header($easy->handle, "\r\n"));
+        $easy->errno = \CURLE_WRITE_ERROR;
+
+        try {
+            CurlFactory::finish(
+                static function (): void {
+                },
+                $easy,
+                $factory
+            )->wait();
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertStringContainsString('An error was encountered during the on_headers event', $e->getMessage());
+            self::assertSame(200, $e->getResponse()->getStatusCode());
+        }
+    }
+
+    public function testReturnsResponseOfCustomHandleFactoryAfterRestart(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        // A custom handle factory's own header callback does not record the
+        // redirect time.
+        $easy->response = new Psr7\Response(200);
+        $easy->handle = self::createRedirectedHandle();
+
+        $response = CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        )->wait();
+
+        self::assertSame(200, $response->getStatusCode());
     }
 
     public function testDoesNotStartFreshHeaderBlockForIndentedHttpTrailerLine(): void

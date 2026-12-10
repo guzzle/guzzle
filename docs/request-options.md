@@ -1319,8 +1319,9 @@ Constant
 The callable accepts a `Psr\Http\Message\ResponseInterface` object and the
 corresponding `Psr\Http\Message\RequestInterface` object. Built-in handlers do
 not invoke it for interim informational responses such as `100 Continue` or `103
-Early Hints`. If an exception is thrown by the callable, then the promise
-associated with the response will be rejected with a
+Early Hints`, or for the `101` that answers libcurl's own upgrade of an HTTP/2
+request over `http://`. If an exception is thrown by the callable, then the
+promise associated with the response will be rejected with a
 `GuzzleHttp\Exception\ResponseException` that wraps the exception that was
 thrown.
 
