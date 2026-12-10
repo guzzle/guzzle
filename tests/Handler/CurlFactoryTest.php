@@ -7393,6 +7393,46 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testCleartextHttp2Upgrade101FollowedByRecvErrorIsNetworkException(): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $factory = new CurlFactory(1);
+        $request = new Psr7\Request('GET', Server::$url, [], null, '2.0');
+        $stats = null;
+        $easy = $factory->create($request, [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
+            },
+        ]);
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 101 Switching Protocols\r\n",
+            "Upgrade: h2c\r\n",
+            "\r\n",
+        ]);
+        self::assertNull($easy->response);
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        $promise = CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        );
+
+        try {
+            $promise->wait();
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
+            self::assertInstanceOf(NetworkExceptionInterface::class, $e);
+            self::assertNotInstanceOf(RequestExceptionInterface::class, $e);
+            self::assertSame($request, $e->getRequest());
+            self::assertFalse($stats->hasResponse());
+        }
+    }
+
     /**
      * @dataProvider curlNetworkErrorWithoutResponseProvider
      */
