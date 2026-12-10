@@ -24,7 +24,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Removed `Utils::headersFromLines()`, `Utils::normalizeHeaderKeys()`, `Utils::debugResource()`, and `Utils::normalizeProtocols()`
 
 
-## 8.7.0 - Upcoming
+## 8.7.0 - 2026-12-10
 
 ### Added
 
@@ -42,6 +42,8 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Redact the URL credentials in the cURL handlers' `on_stats` handler statistics
 - Stop the cURL handlers keeping an earlier response when the next never arrives
 - Stop treating the `101` of libcurl's cleartext HTTP/2 upgrade as the response
+- Redact the URL credentials in the stream handler's `debug` output
+- Fail `CurlMultiHandler` transfers in flight when a throwable interrupts them
 
 ### Fixed
 
@@ -49,6 +51,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Fix the stream handler returning an interim response as the final response
 - Stop reusing cURL connections after a 417 response to `Expect: 100-continue`
 - Stop reusing cURL connections when a 2xx response precedes the request body
+- Free `CurlHandler` transfers when a raw cURL callback throws
 
 
 ## 8.6.5 - 2026-12-09

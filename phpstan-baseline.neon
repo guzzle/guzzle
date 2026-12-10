@@ -25,6 +25,12 @@ parameters:
 			path: src/Handler/CurlHandler.php
 
 		-
+			message: '#^Comparison operation "\<" between int\<80000, 80599\> and 80600 is always true\.$#'
+			identifier: smaller.alwaysTrue
+			count: 1
+			path: src/Handler/CurlMultiHandler.php
+
+		-
 			message: '#^Access to constant Error on an unknown class StreamErrorMode\.$#'
 			identifier: class.notFound
 			count: 1

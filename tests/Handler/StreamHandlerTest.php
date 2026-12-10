@@ -4457,6 +4457,19 @@ class StreamHandlerTest extends TestCase
         self::assertTrue($called);
     }
 
+    public function testDebugAttributeRedactsRequestUriCredentials(): void
+    {
+        $this->queueRes();
+        $f = \fopen('php://temp', 'w+');
+        $handler = new StreamHandler();
+        $request = new Request('GET', (new Psr7\Uri(Server::$url.'?foo=bar'))->withUserInfo('user', 'secret'));
+        $handler($request, ['debug' => $f])->wait();
+        \fseek($f, 0);
+        $contents = \stream_get_contents($f);
+        self::assertStringContainsString('<GET http://***@127.0.0.1:8126/?foo=bar> [CONNECT]', $contents);
+        self::assertStringNotContainsString('secret', $contents);
+    }
+
     public function testEmitsProgressInformation(): void
     {
         $called = [];

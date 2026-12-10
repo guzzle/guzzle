@@ -689,6 +689,9 @@ are removed. An HTTP/1.x connection is not reused, because the upload on it can
 be unfinished. A raw `CURLOPT_HTTPAUTH` option keeps libcurl's replays, because
 answering a challenge needs them.
 
+Before PHP 8.6, a `CURLOPT_PREREQFUNCTION` callback that throws does not stop
+the request; return `CURL_PREREQFUNC_ABORT` to stop it.
+
 `CURLOPT_SSL_EC_CURVES` does not stop a TLS 1.2 handshake that uses no group;
 prefer the [`crypto_groups`](#crypto_groups) request option, which cannot be
 combined with it.

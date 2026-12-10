@@ -2216,7 +2216,7 @@ final class StreamHandler
         static $args = ['severity', 'message', 'message_code', 'bytes_transferred', 'bytes_max'];
 
         $value = DebugResource::from($value);
-        $ident = $request->getMethod().' '.$request->getUri()->withFragment('');
+        $ident = $request->getMethod().' '.Psr7\UriRedactor::redactUserInfo($request->getUri()->withFragment(''));
         self::addNotification(
             $params,
             static function (int $code, ...$passed) use ($ident, $value, $map, $args): void {

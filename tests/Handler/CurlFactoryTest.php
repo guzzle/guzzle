@@ -9726,6 +9726,73 @@ class CurlFactoryTest extends TestCase
         self::assertSame(['release', 'on_trailers', 'on_stats'], $events);
     }
 
+    public function testReleasesHandleWhenRawCallbackThrows(): void
+    {
+        if (!\defined('CURLOPT_PREREQFUNCTION')) {
+            self::markTestSkipped('CURLOPT_PREREQFUNCTION is not available.');
+        }
+
+        $option = (int) \constant('CURLOPT_PREREQFUNCTION');
+
+        Server::flush();
+        $events = [];
+        $sentinel = new \RuntimeException('prereq failed');
+        $handler = new Handler\CurlHandler(['handle_factory' => self::recordingHandleFactory($events)]);
+
+        try {
+            $handler(new Psr7\Request('GET', Server::$url), [
+                'curl' => [
+                    $option => static function () use (&$events, $sentinel): int {
+                        $events[] = 'prereq';
+                        throw $sentinel;
+                    },
+                ],
+            ]);
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame($sentinel, $e);
+        }
+
+        self::assertSame(['prereq', 'release'], $events);
+    }
+
+    public function testDiscardsHandleWhenRawCallbackThrows(): void
+    {
+        if (!\defined('CURLOPT_PREREQFUNCTION')) {
+            self::markTestSkipped('CURLOPT_PREREQFUNCTION is not available.');
+        }
+
+        $option = (int) \constant('CURLOPT_PREREQFUNCTION');
+
+        Server::flush();
+        $sentinel = new \Error('prereq failed');
+        $factory = new CurlFactory(3);
+        $handler = new Handler\CurlHandler(['handle_factory' => $factory]);
+
+        try {
+            $handler(new Psr7\Request('GET', Server::$url), [
+                'curl' => [
+                    $option => static function () use ($sentinel): int {
+                        throw $sentinel;
+                    },
+                ],
+            ]);
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($sentinel, $e);
+        }
+
+        self::assertArrayNotHasKey($option, $_SERVER['_curl']);
+        self::assertCount(0, self::readIdleHandles($factory));
+
+        Server::enqueue([
+            new Psr7\Response(200, [], 'abc 123'),
+        ]);
+        $response = $handler(new Psr7\Request('GET', Server::$url), [])->wait();
+        self::assertSame(200, $response->getStatusCode());
+        self::assertCount(1, self::readIdleHandles($factory));
+    }
+
     public function testReleasesHandleWhenOnStatsThrowsOnSuccessfulTransfer(): void
     {
         Server::flush();
