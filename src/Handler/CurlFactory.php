@@ -2977,7 +2977,11 @@ class CurlFactory implements CurlFactoryInterface
                     // still be waiting for the request body on it.
                     curl_setopt($easy->handle, \CURLOPT_FORBID_REUSE, true);
                 }
-                $status = $easy->response !== null ? $easy->response->getStatusCode() : 0;
+                // libcurl can give up an HTTP/2 stream and resend on HTTP/1.1
+                // without a final response; that stream's 100 does not count.
+                $status = $easy->response !== null && \version_compare($easy->response->getProtocolVersion(), '2', '<')
+                    ? $easy->response->getStatusCode()
+                    : 0;
                 $continueReceived = $status === 100 || ($continueReceived && $status > 101 && $status < 200);
                 if ($onHeaders !== null) {
                     try {

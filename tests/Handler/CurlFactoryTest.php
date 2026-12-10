@@ -6173,6 +6173,7 @@ class CurlFactoryTest extends TestCase
         yield 'at once' => [["HTTP/1.1 200 OK\r\n", "\r\n"]];
         yield 'another 2xx status' => [["HTTP/1.1 204 No Content\r\n", "\r\n"]];
         yield 'after another interim response' => [["HTTP/1.1 103 Early Hints\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"]];
+        yield 'after a 100 response to an attempt refused on HTTP/2' => [["HTTP/2 100 \r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"]];
         yield 'after a 100 response to an earlier attempt' => [["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 401 Unauthorized\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"]];
     }
 
