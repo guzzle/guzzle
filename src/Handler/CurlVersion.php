@@ -58,6 +58,12 @@ final class CurlVersion
 
     private const HANDLE_REUSE_AFTER_REWIND_RESTORED = '8.16.0';
 
+    // libcurl before 8.18.0 ends the transfer at a 2xx response that arrives
+    // while it waits for 100 Continue, and keeps the connection with the
+    // request body unsent; from 8.18.0 it sends the body after its wait (curl
+    // commit 24b36fd).
+    private const SUCCESS_BEFORE_REQUEST_BODY_REUSE_VERSION = '8.18.0';
+
     // CURL_HTTP_VERSION_2_PRIOR_KNOWLEDGE restricts the ALPN offer to h2 only
     // since libcurl 8.10.0, and connection reuse matching stopped handing
     // lower-version connections to prior-knowledge transfers in 8.14.0; below
@@ -215,6 +221,14 @@ final class CurlVersion
         return null !== $version
             && (version_compare($version, self::HANDLE_REUSE_AFTER_REWIND_REGRESSION, '<')
                 || version_compare($version, self::HANDLE_REUSE_AFTER_REWIND_RESTORED, '>='));
+    }
+
+    public static function supportsConnectionReuseAfterSuccessBeforeRequestBody(): bool
+    {
+        $version = self::get();
+
+        return null !== $version
+            && version_compare($version, self::SUCCESS_BEFORE_REQUEST_BODY_REUSE_VERSION, '>=');
     }
 
     public static function supportsRequiredHttp2Multiplex(): bool

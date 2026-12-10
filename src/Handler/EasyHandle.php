@@ -59,6 +59,11 @@ final class EasyHandle
     public bool $requestsHttp2Upgrade = false;
 
     /**
+     * @var bool Whether this handle was configured to send a request body
+     */
+    public bool $sendsBody = false;
+
+    /**
      * @var bool Whether processMessages() settled the deferred promise, which
      *           a rewind retry settles with a still-pending promise
      */
