@@ -1163,6 +1163,13 @@ final class CurlMultiHandler
 
         try {
             return \curl_multi_exec($this->getMultiHandle(), $this->active);
+        } catch (\Throwable $e) {
+            // PHP 8.6 aborts the transfers whose callbacks it skipped.
+            if (\PHP_VERSION_ID < 80600) {
+                $this->failInterruptedTransfers($e);
+            }
+
+            throw $e;
         } finally {
             --$this->multiExecDepth;
             $this->finishDeferredWork();
@@ -1319,6 +1326,46 @@ final class CurlMultiHandler
         }
 
         return $failure;
+    }
+
+    /**
+     * Fails the transfers that were running when a throwable left
+     * curl_multi_exec(): PHP runs none of their callbacks while it is
+     * pending, and before 8.6 can tell libcurl that they handled the data
+     * (https://github.com/php/php-src/pull/22745).
+     */
+    private function failInterruptedTransfers(\Throwable $previous): void
+    {
+        $entries = [];
+
+        foreach ($this->handles as $id => $entry) {
+            if (empty($entry['attached'])) {
+                continue;
+            }
+
+            unset($this->handles[$id]);
+            $this->deferredCancels[$id] = ['easy' => $entry['easy'], 'attached' => true];
+            $entries[] = $entry;
+        }
+
+        // Queued so that a wait the throwable interrupts can still reject
+        // its own promise with the throwable itself.
+        P\Utils::queue()->add(static function () use ($entries, $previous): void {
+            $message = 'A throwable interrupted the cURL multi handler before it finished the transfer; PHP skips cURL callbacks while a throwable is pending.';
+
+            foreach ($entries as $entry) {
+                if (!P\State::isPending($entry['deferred'])) {
+                    continue;
+                }
+
+                $response = $entry['easy']->response;
+                $failure = $response !== null
+                    ? new ResponseException($message, $entry['easy']->request, $response, $previous)
+                    : new RequestException($message, $entry['easy']->request, 0, $previous);
+
+                $entry['deferred']->reject($failure);
+            }
+        });
     }
 
     private function disposeEasyHandle(

@@ -336,6 +336,59 @@ class CurlMultiHandlerTest extends TestCase
         }
     }
 
+    public function testThrowableLeavingMultiExecFailsTransfersInFlight(): void
+    {
+        if (!\defined('CURLOPT_PREREQFUNCTION')) {
+            self::markTestSkipped('CURLOPT_PREREQFUNCTION is not available.');
+        }
+
+        if (\PHP_VERSION_ID >= 80600) {
+            self::markTestSkipped('PHP 8.6 aborts the transfers whose callbacks it skipped.');
+        }
+
+        $option = (int) \constant('CURLOPT_PREREQFUNCTION');
+
+        Server::flush();
+
+        $handler = new CurlMultiHandler();
+        $sibling = $handler(new Request('GET', Server::$url.'guzzle-server/read-timeout'), []);
+        $delayed = $handler(new Request('GET', Server::$url), ['delay' => 10000]);
+        $failure = new \Error('prereq failed');
+
+        try {
+            self::driveUntilActiveTransferCount($handler, 1);
+
+            $target = $handler(new Request('GET', Server::$url), [
+                'curl' => [
+                    $option => static function () use ($failure): int {
+                        throw $failure;
+                    },
+                ],
+            ]);
+            $reason = null;
+            $target->otherwise(static function (\Throwable $e) use (&$reason): void {
+                $reason = $e;
+            })->wait();
+
+            self::assertSame($failure, $reason);
+            self::assertTrue(P\State::isRejected($sibling));
+            self::assertTrue(P\State::isPending($delayed));
+            self::assertCount(1, self::readMultiProperty($handler, 'handles'));
+            self::driveUntilActiveTransferCount($handler, 0);
+
+            try {
+                $sibling->wait();
+                self::fail('Expected the interrupted transfer to reject.');
+            } catch (RequestException $e) {
+                self::assertSame('A throwable interrupted the cURL multi handler before it finished the transfer; PHP skips cURL callbacks while a throwable is pending.', $e->getMessage());
+                self::assertSame($failure, $e->getPrevious());
+            }
+        } finally {
+            $handler->close();
+            Server::flush();
+        }
+    }
+
     public function testDelayedSynchronousWaitIsNotBoundToSiblingSelectTimeout(): void
     {
         Server::flush();
