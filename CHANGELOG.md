@@ -12,6 +12,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Redact the URL password in the cURL handlers' exception handler context
 - Stop reporting interim and proxy CONNECT responses for failed cURL transfers
 - Redact the URL password in the cURL handlers' `on_stats` handler statistics
+- Redact the URL password in the stream handler's `debug` output
 
 ### Fixed
 
