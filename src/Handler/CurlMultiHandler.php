@@ -1160,19 +1160,30 @@ final class CurlMultiHandler
     private function executeMulti(): int
     {
         ++$this->multiExecDepth;
+        $reject = null;
 
         try {
             return \curl_multi_exec($this->getMultiHandle(), $this->active);
         } catch (\Throwable $e) {
             // PHP 8.6 aborts the transfers whose callbacks it skipped.
             if (\PHP_VERSION_ID < 80600) {
-                $this->failInterruptedTransfers($e);
+                $reject = $this->cancelInterruptedTransfers($e);
             }
 
             throw $e;
         } finally {
             --$this->multiExecDepth;
-            $this->finishDeferredWork();
+
+            try {
+                $this->finishDeferredWork();
+            } finally {
+                if ($reject !== null) {
+                    // Queued so that a wait the throwable interrupts rejects
+                    // its own promise with it first, and only after the cleanup
+                    // above, whose removals can run the queue.
+                    P\Utils::queue()->add($reject);
+                }
+            }
         }
     }
 
@@ -1329,12 +1340,14 @@ final class CurlMultiHandler
     }
 
     /**
-     * Fails the transfers that were running when a throwable left
-     * curl_multi_exec(): PHP runs none of their callbacks while it is
-     * pending, and before 8.6 can tell libcurl that they handled the data
+     * Cancels the transfers that were running when a throwable left
+     * curl_multi_exec(): PHP runs none of their callbacks while it is pending,
+     * and before 8.6 can tell libcurl that they handled the data
      * (https://github.com/php/php-src/pull/22745).
+     *
+     * @return Closure(): void Rejects their promises, for the caller to queue
      */
-    private function failInterruptedTransfers(\Throwable $previous): void
+    private function cancelInterruptedTransfers(\Throwable $previous): Closure
     {
         $entries = [];
 
@@ -1348,9 +1361,7 @@ final class CurlMultiHandler
             $entries[] = $entry;
         }
 
-        // Queued so that a wait the throwable interrupts can still reject
-        // its own promise with the throwable itself.
-        P\Utils::queue()->add(static function () use ($entries, $previous): void {
+        return static function () use ($entries, $previous): void {
             $message = 'A throwable interrupted the cURL multi handler before it finished the transfer; PHP skips cURL callbacks while a throwable is pending.';
 
             foreach ($entries as $entry) {
@@ -1365,7 +1376,7 @@ final class CurlMultiHandler
 
                 $entry['deferred']->reject($failure);
             }
-        });
+        };
     }
 
     private function disposeEasyHandle(
