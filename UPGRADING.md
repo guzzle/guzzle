@@ -886,9 +886,7 @@ unaffected.
 The built-in handlers invoke `on_headers` for the final response headers and for
 `101 Switching Protocols`, except the `101` that answers libcurl's own upgrade
 of an HTTP/2 request over `http://`, but not for other informational `1xx`
-responses such as `100 Continue` or `103 Early Hints`. Guzzle does not expose a
-separate Early Hints API; a dedicated interim-response hook may be added in a
-future minor release.
+responses such as `100 Continue` or `103 Early Hints`.
 
 #### No-Content Response Bodies
 
