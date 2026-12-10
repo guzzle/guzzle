@@ -3,7 +3,7 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
-## 7.18.0 - Upcoming
+## 7.18.0 - 2026-12-10
 
 ### Changed
 
