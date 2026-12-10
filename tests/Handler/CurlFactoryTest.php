@@ -6719,6 +6719,35 @@ class CurlFactoryTest extends TestCase
         $promise->wait(true);
     }
 
+    public function testRetriesFailedRewindAfterCleartextHttp2Upgrade101(): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $handlerCalled = false;
+        $handler = static function () use (&$handlerCalled): P\PromiseInterface {
+            $handlerCalled = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test', '2.0'), []);
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 101 Switching Protocols\r\n",
+            "Upgrade: h2c\r\n",
+            "\r\n",
+        ]);
+        // Simulate libcurl failing to rewind (errno 65) when it restarts the
+        // request after the upgrade.
+        $easy->errno = 65;
+
+        $response = CurlFactory::finish($handler, $easy, $factory)->wait();
+
+        self::assertTrue($handlerCalled, 'The request should have been retried');
+        self::assertSame(200, $response->getStatusCode());
+    }
+
     /**
      * Companion boundary to the errno-65 retry tests: when the failed rewind
      * was demanded by a challenge response, re-issuing the identical request
@@ -7361,6 +7390,46 @@ class CurlFactoryTest extends TestCase
             self::assertInstanceOf(NetworkExceptionInterface::class, $e);
             self::assertNotInstanceOf(RequestExceptionInterface::class, $e);
             self::assertSame($request, $e->getRequest());
+        }
+    }
+
+    public function testCleartextHttp2Upgrade101FollowedByRecvErrorIsNetworkException(): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $factory = new CurlFactory(1);
+        $request = new Psr7\Request('GET', Server::$url, [], null, '2.0');
+        $stats = null;
+        $easy = $factory->create($request, [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
+            },
+        ]);
+        self::receiveCurlHeaders($easy, [
+            "HTTP/1.1 101 Switching Protocols\r\n",
+            "Upgrade: h2c\r\n",
+            "\r\n",
+        ]);
+        self::assertNull($easy->response);
+        $easy->errno = \CURLE_RECV_ERROR;
+
+        $promise = CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        );
+
+        try {
+            $promise->wait();
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
+            self::assertInstanceOf(NetworkExceptionInterface::class, $e);
+            self::assertNotInstanceOf(RequestExceptionInterface::class, $e);
+            self::assertSame($request, $e->getRequest());
+            self::assertFalse($stats->hasResponse());
         }
     }
 
@@ -8505,6 +8574,111 @@ class CurlFactoryTest extends TestCase
                 $factory->release($easy);
             }
         }
+    }
+
+    public function testIgnoresCleartextHttp2Upgrade101AndInvokesOnHeadersForTheResponse(): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $factory = new CurlFactory(1);
+        $statuses = [];
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url, [], null, '2.0'), [
+            'on_headers' => static function (ResponseInterface $response) use (&$statuses): void {
+                $statuses[] = $response->getStatusCode();
+            },
+        ]);
+
+        try {
+            /** @var callable $headerFn */
+            $headerFn = $_SERVER['_curl'][\CURLOPT_HEADERFUNCTION];
+
+            $headerFn($easy->handle, "HTTP/1.1 101 Switching Protocols\r\n");
+            $headerFn($easy->handle, "Upgrade: h2c\r\n");
+            $headerFn($easy->handle, "\r\n");
+
+            self::assertNull($easy->response, 'the response only follows the 101');
+            self::assertSame([], $statuses);
+
+            $headerFn($easy->handle, "HTTP/2 200 \r\n");
+            $headerFn($easy->handle, "\r\n");
+
+            self::assertNotNull($easy->response);
+            self::assertSame(200, $easy->response->getStatusCode());
+            self::assertSame([200], $statuses, 'on_headers fires for the HTTP/2 response only');
+        } finally {
+            if (\array_key_exists('handle', \get_object_vars($easy))) {
+                $factory->release($easy);
+            }
+        }
+    }
+
+    public function testIgnoresCleartextHttp2Upgrade101OfHttp3RequestThroughProxy(): void
+    {
+        self::requireHttp3TestConstants();
+
+        $previousVersionInfo = self::setCurlVersionInfo([
+            'version' => '7.88.0',
+            'features' => self::http3FeatureMask(true),
+        ]);
+
+        try {
+            $factory = new CurlFactory(1);
+            $easy = $factory->create(new Psr7\Request('GET', 'http://example.com', [], null, '3.0'), [
+                'proxy' => 'http://proxy.example.com:8080',
+            ]);
+
+            try {
+                self::receiveCurlHeaders($easy, [
+                    "HTTP/1.1 101 Switching Protocols\r\n",
+                    "Upgrade: h2c\r\n",
+                    "\r\n",
+                ]);
+
+                self::assertNull($easy->response, 'libcurl requests the upgrade for the HTTP/2 it falls back to');
+            } finally {
+                if (\array_key_exists('handle', \get_object_vars($easy))) {
+                    $factory->release($easy);
+                }
+            }
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+    }
+
+    /**
+     * @dataProvider withoutCleartextHttp2UpgradeProvider
+     */
+    public function testKeeps101OfH2cUpgradeThatLibcurlDoesNotRequest(string $uri, string $protocolVersion): void
+    {
+        if (!CurlVersion::supportsHttp2()) {
+            self::markTestSkipped('HTTP/2 support is unavailable.');
+        }
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', $uri, [], null, $protocolVersion), []);
+
+        try {
+            self::receiveCurlHeaders($easy, [
+                "HTTP/1.1 101 Switching Protocols\r\n",
+                "Upgrade: h2c\r\n",
+                "\r\n",
+            ]);
+
+            self::assertNotNull($easy->response, '101 is kept as a response');
+            self::assertSame(101, $easy->response->getStatusCode());
+        } finally {
+            if (\array_key_exists('handle', \get_object_vars($easy))) {
+                $factory->release($easy);
+            }
+        }
+    }
+
+    public static function withoutCleartextHttp2UpgradeProvider(): iterable
+    {
+        yield 'HTTP/1.1 request' => ['http://example.com', '1.1'];
+        yield 'HTTPS request' => ['https://example.com', '2.0'];
     }
 
     public function testUnfoldsResponseHeaderLines(): void

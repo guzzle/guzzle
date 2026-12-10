@@ -452,7 +452,8 @@ Guzzle now reports a no-response failure such as `NetworkException` instead of a
 previously caught this path with `RequestException` or
 `RequestExceptionInterface` should catch `NetworkExceptionInterface` or
 `TransferException` instead. `101 Switching Protocols` is unchanged and is still
-surfaced as a response.
+surfaced as a response, except the `101` that answers libcurl's own upgrade of
+an HTTP/2 request over `http://`.
 
 The built-in cURL and stream handlers now reject a response that has a space or
 tab between a header name and the colon, such as `X-Foo : bar`, and raise
@@ -719,10 +720,11 @@ values are still honoured, and requests sent directly through a client are
 unaffected.
 
 The built-in handlers invoke `on_headers` for the final response headers and for
-`101 Switching Protocols`, but not for other informational `1xx` responses such
-as `100 Continue` or `103 Early Hints`. Guzzle does not expose a separate Early
-Hints API; a dedicated interim-response hook may be added in a future minor
-release.
+`101 Switching Protocols`, except the `101` that answers libcurl's own upgrade
+of an HTTP/2 request over `http://`, but not for other informational `1xx`
+responses such as `100 Continue` or `103 Early Hints`. Guzzle does not expose a
+separate Early Hints API; a dedicated interim-response hook may be added in a
+future minor release.
 
 #### No-Content Response Bodies
 

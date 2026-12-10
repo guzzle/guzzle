@@ -76,6 +76,47 @@ class EasyHandleTest extends TestCase
         self::assertSame(101, $easy->response->getStatusCode());
     }
 
+    public function testCreateResponseIgnores101OfCleartextHttp2Upgrade(): void
+    {
+        foreach (['Upgrade: h2c', 'upgrade: H2C'] as $upgrade) {
+            $easy = self::createEasyHandle();
+            $easy->requestsHttp2Upgrade = true;
+            $easy->sink = Psr7\Utils::streamFor('');
+            $easy->headers = ['HTTP/1.1 101 Switching Protocols', 'Connection: Upgrade', $upgrade];
+
+            $easy->createResponse();
+
+            self::assertNull($easy->response, 'the response only follows the 101 of the upgrade that libcurl requests');
+        }
+    }
+
+    public function testCreateResponsePreserves101OfOtherUpgradeForCleartextHttp2Request(): void
+    {
+        foreach ([['Connection: Upgrade', 'Upgrade: websocket'], []] as $fields) {
+            $easy = self::createEasyHandle();
+            $easy->requestsHttp2Upgrade = true;
+            $easy->sink = Psr7\Utils::streamFor('');
+            $easy->headers = \array_merge(['HTTP/1.1 101 Switching Protocols'], $fields);
+
+            $easy->createResponse();
+
+            self::assertNotNull($easy->response, 'a 101 that does not switch to h2c is terminal');
+            self::assertSame(101, $easy->response->getStatusCode());
+        }
+    }
+
+    public function testCreateResponsePreserves101OfH2cUpgradeThatLibcurlDidNotRequest(): void
+    {
+        $easy = self::createEasyHandle();
+        $easy->sink = Psr7\Utils::streamFor('');
+        $easy->headers = ['HTTP/1.1 101 Switching Protocols', 'Connection: Upgrade', 'Upgrade: h2c'];
+
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response, 'libcurl requests no upgrade for this handle, so the 101 is terminal');
+        self::assertSame(101, $easy->response->getStatusCode());
+    }
+
     public function testInvalidResponseFramingSkipsDecodedHeaderRewrites(): void
     {
         $easy = self::createEasyHandle();

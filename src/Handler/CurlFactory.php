@@ -380,6 +380,9 @@ final class CurlFactory implements CurlFactoryInterface
             $easy->usesPipewait = !empty($conf[(int) \constant('CURLOPT_PIPEWAIT')]);
         }
 
+        $easy->requestsHttp2Upgrade = $conf[\CURLOPT_HTTP_VERSION] === \CURL_HTTP_VERSION_2_0
+            && 'http' === $request->getUri()->getScheme();
+
         $handle = $this->handles ? \array_pop($this->handles) : \curl_init();
         if (false === $handle) {
             throw new RequestException('Can not initialize cURL handle.', $request);
