@@ -169,6 +169,23 @@ class CurlVersionTest extends TestCase
         }
     }
 
+    public function testSupportsConnectionReuseAfterSuccessBeforeRequestBodyUsesSafeVersion(): void
+    {
+        $previous = self::setCurlVersionInfo(['version' => '8.17.0', 'features' => 0]);
+
+        try {
+            self::assertFalse(CurlVersion::supportsConnectionReuseAfterSuccessBeforeRequestBody());
+
+            self::setCurlVersionInfo(['version' => '8.18.0', 'features' => 0]);
+            self::assertTrue(CurlVersion::supportsConnectionReuseAfterSuccessBeforeRequestBody());
+
+            self::setCurlVersionInfo(false);
+            self::assertFalse(CurlVersion::supportsConnectionReuseAfterSuccessBeforeRequestBody());
+        } finally {
+            self::setCurlVersionInfo($previous);
+        }
+    }
+
     public function testSupportsConnectionCapsUsesMinimumVersion(): void
     {
         if (!\defined('CURLMOPT_MAX_HOST_CONNECTIONS') || !\defined('CURLMOPT_MAX_TOTAL_CONNECTIONS')) {

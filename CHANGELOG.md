@@ -21,6 +21,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Fix the cURL handlers returning a proxy's CONNECT response as the result
 - Stop reusing cURL connections after a 417 response to `Expect: 100-continue`
 - Fix crashes and hangs when a cURL multi handler is destroyed mid-transfer
+- Stop reusing cURL connections when a 2xx response precedes the request body
 
 
 ## 7.17.5 - 2026-12-09

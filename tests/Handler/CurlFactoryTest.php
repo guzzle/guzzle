@@ -183,13 +183,19 @@ class CurlFactoryTest extends TestCase
         ]);
         $factory = new CurlFactory(1);
         $easy = null;
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.17.0', 'features' => 0]);
 
         try {
-            $easy = $factory->create(new Psr7\Request('HEAD', Server::$url, [], $body), []);
+            $easy = $factory->create(new Psr7\Request('HEAD', Server::$url, ['Expect' => '100-Continue'], $body), []);
 
             self::assertTrue($_SERVER['_curl'][\CURLOPT_NOBODY]);
             self::assertArrayNotHasKey(\CURLOPT_CUSTOMREQUEST, $_SERVER['_curl']);
+
+            self::receiveCurlHeaders($easy, ["HTTP/1.1 200 OK\r\n", "\r\n"]);
+
+            self::assertArrayNotHasKey(\CURLOPT_FORBID_REUSE, $_SERVER['_curl']);
         } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
             if ($easy !== null) {
                 $factory->release($easy);
             }
@@ -6130,8 +6136,14 @@ class CurlFactoryTest extends TestCase
     {
         $factory = new CurlFactory(1);
         $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+        // Unlike the 2xx case, the 417 does not depend on the libcurl version.
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.18.0', 'features' => 0]);
 
-        self::receiveCurlHeaders($easy, ["HTTP/1.1 417 Expectation Failed\r\n", "\r\n"]);
+        try {
+            self::receiveCurlHeaders($easy, ["HTTP/1.1 417 Expectation Failed\r\n", "\r\n"]);
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
 
         self::assertTrue($_SERVER['_curl'][\CURLOPT_FORBID_REUSE]);
     }
@@ -6152,6 +6164,65 @@ class CurlFactoryTest extends TestCase
         $easy = $factory->create(new Psr7\Request('PUT', Server::$url, $headers, 'test'), []);
 
         self::receiveCurlHeaders($easy, [$statusLine, "\r\n"]);
+
+        self::assertArrayNotHasKey(\CURLOPT_FORBID_REUSE, $_SERVER['_curl']);
+    }
+
+    public static function successBeforeRequestBodyProvider(): iterable
+    {
+        yield 'at once' => [["HTTP/1.1 200 OK\r\n", "\r\n"]];
+        yield 'another 2xx status' => [["HTTP/1.1 204 No Content\r\n", "\r\n"]];
+        yield 'after another interim response' => [["HTTP/1.1 103 Early Hints\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"]];
+        yield 'after a 100 response to an attempt refused on HTTP/2' => [["HTTP/2 100 \r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"]];
+        yield 'after a 100 response to an earlier attempt' => [["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 401 Unauthorized\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"]];
+    }
+
+    /**
+     * @dataProvider successBeforeRequestBodyProvider
+     */
+    public function testForbidsConnectionReuseAfterSuccessBeforeRequestBody(array $headers)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.17.0', 'features' => 0]);
+
+        try {
+            self::receiveCurlHeaders($easy, $headers);
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+
+        self::assertTrue($_SERVER['_curl'][\CURLOPT_FORBID_REUSE]);
+    }
+
+    public static function reusableConnectionSuccessProvider(): iterable
+    {
+        yield 'a protocol switch' => ['8.17.0', [], 'test', ["HTTP/1.1 101 Switching Protocols\r\n", "\r\n"], []];
+        yield 'an error response' => ['8.17.0', [], 'test', ["HTTP/1.1 401 Unauthorized\r\n", "\r\n"], []];
+        yield 'libcurl that sends the request body' => ['8.18.0', [], 'test', ["HTTP/1.1 200 OK\r\n", "\r\n"], []];
+        yield 'after a 100 response' => ['8.17.0', [], 'test', ["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"], []];
+        yield 'after a 100 response and another interim response' => ['8.17.0', [], 'test', ["HTTP/1.1 100 Continue\r\n", "\r\n", "HTTP/1.1 103 Early Hints\r\n", "\r\n", "HTTP/1.1 200 OK\r\n", "\r\n"], []];
+        yield 'proxy CONNECT reply' => ['8.17.0', ['proxy' => 'http://bar.com'], 'test', ["HTTP/1.1 200 Connection established\r\n", "\r\n"], []];
+        yield 'no request body' => ['8.17.0', [], '', ["HTTP/1.1 200 OK\r\n", "\r\n"], []];
+        yield 'request body sent' => ['8.17.0', [], 'test', ["HTTP/1.1 200 OK\r\n", "\r\n"], [\CURLINFO_SIZE_UPLOAD => 4.0]];
+    }
+
+    /**
+     * @dataProvider reusableConnectionSuccessProvider
+     */
+    public function testKeepsConnectionReuseAfterSuccess(string $version, array $options, string $body, array $headers, array $info)
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], $body), $options);
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => $version, 'features' => 0]);
+        $_SERVER['curl_getinfo'] = $info;
+
+        try {
+            self::receiveCurlHeaders($easy, $headers);
+        } finally {
+            unset($_SERVER['curl_getinfo']);
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
 
         self::assertArrayNotHasKey(\CURLOPT_FORBID_REUSE, $_SERVER['_curl']);
     }

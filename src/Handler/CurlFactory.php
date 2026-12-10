@@ -1152,6 +1152,34 @@ class CurlFactory implements CurlFactoryInterface
     }
 
     /**
+     * Whether the response can leave the request body announced with Expect:
+     * 100-continue unsent on a connection that libcurl keeps: a 417, or, on
+     * libcurl that ends the transfer there, a 2xx that arrives while libcurl
+     * waits for the 100 response.
+     */
+    private static function leavesRequestBodyUnsent(EasyHandle $easy, bool $continueReceived): bool
+    {
+        if (
+            $easy->response === null
+            || \version_compare($easy->response->getProtocolVersion(), '2', '>=')
+            || !Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue')
+        ) {
+            return false;
+        }
+
+        $status = $easy->response->getStatusCode();
+
+        return $status === 417
+            || ($status >= 200
+                && $status < 300
+                && !CurlVersion::supportsConnectionReuseAfterSuccessBeforeRequestBody()
+                && !$continueReceived
+                && self::hasFinalResponse($easy)
+                && $easy->sendsBody
+                && curl_getinfo($easy->handle, \CURLINFO_SIZE_UPLOAD) === 0.0);
+    }
+
+    /**
      * Whether the handle holds the server's final response, rather than an
      * interim response or a proxy's reply to CONNECT.
      */
@@ -2349,6 +2377,7 @@ class CurlFactory implements CurlFactoryInterface
         $size = $request->hasHeader('Content-Length')
             ? (int) $request->getHeaderLine('Content-Length')
             : null;
+        $easy->sendsBody = true;
 
         // Send the body as a string if the size is less than 1MB OR if the
         // [curl][body_as_string] request value is set.
@@ -2909,6 +2938,7 @@ class CurlFactory implements CurlFactoryInterface
         }
 
         $startingResponse = false;
+        $continueReceived = false;
         $collectingTrailers = false;
         $retainTrailers = isset($easy->options['on_trailers']);
 
@@ -2916,6 +2946,7 @@ class CurlFactory implements CurlFactoryInterface
             $onHeaders,
             $easy,
             &$startingResponse,
+            &$continueReceived,
             &$collectingTrailers,
             $retainTrailers
         ) {
@@ -2941,16 +2972,17 @@ class CurlFactory implements CurlFactoryInterface
 
                     return -1;
                 }
-                if (
-                    $easy->response !== null
-                    && $easy->response->getStatusCode() === 417
-                    && \version_compare($easy->response->getProtocolVersion(), '2', '<')
-                    && Psr7\Utils::caselessContains($easy->request->getHeaderLine('Expect'), '100-continue')
-                ) {
-                    // libcurl keeps the connection for its replay although the
-                    // server can still be waiting for the request body on it.
+                if (self::leavesRequestBodyUnsent($easy, $continueReceived)) {
+                    // libcurl keeps the connection although the server can
+                    // still be waiting for the request body on it.
                     curl_setopt($easy->handle, \CURLOPT_FORBID_REUSE, true);
                 }
+                // libcurl can give up an HTTP/2 stream and resend on HTTP/1.1
+                // without a final response; that stream's 100 does not count.
+                $status = $easy->response !== null && \version_compare($easy->response->getProtocolVersion(), '2', '<')
+                    ? $easy->response->getStatusCode()
+                    : 0;
+                $continueReceived = $status === 100 || ($continueReceived && $status > 101 && $status < 200);
                 if ($onHeaders !== null) {
                     try {
                         $onHeaders($easy->response);
