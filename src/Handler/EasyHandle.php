@@ -97,6 +97,11 @@ final class EasyHandle
     public int $errno = 0;
 
     /**
+     * @var bool Whether a throwable escaped curl_exec() during the transfer
+     */
+    public bool $interrupted = false;
+
+    /**
      * @var string|null Effective CURLOPT_PROXY value the handle was created with (if any)
      */
     public ?string $effectiveProxy = null;
