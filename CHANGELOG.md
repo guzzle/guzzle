@@ -22,6 +22,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the cURL handlers keeping an earlier response when the next never arrives
 - Stop treating the `101` of libcurl's cleartext HTTP/2 upgrade as the response
 - Redact the URL credentials in the stream handler's `debug` output
+- Fail `CurlMultiHandler` transfers in flight when a throwable interrupts them
 
 ### Fixed
 

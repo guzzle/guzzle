@@ -336,6 +336,68 @@ class CurlMultiHandlerTest extends TestCase
         }
     }
 
+    public function testThrowableLeavingMultiExecFailsTransfersInFlight(): void
+    {
+        if (\PHP_VERSION_ID >= 80600) {
+            self::markTestSkipped('PHP 8.6 aborts the transfers whose callbacks it skipped.');
+        }
+
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+
+        $handler = new CurlMultiHandler();
+        $drained = false;
+        $sibling = $handler(new Request('GET', Server::$url.'guzzle-server/read-timeout'), [
+            'progress' => static function () use ($handler, &$drained): void {
+                if (self::readMultiProperty($handler, 'finishingDeferredWork')) {
+                    // Final update while the interrupted transfers are
+                    // removed: run the promise queue before the wait has
+                    // rejected its own promise.
+                    $drained = true;
+                    $handler->tick();
+                }
+            },
+        ]);
+        $delayed = $handler(new Request('GET', Server::$url), ['delay' => 10000]);
+        $failure = new \Error('callback failed');
+
+        try {
+            self::driveUntilActiveTransferCount($handler, 1);
+
+            // The "curl" option allows a raw callback from PHP 8.4 only, so
+            // one is set on the handle.
+            $target = $handler(new Request('GET', Server::$url), []);
+            $handles = self::readMultiProperty($handler, 'handles');
+            \curl_setopt(\end($handles)['easy']->handle, \CURLOPT_HEADERFUNCTION, static function () use ($failure): int {
+                throw $failure;
+            });
+            $reason = $target->otherwise(static function (\Throwable $e): \Throwable {
+                return $e;
+            })->wait();
+
+            self::assertSame($failure, $reason);
+            self::assertTrue(P\State::isRejected($sibling));
+            self::assertTrue(P\State::isPending($delayed));
+            self::assertCount(1, self::readMultiProperty($handler, 'handles'));
+            self::driveUntilActiveTransferCount($handler, 0);
+
+            try {
+                $sibling->wait();
+                self::fail('Expected the interrupted transfer to reject.');
+            } catch (RequestException $e) {
+                self::assertSame('A throwable interrupted the cURL multi handler before it finished the transfer; PHP skips cURL callbacks while a throwable is pending.', $e->getMessage());
+                self::assertSame($failure, $e->getPrevious());
+            }
+
+            if (!$drained) {
+                self::markTestSkipped('libcurl did not run a final progress update on premature removal.');
+            }
+        } finally {
+            $handler->close();
+            Server::flush();
+        }
+    }
+
     public function testDelayedSynchronousWaitIsNotBoundToSiblingSelectTimeout(): void
     {
         Server::flush();
