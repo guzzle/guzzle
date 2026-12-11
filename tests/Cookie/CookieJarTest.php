@@ -1559,6 +1559,49 @@ class CookieJarTest extends TestCase
         self::assertSame($cookiePath, $this->jar->toArray()[1]['Path']);
     }
 
+    /**
+     * @dataProvider getCookiePathsDataProvider
+     */
+    public function testCookiePathWithoutSetCookiePath(string $uriPath, string $cookiePath): void
+    {
+        $response = (new Response(200))
+            ->withAddedHeader(
+                'Set-Cookie',
+                "foo=bar; expires={$this->futureExpirationDate()}; domain=www.example.com"
+            )
+            ->withAddedHeader(
+                'Set-Cookie',
+                "bar=foo; expires={$this->futureExpirationDate()}; domain=www.example.com; path"
+            )
+        ;
+        $request = (new Request('GET', "https://www.example.com{$uriPath}"));
+        $this->jar->extractCookies($request, $response);
+
+        self::assertSame($cookiePath, $this->jar->toArray()[0]['Path']);
+        self::assertSame($cookiePath, $this->jar->toArray()[1]['Path']);
+    }
+
+    public function testCookieWithoutPathIsNotSentOutsideTheDefaultPath(): void
+    {
+        $this->jar->extractCookies(
+            new Request('GET', 'https://www.example.com/app/login'),
+            new Response(200, ['Set-Cookie' => 'foo=bar'])
+        );
+
+        self::assertSame('foo=bar', $this->jar->withCookieHeader(new Request('GET', 'https://www.example.com/app/home'))->getHeaderLine('Cookie'));
+        self::assertFalse($this->jar->withCookieHeader(new Request('GET', 'https://www.example.com/other'))->hasHeader('Cookie'));
+    }
+
+    public function testCookieWithRootPathIsSentOutsideTheDefaultPath(): void
+    {
+        $this->jar->extractCookies(
+            new Request('GET', 'https://www.example.com/app/login'),
+            new Response(200, ['Set-Cookie' => 'foo=bar; Path=/'])
+        );
+
+        self::assertSame('foo=bar', $this->jar->withCookieHeader(new Request('GET', 'https://www.example.com/other'))->getHeaderLine('Cookie'));
+    }
+
     public static function getDomainMatchesProvider(): array
     {
         return [
