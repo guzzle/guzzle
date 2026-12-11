@@ -6159,6 +6159,33 @@ class CurlFactoryTest extends TestCase
         self::assertSame('0', $received->getHeaderLine('content-length'));
     }
 
+    public function testSendsRequestBodyFromPipe(): void
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response()]);
+        $body = Psr7\Utils::streamFor(\popen('echo foo', 'r'));
+        $handler = new Handler\CurlHandler();
+
+        $handler(new Psr7\Request('PUT', Server::$url, [], $body), [])->wait();
+
+        self::assertSame('foo', \rtrim((string) Server::received()[0]->getBody(), "\r\n"));
+    }
+
+    public function testSendsRequestBodyFromSocket(): void
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response()]);
+        $domain = \PHP_OS_FAMILY === 'Windows' ? \STREAM_PF_INET : \STREAM_PF_UNIX;
+        [$socket, $peer] = \stream_socket_pair($domain, \STREAM_SOCK_STREAM, 0);
+        \fwrite($peer, 'foo');
+        \fclose($peer);
+        $handler = new Handler\CurlHandler();
+
+        $handler(new Psr7\Request('PUT', Server::$url, [], Psr7\Utils::streamFor($socket)), [])->wait();
+
+        self::assertSame('foo', (string) Server::received()[0]->getBody());
+    }
+
     public function testFailsWhenCannotRewindRetryAfterNoResponse(): void
     {
         $factory = new CurlFactory(1);

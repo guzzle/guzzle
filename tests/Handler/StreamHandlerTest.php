@@ -4730,6 +4730,31 @@ class StreamHandlerTest extends TestCase
         self::assertSame('def', $source->getContents());
     }
 
+    public function testSendsRequestBodyFromPipe(): void
+    {
+        $this->queueRes();
+        $body = Psr7\Utils::streamFor(\popen('echo foo', 'r'));
+        $handler = new StreamHandler();
+
+        $handler(new Request('PUT', Server::$url, [], $body), [])->wait();
+
+        self::assertSame('foo', \rtrim((string) Server::received()[0]->getBody(), "\r\n"));
+    }
+
+    public function testSendsRequestBodyFromSocket(): void
+    {
+        $this->queueRes();
+        $domain = \PHP_OS_FAMILY === 'Windows' ? \STREAM_PF_INET : \STREAM_PF_UNIX;
+        [$socket, $peer] = \stream_socket_pair($domain, \STREAM_SOCK_STREAM, 0);
+        \fwrite($peer, 'foo');
+        \fclose($peer);
+        $handler = new StreamHandler();
+
+        $handler(new Request('PUT', Server::$url, [], Psr7\Utils::streamFor($socket)), [])->wait();
+
+        self::assertSame('foo', (string) Server::received()[0]->getBody());
+    }
+
     public function testRejectsShortUnknownBodyBeforeOpeningStreamTransport(): void
     {
         Server::flush();
