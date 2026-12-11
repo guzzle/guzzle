@@ -13,9 +13,7 @@ use Psr\Http\Message\RequestInterface;
  */
 final class CurlVersion
 {
-    private const MIN_VERSION = '7.34.0';
-
-    private const TLS_13_VERSION = '7.52.0';
+    private const MIN_VERSION = '7.52.1';
 
     // curl 7.73.0 introduced CURLOPT_SSL_EC_CURVES, and has compared it when
     // matching connections and TLS sessions for reuse from that release. Only
@@ -78,12 +76,10 @@ final class CurlVersion
     private const REQUIRED_HTTP3_MULTIPLEX_VERSION = '8.13.0';
 
     // curl 7.52.0 introduced HTTPS proxy support, advertised by a feature bit
-    // (a build can meet the version yet lack the feature). Earlier libcurl
-    // mishandles an https:// proxy: before 7.50.2 it silently downgrades to a
-    // plaintext HTTP proxy, and 7.50.2 through 7.51 reject it at connect time.
-    // The 7.52.0 TLS rework also shipped verification flaws in exactly this
-    // path (CVE-2017-2629, CVE-2017-7468); the latter affects 7.52.0-7.53.1
-    // and was fixed in 7.54.0, so TLS to a proxy is only trusted from there.
+    // (a build can meet the version yet lack the feature). Its TLS rework
+    // shipped verification flaws in exactly this path (CVE-2017-2629,
+    // CVE-2017-7468); the latter affects 7.52.0-7.53.1 and was fixed in
+    // 7.54.0, so TLS to a proxy is only trusted from there.
     private const HTTPS_PROXY_VERSION = '7.54.0';
 
     // HTTP/3 arrived in libcurl 7.66.0, but CURL_HTTP_VERSION_3ONLY only
@@ -92,8 +88,6 @@ final class CurlVersion
     private const HTTP_3_VERSION = '7.88.0';
 
     private const PROTOCOLS_STR_VERSION = '7.85.0';
-
-    private const HANDLER_SHARING_VERSION = '7.35.0';
 
     private const SSL_SESSION_SHARING_VERSION = '8.6.0';
 
@@ -133,8 +127,6 @@ final class CurlVersion
     // by type, host, and port only.
     private const SOCKS_PROXY_CREDENTIAL_REUSE_VERSION = '7.69.0';
 
-    private const PROXY_HEADER_SEPARATION_VERSION = '7.37.0';
-
     // CURLOPT_SUPPRESS_CONNECT_HEADERS arrived in curl 7.54.0; proxy CONNECT
     // tunneling is gated on it so the proxy's interim reply can never surface
     // as a phantom response on any build that can tunnel.
@@ -164,11 +156,7 @@ final class CurlVersion
 
     public static function supportsTls13(): bool
     {
-        $version = self::get();
-
-        return \defined('CURL_SSLVERSION_TLSv1_3')
-            && null !== $version
-            && version_compare($version, self::TLS_13_VERSION, '>=');
+        return \defined('CURL_SSLVERSION_TLSv1_3');
     }
 
     public static function supportsTlsGroups(): bool
@@ -286,24 +274,6 @@ final class CurlVersion
             && 0 !== (\CURL_VERSION_HTTPS_PROXY & $versionInfo['features']);
     }
 
-    public static function supportsHandlerSharing(): bool
-    {
-        $version = self::get();
-
-        return null !== $version
-            && version_compare($version, self::HANDLER_SHARING_VERSION, '>=');
-    }
-
-    public static function ensureHandlerSharingSupported(): void
-    {
-        if (!self::supportsHandlerSharing()) {
-            throw new InvalidArgumentException(\sprintf(
-                'The "transport_sharing" option requires libcurl %s or higher for cURL share handles.',
-                self::HANDLER_SHARING_VERSION
-            ));
-        }
-    }
-
     public static function supportsSslSessionSharing(): bool
     {
         $versionInfo = self::getVersionInfo();
@@ -394,11 +364,7 @@ final class CurlVersion
 
     public static function supportsProxyHeaderSeparation(): bool
     {
-        $version = self::get();
-
-        return null !== $version
-            && version_compare($version, self::PROXY_HEADER_SEPARATION_VERSION, '>=')
-            && \defined('CURLOPT_PROXYHEADER')
+        return \defined('CURLOPT_PROXYHEADER')
             && \defined('CURLOPT_HEADEROPT')
             && \defined('CURLHEADER_SEPARATE');
     }
@@ -440,10 +406,7 @@ final class CurlVersion
         }
 
         if (!\defined('CURL_SSLVERSION_TLSv1_2')) {
-            throw new ConnectException(\sprintf(
-                'The PHP cURL extension must be built against cURL %s or higher to use the cURL handler.',
-                self::MIN_VERSION
-            ), $request);
+            throw new ConnectException('The PHP cURL extension must expose CURL_SSLVERSION_TLSv1_2 to use the cURL handler.', $request);
         }
 
         if (!\defined('CURLMOPT_MAX_HOST_CONNECTIONS') || !\defined('CURLMOPT_MAX_TOTAL_CONNECTIONS')) {

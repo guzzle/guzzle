@@ -558,9 +558,9 @@ $client->request('GET', '/foo', ['crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2
 
 > [!NOTE]
 > This setting must be set to one of the `STREAM_CRYPTO_METHOD_TLS*_CLIENT`
-> constants. It controls the minimum TLS protocol version. cURL 7.52.0 or higher
-> is required to use TLS 1.3 with the cURL handler, and a PHP build with TLS 1.3
-> support to use it with the stream handler.
+> constants. It controls the minimum TLS protocol version. To use TLS 1.3, the
+> cURL handler needs a PHP cURL extension built against cURL 7.52.0 or higher,
+> and the stream handler a PHP build with TLS 1.3 support.
 
 ## crypto_method_max
 
@@ -726,16 +726,15 @@ it is sent to whichever proxy libcurl selects for the request. Raw
 `CURLOPT_PROXYHEADER` remains allow-listed and caller-controlled, and is always
 paired with header separation.
 
-In Guzzle 8, every first-class field requires libcurl 7.37.0 or newer built with
+In Guzzle 8, every first-class field requires a PHP cURL extension built with
 proxy header separation support (with the `CURLOPT_PROXYHEADER`,
-`CURLOPT_HEADEROPT`, and `CURLHEADER_SEPARATE` constants available). On older
-libcurl the request is rejected up front with a `RequestException` regardless
-of the predicted route. Guzzle 7.14.2 and newer instead omit first-class values
-on known direct, bypassed, and SOCKS routes, requiring separation only when the
-final configuration may use an HTTP or HTTPS proxy. Guzzle 8 also rejects a raw
-`CURLOPT_PROXYHEADER` list there. Prefer proxy URI userinfo for portable Basic
-proxy authentication, or the native cURL proxy credential options for
-cURL-specific authentication.
+`CURLOPT_HEADEROPT`, and `CURLHEADER_SEPARATE` constants available). Without it
+the request is rejected up front with a `RequestException` regardless of the
+predicted route. Guzzle 7.14.2 and newer instead omit first-class values on
+known direct, bypassed, and SOCKS routes, requiring separation only when the
+final configuration may use an HTTP or HTTPS proxy. Prefer proxy URI userinfo
+for portable Basic proxy authentication, or the native cURL proxy credential
+options for cURL-specific authentication.
 
 A proxy CONNECT tunnel carrying a non-empty `Proxy-Authorization` credential
 requires a fresh connection, because libcurl cannot key connection reuse on that

@@ -362,10 +362,6 @@ final class CurlFactory implements CurlFactoryInterface
 
         $conf[\CURLOPT_HEADERFUNCTION] = $this->createHeaderFn($easy);
         if ($this->shareHandle !== null) {
-            if (!\defined('CURLOPT_SHARE')) {
-                throw new RequestException('The configured cURL share handle requires CURLOPT_SHARE, but it is not available in the installed PHP cURL extension.', $easy->request);
-            }
-
             $conf[(int) \constant('CURLOPT_SHARE')] = $this->shareHandle;
         }
 
@@ -627,7 +623,8 @@ final class CurlFactory implements CurlFactoryInterface
         $authority = \explode('://', $selectedProxy, 2)[1] ?? $selectedProxy;
         $host = \explode('@', $authority, 2)[1] ?? $authority;
 
-        // libcurl 7.47.0-7.51.0 skips a proxy with a host of '.'.
+        // libcurl 7.53.0-7.62.0 looks up a proxy host of '.' as an empty name,
+        // which some platforms resolve to the local machine.
         if (\preg_match('#^\.(?:[:/]|$)#D', $host) !== 0) {
             throw new InvalidArgumentException('Invalid proxy URL.');
         }
@@ -2169,7 +2166,7 @@ final class CurlFactory implements CurlFactoryInterface
     ): void {
         if ($managedHeaders !== [] || self::hasCurlProxyHeaderOption($conf)) {
             if (!CurlVersion::supportsProxyHeaderSeparation()) {
-                throw new RequestException('Proxy headers require libcurl 7.37.0 or newer built with proxy header separation support.', $request);
+                throw new RequestException('Proxy headers require a PHP cURL extension built with proxy header separation support.', $request);
             }
 
             if ($managedHeaders !== []) {
@@ -2179,10 +2176,10 @@ final class CurlFactory implements CurlFactoryInterface
             $conf[(int) \constant('CURLOPT_HEADEROPT')] = (int) \constant('CURLHEADER_SEPARATE');
         }
 
-        // Keep the conservative CONNECT header-list separation for effective
-        // HTTP(S) proxy tunnels without a proxy header: on libcurl
-        // 7.37.0-7.42.0 the default is CURLHEADER_UNIFIED. This broad route
-        // approximation never decides managed credential routing.
+        // Keep the CONNECT header-list separation explicit for effective
+        // HTTP(S) proxy tunnels without a proxy header rather than relying on
+        // libcurl's default. This broad route approximation never decides
+        // managed credential routing.
         $proxy = self::getEffectiveProxy($conf);
         if (
             CurlVersion::supportsProxyHeaderSeparation()
@@ -3224,7 +3221,7 @@ final class CurlFactory implements CurlFactoryInterface
         if ($value === \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT) {
             if (!CurlVersion::supportsTls13()) {
                 throw new RequestException(
-                    'Invalid crypto_method request option: TLS 1.3 not supported by your version of cURL',
+                    'Invalid crypto_method request option: TLS 1.3 requires a PHP cURL extension built against cURL 7.52.0 or higher',
                     $easy->request
                 );
             }
