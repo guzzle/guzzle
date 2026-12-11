@@ -158,20 +158,20 @@ when the redirect is not followed.
 
 #### Cookie Default Path
 
-Cookies extracted from responses without a `Path` attribute, or with a `Path`
-attribute that has no value, now use the default path of the request URI, as in
-RFC 6265 section 5.1.4, instead of `/`. A cookie set by a response to
-`/app/login` is stored with the path `/app` and sent only to that path and the
-paths below it.
+Cookies extracted from responses without a `Path` attribute, or with a bare
+`Path` without `=`, now use the default path of the request URI, as in RFC 6265
+section 5.1.4, instead of `/`. A cookie set by a response to `/app/login` is
+stored with the path `/app` and sent only to that path and the paths below it.
 
 Guzzle 8 sent these cookies to every path on the host. Servers relying on that
 behavior should send an explicit `Path=/` attribute.
 
-Cookies that a `FileCookieJar` or `SessionCookieJar` persisted under Guzzle 8
-keep the path `/`. A later `Set-Cookie` header without a `Path` attribute only
-replaces or expires such a cookie when its default path is also `/`, so the
-stored cookie may be sent alongside the new one until it expires. Clear
-persisted jars when upgrading to avoid this.
+Cookies that Guzzle 8 stored with the path `/` in a `FileCookieJar` or
+`SessionCookieJar` keep that path. A later `Set-Cookie` header without a `Path`
+attribute only replaces or expires such a cookie when its default path is also
+`/`, so the stored cookie may be sent alongside the new one until it expires.
+When upgrading, clear persisted jars that hold cookies from servers that omit
+`Path`.
 
 #### Removed Utils Helper APIs
 

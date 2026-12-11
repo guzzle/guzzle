@@ -1592,6 +1592,16 @@ class CookieJarTest extends TestCase
         self::assertFalse($this->jar->withCookieHeader(new Request('GET', 'https://www.example.com/other'))->hasHeader('Cookie'));
     }
 
+    public function testCookieWithRootPathIsSentOutsideTheDefaultPath(): void
+    {
+        $this->jar->extractCookies(
+            new Request('GET', 'https://www.example.com/app/login'),
+            new Response(200, ['Set-Cookie' => 'foo=bar; Path=/'])
+        );
+
+        self::assertSame('foo=bar', $this->jar->withCookieHeader(new Request('GET', 'https://www.example.com/other'))->getHeaderLine('Cookie'));
+    }
+
     public static function getDomainMatchesProvider(): array
     {
         return [
