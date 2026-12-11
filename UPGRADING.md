@@ -1183,6 +1183,15 @@ behavior should use an explicit `Domain` attribute.
 
 `SetCookie::toArray()` may include `HostOnly => true` for host-only cookies.
 
+#### Cookie Default Path
+
+Cookies extracted from responses without a `Path` attribute now use the default
+path of the request URI, as in RFC 6265 section 5.1.4, instead of `/`. They are
+sent only to that path and its subpaths.
+
+Guzzle 7 sent these cookies to every path on the host. Applications relying on
+that behavior should send an explicit `Path=/` attribute.
+
 #### Cookie Domain Normalization
 
 Cookie domains with multiple leading dots, such as `Domain=..example.com`, are

@@ -282,7 +282,7 @@ class CookieJar implements CookieJarInterface
                 } else {
                     $sc->setHostOnly(false);
                 }
-                if (0 !== \strpos($sc->getPath(), '/')) {
+                if (0 !== \strpos($sc->getPath(), '/') || !self::hasPathAttribute($cookie)) {
                     $sc->setPath($this->getCookiePathFromRequest($request));
                 }
                 if (!$sc->matchesDomain($requestHost)) {
