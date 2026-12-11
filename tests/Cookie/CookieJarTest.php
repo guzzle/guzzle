@@ -1073,6 +1073,28 @@ class CookieJarTest extends TestCase
         self::assertSame($cookiePath, $this->jar->toArray()[1]['Path']);
     }
 
+    /**
+     * @dataProvider getCookiePathsDataProvider
+     */
+    public function testCookiePathWithOmittedSetCookiePath(string $uriPath, string $cookiePath)
+    {
+        $response = new Response(200, ['Set-Cookie' => 'foo=bar; Path; domain=www.example.com']);
+        $this->jar->extractCookies(new Request('GET', "https://www.example.com{$uriPath}"), $response);
+
+        self::assertSame($cookiePath, $this->jar->toArray()[0]['Path']);
+    }
+
+    public function testCookieWithOmittedPathIsNotSentOutsideTheDefaultPath()
+    {
+        $this->jar->extractCookies(
+            new Request('GET', 'https://www.example.com/app/login'),
+            new Response(200, ['Set-Cookie' => 'foo=bar'])
+        );
+
+        self::assertSame('foo=bar', $this->jar->withCookieHeader(new Request('GET', 'https://www.example.com/app/home'))->getHeaderLine('Cookie'));
+        self::assertFalse($this->jar->withCookieHeader(new Request('GET', 'https://www.example.com/other'))->hasHeader('Cookie'));
+    }
+
     public static function getDomainMatchesProvider()
     {
         return [

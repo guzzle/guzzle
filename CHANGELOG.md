@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 7.18.1 - Upcoming
+
+### Fixed
+
+- Stop sending cookies without a `Path` attribute outside their default path
+
+
 ## 7.18.0 - 2026-12-10
 
 ### Changed

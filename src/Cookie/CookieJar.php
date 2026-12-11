@@ -249,7 +249,7 @@ class CookieJar implements CookieJarInterface
                 } else {
                     $sc->setHostOnly(false);
                 }
-                if (0 !== \strpos($sc->getPath(), '/')) {
+                if (0 !== \strpos($sc->getPath(), '/') || !self::hasPathAttribute($cookie)) {
                     $sc->setPath($this->getCookiePathFromRequest($request));
                 }
                 if (!$sc->matchesDomain($request->getUri()->getHost())) {
@@ -262,6 +262,25 @@ class CookieJar implements CookieJarInterface
                 }
             }
         }
+    }
+
+    /**
+     * Mirrors SetCookie::fromString()'s splitting because parsed cookies cannot
+     * distinguish an absent Path attribute from a defaulted path.
+     */
+    private static function hasPathAttribute(string $header): bool
+    {
+        $parts = \explode(';', $header);
+        \array_shift($parts);
+
+        foreach ($parts as $part) {
+            $separator = \strpos($part, '=');
+            if ($separator !== false && Psr7\Utils::caselessEquals(\trim(\substr($part, 0, $separator), " \n\r\t\0\x0B"), 'Path')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
