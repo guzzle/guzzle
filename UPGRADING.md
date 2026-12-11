@@ -173,6 +173,27 @@ attribute only replaces or expires such a cookie when its default path is also
 When upgrading, clear persisted jars that hold cookies from servers that omit
 `Path`.
 
+#### Request Bodies From Pipes and Sockets
+
+A request body that wraps a pipe or a socket, such as a resource from `popen()`,
+`proc_open()`, or `stream_socket_client()`, is now sent in full. Guzzle PSR-7
+4.x reports the size of such a stream as unknown, so the cURL handlers send the
+body with `Transfer-Encoding: chunked` over HTTP/1.1, and the stream handler
+reads it to its end and sends its `Content-Length`.
+
+Guzzle 8 framed the request from the size that Guzzle PSR-7 3.x reported: `0` on
+Linux, where the request went out with `Content-Length: 0` and no body, and
+usually the bytes waiting to be read on macOS, where the body could be cut
+short. A multipart body with such a part was cut short in the same way.
+
+A server that does not accept chunked request bodies may now reject these
+requests. If you know the size of the body, pass it when you create the stream,
+and Guzzle sends a `Content-Length` as before.
+
+```php
+$body = \GuzzleHttp\Psr7\Utils::streamFor($resource, ['size' => $size]);
+```
+
 #### Removed Utils Helper APIs
 
 The deprecated `Utils::defaultUserAgent()`, `Utils::headersFromLines()`,
