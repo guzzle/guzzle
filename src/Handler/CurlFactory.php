@@ -2126,10 +2126,11 @@ final class CurlFactory implements CurlFactoryInterface
     /**
      * Collects the first-class Proxy-Authorization request header lines that
      * Guzzle configures in cURL's proxy-only header channel. Empty values use
-     * cURL's semicolon form so they suppress an automatically generated proxy
-     * authorization field without carrying a credential. getHeaderLine() is
-     * deliberately not used: comma-joining multiple credentials would change
-     * their wire representation and connection signature.
+     * cURL's semicolon form so that, on libcurl 7.59.0 or newer, they suppress
+     * an automatically generated proxy authorization field without carrying a
+     * credential. getHeaderLine() is deliberately not used: comma-joining
+     * multiple credentials would change their wire representation and
+     * connection signature.
      *
      * @return list<string>
      */

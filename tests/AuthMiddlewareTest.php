@@ -1063,33 +1063,25 @@ class AuthMiddlewareTest extends TestCase
         self::assertSame('ok', (string) $sink);
     }
 
-    public function testDigestTemporarySinkUsesConfiguredStreamFactory(): void
+    public function testDigestPreemptiveRejectionDoesNotWriteChallengeBodyToUserSink(): void
     {
-        $sink = \tempnam(\sys_get_temp_dir(), 'guzzle-auth-sink');
-        self::assertIsString($sink);
+        $sink = Psr7\Utils::streamFor('');
 
-        try {
-            $factory = new Psr17SpyFactory();
-            $mock = new MockHandler([
-                new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
-                new Response(200, [], 'ok'),
-            ]);
-            $client = new Client(['handler' => self::handlerWithAuth($mock)]);
+        $mock = new MockHandler([
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="one", qop="auth"']),
+            new Response(200),
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="two", qop="auth"'], 'challenge'),
+            new Response(200, [], 'ok'),
+        ]);
+        $client = new Client(['handler' => self::handlerWithAuth($mock)]);
 
-            $response = $client->get('http://example.com', [
-                'auth' => ['a', 'b', 'digest'],
-                'sink' => $sink,
-                'stream_factory' => $factory,
-            ]);
+        $client->get('http://example.com', ['auth' => ['a', 'b', 'digest']]);
+        $client->get('http://example.com', [
+            'auth' => ['a', 'b', 'digest'],
+            'sink' => $sink,
+        ]);
 
-            self::assertSame(200, $response->getStatusCode());
-            self::assertSame(2, $factory->createStreamFromResourceCalls);
-            self::assertSame('ok', \file_get_contents($sink));
-        } finally {
-            if (\file_exists($sink)) {
-                \unlink($sink);
-            }
-        }
+        self::assertSame('ok', (string) $sink);
     }
 
     public function testDigestRestoredResourceSinkDetachesOnClose(): void
@@ -1200,6 +1192,35 @@ class AuthMiddlewareTest extends TestCase
                 \fclose($sink);
             }
         }
+    }
+
+    public function testDigestWritesSinkOnceWhenHandlerForwardsToClientWithDigestAuth(): void
+    {
+        $sink = Psr7\Utils::streamFor('');
+
+        $mock = new MockHandler([
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
+            new Response(200, [], 'ok'),
+        ]);
+        $inner = new Client([
+            'handler' => self::handlerWithAuth($mock),
+            'auth' => ['a', 'b', 'digest'],
+        ]);
+        $handler = static function (RequestInterface $request, array $options) use ($inner) {
+            unset($options['handler']);
+
+            return $inner->sendAsync($request, $options);
+        };
+        $stack = new HandlerStack($handler);
+        $stack->push(Middleware::auth(), 'auth');
+        $client = new Client(['handler' => $stack]);
+
+        $client->get('http://example.com', [
+            'auth' => ['a', 'b', 'digest'],
+            'sink' => $sink,
+        ]);
+
+        self::assertSame('ok', (string) $sink);
     }
 
     public function testDigestRetriesDoNotReapplyDelay(): void

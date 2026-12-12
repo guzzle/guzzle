@@ -45,6 +45,7 @@ use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Client\RequestExceptionInterface;
 use Psr\Http\Message\MessageInterface;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 
@@ -1527,6 +1528,87 @@ class StreamHandlerTest extends TestCase
         }
 
         self::assertTrue($closeCalled);
+    }
+
+    public function testClosesTransportWhenResponseHeadersAreRejected(): void
+    {
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $transport = Psr7\Utils::tryFopen('php://temp', 'r+');
+
+        try {
+            $this->invokeStreamHandlerCreateResponse($handler, $request, [], $transport, ['HTTP/1.1 200 OK', 'junk'])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('An error was encountered while creating the response', $e->getMessage());
+        }
+
+        self::assertFalse(\is_resource($transport));
+    }
+
+    public function testAttemptsSourceCloseWhenResponseFactoryFails(): void
+    {
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $factoryFailure = new \RuntimeException('factory failed');
+        $closeCalled = false;
+        $source = FnStream::decorate(Psr7\Utils::streamFor('ab'), [
+            'close' => static function () use (&$closeCalled): void {
+                $closeCalled = true;
+
+                throw new \RuntimeException('close failed');
+            },
+        ]);
+        $factory = $this->createMock(ResponseFactoryInterface::class);
+        $factory->method('createResponse')->willThrowException($factoryFailure);
+
+        try {
+            $this->invokeStreamHandlerCreateResponse($handler, $request, [RequestOptions::RESPONSE_FACTORY => $factory], $source, ['HTTP/1.1 200 OK'])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('An error was encountered while creating the response', $e->getMessage());
+            self::assertSame($factoryFailure, $e->getPrevious());
+        }
+
+        self::assertTrue($closeCalled);
+    }
+
+    /**
+     * @dataProvider onHeadersFailureSourceCloseProvider
+     */
+    public function testAttemptsSourceCloseWhenOnHeadersFails(array $options): void
+    {
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $closeCalled = false;
+        $source = FnStream::decorate(Psr7\Utils::streamFor('ab'), [
+            'close' => static function () use (&$closeCalled): void {
+                $closeCalled = true;
+
+                throw new \RuntimeException('close failed');
+            },
+        ]);
+        $callbackFailure = new \RuntimeException('rejected');
+        $options['on_headers'] = static function () use ($callbackFailure): void {
+            throw $callbackFailure;
+        };
+
+        try {
+            $this->invokeStreamHandlerCreateResponse($handler, $request, $options, $source, ['HTTP/1.1 200 OK', 'Content-Length: 2'])->wait();
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertSame('An error was encountered during the on_headers event', $e->getMessage());
+            self::assertSame($callbackFailure, $e->getPrevious());
+            self::assertSame('', (string) $e->getResponse()->getBody());
+        }
+
+        self::assertTrue($closeCalled);
+    }
+
+    public static function onHeadersFailureSourceCloseProvider(): iterable
+    {
+        yield 'buffered' => [[]];
+        yield 'streamed' => [[RequestOptions::STREAM => true]];
     }
 
     public function testRejectsContentLengthWithTransferEncodingBeforeCallbacksOrBodyReads(): void

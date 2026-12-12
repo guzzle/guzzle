@@ -242,6 +242,24 @@ class EasyHandleTest extends TestCase
         self::assertSame(['3', '3'], $easy->response->getHeader('x-encoded-content-length'));
     }
 
+    public function testDecodedContentEncodingCombinesMixedCaseFields(): void
+    {
+        $easy = self::createEasyHandle();
+        $easy->headers = [
+            'HTTP/1.1 200 OK',
+            'Content-Encoding: gzip',
+            'content-encoding: identity',
+        ];
+        $easy->options = ['decode_content' => true];
+        $easy->sink = Psr7\Utils::streamFor('decoded');
+
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response);
+        self::assertFalse($easy->response->hasHeader('Content-Encoding'));
+        self::assertSame(['gzip', 'identity'], $easy->response->getHeader('x-encoded-content-encoding'));
+    }
+
     public function testZeroStringDecodeContentPreservesEncodedHeaders(): void
     {
         $easy = self::createEasyHandle();

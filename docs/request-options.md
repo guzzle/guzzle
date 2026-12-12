@@ -719,12 +719,12 @@ the cURL origin header list; they are configured in cURL's proxy-header channel
 uses that list only for HTTP requests it actually sends to a proxy. Direct,
 no-proxy-bypassed, and SOCKS transfers therefore do not send the field to the
 origin server. An empty value uses cURL's `Proxy-Authorization;` form in the
-proxy-only list: it carries no credential or connection signature, but keeps
-its header-control meaning and suppresses proxy authorization generated from
-proxy URL userinfo. A non-empty credential is not bound to one proxy identity:
-it is sent to whichever proxy libcurl selects for the request. Raw
-`CURLOPT_PROXYHEADER` remains allow-listed and caller-controlled, and is always
-paired with header separation.
+proxy-only list: it carries no credential or connection signature, but keeps its
+header-control meaning and, on libcurl 7.59.0 or newer, suppresses proxy
+authorization generated from proxy URL userinfo. A non-empty credential is not
+bound to one proxy identity: it is sent to whichever proxy libcurl selects for
+the request. Raw `CURLOPT_PROXYHEADER` remains allow-listed and
+caller-controlled, and is always paired with header separation.
 
 In Guzzle 8, every first-class field requires libcurl 7.37.0 or newer built with
 proxy header separation support (with the `CURLOPT_PROXYHEADER`,
@@ -2241,9 +2241,11 @@ it. That body is available from the response passed to `on_redirect` and from
 the `ResponseException` thrown when the redirect is not followed. It is held in
 a temporary stream, so a limit that the sink enforces does not apply to it.
 
-Digest authentication buffers intermediate challenge bodies away from a
-configured sink. A terminal 401 response, such as authentication failure or no
-usable Digest challenge, is the final response and its body is restored into the
+Digest authentication buffers each leg away from a configured sink and writes
+only the body of the response that ends the handshake to it, so neither a
+challenge body nor the body of a response that is retried during a leg reaches
+the sink. A terminal 401 response, such as authentication failure or no usable
+Digest challenge, is the final response and its body is restored into the
 configured sink.
 
 Every other response body is written to the sink, including one that the retry
