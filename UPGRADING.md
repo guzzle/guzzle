@@ -929,6 +929,10 @@ libcurl's default HTTP proxy port, so `proxy.example.com` resolves to
 unchanged, which PHP's stream wrapper could not use because it requires an
 explicit port.
 
+The stream handler checks the certificate of a proxy given as an SSL/TLS-family
+transport against the proxy's host name for an "http" request. Guzzle 7 checks
+it against the request's host name.
+
 #### Proxy Tunnels and HTTPS Proxies
 
 Requests tunneled through an HTTP proxy, meaning an `https://` target sent
