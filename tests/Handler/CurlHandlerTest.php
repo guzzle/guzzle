@@ -122,6 +122,30 @@ class CurlHandlerTest extends TestCase
         }
     }
 
+    public function testProxyTlsVerifiesAnHttpsProxy(): void
+    {
+        if (!CurlVersion::supportsHttpsProxy() || !CurlVersion::supportsProxyTlsReuseMatching()) {
+            self::markTestSkipped('HTTP requests through an HTTPS proxy with proxy TLS settings are not supported by this cURL installation.');
+        }
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+
+        try {
+            $handler = new CurlHandler();
+            $request = new Request('GET', 'http://example.com/');
+            $options = [RequestOptions::PROXY => "https://$address", RequestOptions::TIMEOUT => 10];
+
+            $response = $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => $certificate]])->wait();
+            self::assertSame('ok', (string) $response->getBody());
+
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage('cURL error 60');
+            $handler($request, $options + [RequestOptions::VERIFY => $certificate])->wait();
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
     public function testRedactsUserInfoInErrors(): void
     {
         $handler = new CurlHandler();

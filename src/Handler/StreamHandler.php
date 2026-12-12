@@ -1016,6 +1016,7 @@ final class StreamHandler
         // Resolve the proxy unconditionally (option first, then environment),
         // so an env-configured proxy applies even when no proxy option is set.
         $this->applyProxy($request, $context, $options['proxy'] ?? null);
+        $this->applyProxyTls($request, $context, $options);
 
         self::rejectCryptoGroups($callerRequest, $options);
 
@@ -1619,10 +1620,14 @@ final class StreamHandler
                 'ignore_errors' => true,
                 'follow_location' => 0,
             ],
-            'ssl' => [
-                'peer_name' => self::canonicalConnectionHost($request->getUri()->getHost()),
-            ],
+            'ssl' => [],
         ];
+
+        // An "http" request has no TLS peer but a proxy, which PHP checks
+        // against the proxy's own host name.
+        if ('https' === $request->getUri()->getScheme()) {
+            $context['ssl']['peer_name'] = self::canonicalConnectionHost($request->getUri()->getHost());
+        }
 
         // An empty context user_agent stops the HTTP stream wrapper from
         // appending a User-Agent header from the user_agent ini setting, so a
@@ -1833,7 +1838,7 @@ final class StreamHandler
                 'max_proto_version' => 'the "crypto_method_max" request option',
                 'min_proto_version' => 'the "crypto_method" request option',
                 'passphrase' => 'the "cert" or "ssl_key" request option',
-                'peer_name' => 'the request URI',
+                'peer_name' => 'the request URI or the "proxy" request option',
                 'verify_peer' => 'the "verify" request option',
                 'verify_peer_name' => 'the "verify" request option',
             ],
@@ -1980,6 +1985,38 @@ final class StreamHandler
             // PHP only strips this line from a tunneled request if it is first.
             $context['http']['header'] = "Proxy-Authorization: {$parsed['auth']}\r\n".$context['http']['header'];
         }
+    }
+
+    /**
+     * PHP has one TLS configuration for a request, which an "http" request uses
+     * for the connection to a TLS proxy.
+     */
+    private function applyProxyTls(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array &$context,
+        #[\SensitiveParameter]
+        array $options
+    ): void {
+        if (!isset($options['proxy_tls'])) {
+            return;
+        }
+
+        $proxyTls = ProxyTls::normalize($options['proxy_tls']);
+
+        $proxy = $context['http']['proxy'] ?? null;
+        if (
+            !\array_key_exists('verify', $proxyTls)
+            || 'https' === $request->getUri()->getScheme()
+            || !\is_string($proxy)
+            || ProxyOptions::proxyScheme($proxy) === 'tcp'
+        ) {
+            return;
+        }
+
+        unset($context['ssl']['cafile']);
+        $this->applyVerifyOption($context, $proxyTls['verify']);
     }
 
     /**

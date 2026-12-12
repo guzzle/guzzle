@@ -486,6 +486,24 @@ class CurlVersionTest extends TestCase
         self::assertFalse(CurlVersion::supportsSslOptionsReuseMatching());
     }
 
+    public function testSupportsProxyTlsReuseMatchingUsesMinimumVersion(): void
+    {
+        self::setVersionInfo([
+            'version' => '8.4.0',
+            'features' => 0,
+        ]);
+        self::assertFalse(CurlVersion::supportsProxyTlsReuseMatching());
+
+        self::setVersionInfo([
+            'version' => '8.5.0',
+            'features' => 0,
+        ]);
+        self::assertTrue(CurlVersion::supportsProxyTlsReuseMatching());
+
+        self::setVersionInfo(false);
+        self::assertFalse(CurlVersion::supportsProxyTlsReuseMatching());
+    }
+
     public function testSupportsProxyCredentialAwareConnectionReuseUsesSafeVersion(): void
     {
         self::requiresCurlSslFeature();

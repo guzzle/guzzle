@@ -28,10 +28,15 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 ## 8.8.0 - Upcoming
 
+### Added
+
+- Add `proxy_tls` request option to control proxy certificate verification
+
 ### Changed
 
 - Close stream handler connections when response creation or `on_headers` fails
 - Keep retried response bodies out of the `sink` during Digest authentication
+- Verify a stream handler TLS proxy against the proxy host name
 
 
 ## 8.7.1 - Upcoming
