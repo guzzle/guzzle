@@ -839,6 +839,10 @@ final class CurlFactory implements CurlFactoryInterface
         self::addConflictingCurlOption($options, 'CURLOPT_SSL_VERIFYHOST', 'the "verify" request option');
         self::addConflictingCurlOption($options, 'CURLOPT_CAINFO', 'the "verify" request option');
         self::addConflictingCurlOption($options, 'CURLOPT_CAPATH', 'the "verify" request option');
+        self::addConflictingCurlOption($options, 'CURLOPT_PROXY_SSL_VERIFYPEER', 'the "proxy_tls" request option');
+        self::addConflictingCurlOption($options, 'CURLOPT_PROXY_SSL_VERIFYHOST', 'the "proxy_tls" request option');
+        self::addConflictingCurlOption($options, 'CURLOPT_PROXY_CAINFO', 'the "proxy_tls" request option');
+        self::addConflictingCurlOption($options, 'CURLOPT_PROXY_CAPATH', 'the "proxy_tls" request option');
         self::addConflictingCurlOption($options, 'CURLOPT_SSLVERSION', 'the "crypto_method" or "crypto_method_max" request option');
         self::addConflictingCurlOption($options, 'CURLOPT_SSLCERT', 'the "cert" request option');
         self::addConflictingCurlOption($options, 'CURLOPT_SSLCERTPASSWD', 'the "cert" request option');
@@ -3014,6 +3018,7 @@ final class CurlFactory implements CurlFactoryInterface
             $conf[\CURLOPT_NOPROXY] = $proxy->isBypassed() ? '*' : '';
         }
 
+        self::applyProxyTls($easy, $conf);
         self::applyTlsGroups($easy, $conf);
         $this->applyTlsVersionRange($easy, $conf);
 
@@ -3144,6 +3149,56 @@ final class CurlFactory implements CurlFactoryInterface
         if (!empty($options['debug'])) {
             $conf[\CURLOPT_STDERR] = DebugResource::from($options['debug']);
             $conf[\CURLOPT_VERBOSE] = true;
+        }
+    }
+
+    /**
+     * libcurl uses the proxy's TLS options for the connection to an HTTPS proxy
+     * only.
+     *
+     * @param array<int|string, mixed> $conf
+     */
+    private static function applyProxyTls(
+        #[\SensitiveParameter]
+        EasyHandle $easy,
+        #[\SensitiveParameter]
+        array &$conf
+    ): void {
+        $options = $easy->options;
+        if (!isset($options['proxy_tls'])) {
+            return;
+        }
+
+        $proxyTls = ProxyTls::normalize($options['proxy_tls']);
+        $proxy = self::getEffectiveProxy($conf);
+
+        if (!\array_key_exists('verify', $proxyTls) || $proxy === null || self::proxyScheme($proxy) !== 'https') {
+            return;
+        }
+
+        $verify = $proxyTls['verify'];
+
+        // Anything but the default: older libcurl reuses a connection to the
+        // proxy for such a request whatever TLS settings it was made with.
+        if ($verify !== true && 'https' !== $easy->request->getUri()->getScheme() && !CurlVersion::supportsProxyTlsReuseMatching()) {
+            throw new RequestException('Invalid proxy_tls request option: libcurl 8.5.0 or newer is required for HTTP requests sent through an HTTPS proxy', $easy->request);
+        }
+
+        if ($verify === false) {
+            $conf[(int) \constant('CURLOPT_PROXY_SSL_VERIFYHOST')] = 0;
+            $conf[(int) \constant('CURLOPT_PROXY_SSL_VERIFYPEER')] = false;
+
+            return;
+        }
+
+        $conf[(int) \constant('CURLOPT_PROXY_SSL_VERIFYHOST')] = 2;
+        $conf[(int) \constant('CURLOPT_PROXY_SSL_VERIFYPEER')] = true;
+        if (\is_string($verify)) {
+            if (!\file_exists($verify)) {
+                throw new InvalidArgumentException(\sprintf('SSL CA bundle not found: %s', Psr7\DiagnosticValue::escape($verify)));
+            }
+
+            $conf[(int) \constant(\is_dir($verify) ? 'CURLOPT_PROXY_CAPATH' : 'CURLOPT_PROXY_CAINFO')] = $verify;
         }
     }
 

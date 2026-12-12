@@ -3735,6 +3735,43 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testProxyTlsReplacesVerifyForTlsProxy(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+
+        try {
+            $handler = new StreamHandler();
+            $request = new Request('GET', 'http://example.com/');
+            $options = [RequestOptions::PROXY => 'tls://'.$address, RequestOptions::TIMEOUT => 10];
+
+            $response = $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => $certificate]])->wait();
+            self::assertSame('ok', (string) $response->getBody());
+
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage('certificate verify failed');
+            $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => true], RequestOptions::VERIFY => $certificate])->wait();
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
+    public function testProxyTlsLeavesVerifyAloneWithoutTlsProxy(): void
+    {
+        $res = $this->getSendResult(['proxy' => Server::$url, 'proxy_tls' => ['verify' => false]]);
+        $opts = \stream_context_get_options($res->getBody()->detach());
+
+        self::assertTrue($opts['ssl']['verify_peer']);
+    }
+
+    public function testValidatesProxyTls(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid proxy_tls request option: unknown key provided');
+
+        $this->getSendResult(['proxy_tls' => ['cert' => __FILE__]]);
+    }
+
     public static function proxiedUriCredentialsProvider(): array
     {
         return [

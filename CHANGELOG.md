@@ -5,6 +5,10 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 ## 8.8.0 - Upcoming
 
+### Added
+
+- Add `proxy_tls` request option to control proxy certificate verification
+
 ### Changed
 
 - Verify a stream handler TLS proxy against the proxy host name

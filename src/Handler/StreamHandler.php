@@ -995,6 +995,7 @@ final class StreamHandler
         // Resolve the proxy unconditionally (option first, then environment),
         // so an env-configured proxy applies even when no proxy option is set.
         $this->applyProxy($request, $context, $options['proxy'] ?? null);
+        $this->applyProxyTls($request, $context, $options);
 
         self::rejectCryptoGroups($callerRequest, $options);
 
@@ -1963,6 +1964,38 @@ final class StreamHandler
             // PHP only strips this line from a tunneled request if it is first.
             $context['http']['header'] = "Proxy-Authorization: {$parsed['auth']}\r\n".$context['http']['header'];
         }
+    }
+
+    /**
+     * PHP has one TLS configuration for a request, which an "http" request uses
+     * for the connection to a TLS proxy.
+     */
+    private function applyProxyTls(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array &$context,
+        #[\SensitiveParameter]
+        array $options
+    ): void {
+        if (!isset($options['proxy_tls'])) {
+            return;
+        }
+
+        $proxyTls = ProxyTls::normalize($options['proxy_tls']);
+
+        $proxy = $context['http']['proxy'] ?? null;
+        if (
+            !\array_key_exists('verify', $proxyTls)
+            || 'https' === $request->getUri()->getScheme()
+            || !\is_string($proxy)
+            || ProxyOptions::proxyScheme($proxy) === 'tcp'
+        ) {
+            return;
+        }
+
+        unset($context['ssl']['cafile']);
+        $this->applyVerifyOption($context, $proxyTls['verify']);
     }
 
     /**
