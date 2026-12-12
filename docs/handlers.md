@@ -348,12 +348,12 @@ opens successfully. If PHP rejects peer verification or another stream-open
 step fails, any session reported during that attempt is discarded.
 
 When the stream handler sees requests or TLS settings that cannot safely share
-automatic session state, such as plain `http://` requests, proxies that use TLS
-stream transports, certificate-capture stream context options, `no_ticket`,
-`verify` with a path, `cert`, or `ssl_key`, it will not apply automatic TLS
-session sharing. Preferred modes continue without sharing, and `HANDLER_REQUIRE`
-fails loudly. Unsupported or conflicting raw stream context TLS options are
-still rejected by the stream handler before sharing is applied.
+automatic session state, such as plain `http://` requests, certificate-capture
+stream context options, `no_ticket`, `verify` with a path, `cert`, or `ssl_key`,
+it will not apply automatic TLS session sharing. Preferred modes continue
+without sharing, and `HANDLER_REQUIRE` fails loudly. Unsupported or conflicting
+raw stream context TLS options are still rejected by the stream handler before
+sharing is applied.
 
 TLS session sharing never sends TLS 1.3 early data (0-RTT). Shared sessions only
 resume the TLS handshake, and the PHP 8.6 `early_data` stream context option is

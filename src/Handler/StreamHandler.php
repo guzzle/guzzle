@@ -1969,6 +1969,11 @@ final class StreamHandler
             throw new InvalidArgumentException(\sprintf('The "%s" proxy scheme is not supported by the stream handler.', Psr7\DiagnosticValue::escape($scheme)));
         }
 
+        // PHP reads the credentials of a raw transport as its host and port.
+        if ($scheme !== 'http' && \strpos($proxyUri, '@') !== false) {
+            throw new InvalidArgumentException(\sprintf('The "%s" proxy transport does not support credentials in the proxy URL.', Psr7\DiagnosticValue::escape($scheme)));
+        }
+
         // A recognized SSL/TLS transport may still be absent from this build
         // (tls:// without OpenSSL, tlsv1.3:// on OpenSSL < 1.1.1); that is
         // build-specific, so it is a RequestException, distinct from the caller
@@ -1976,6 +1981,11 @@ final class StreamHandler
         // the SSL/TLS family reaches the stream_get_transports() lookup.
         if (!\in_array($scheme, ['http', 'tcp'], true) && !\in_array($scheme, \stream_get_transports(), true)) {
             throw new RequestException(\sprintf('The "%s" proxy transport is not available in this PHP build.', Psr7\DiagnosticValue::escape($scheme)), $request);
+        }
+
+        // PHP cannot tunnel through a TLS proxy.
+        if ('https' === $request->getUri()->getScheme() && !\in_array($scheme, ['http', 'tcp'], true)) {
+            throw new RequestException(\sprintf('HTTPS requests through the "%s" proxy transport are not supported by the stream handler.', Psr7\DiagnosticValue::escape($scheme)), $request);
         }
 
         $parsed = $this->parseProxy($proxyUri, $scheme);
@@ -2052,8 +2062,9 @@ final class StreamHandler
         // proxy needs translating to the tcp:// form the wrapper expects; a
         // port-less proxy defaults to 1080 to match libcurl's HTTP default.
         if ($scheme !== 'http') {
+            // PHP looks a transport up by its lower-case name.
             return [
-                'proxy' => $url,
+                'proxy' => $scheme.\substr($url, \strlen($scheme)),
                 'auth' => null,
             ];
         }

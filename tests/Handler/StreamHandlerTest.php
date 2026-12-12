@@ -3490,6 +3490,20 @@ class StreamHandlerTest extends TestCase
 
             self::assertSame($proxy, $result['http']['proxy']);
         }
+
+        $context = [];
+        $result = $this->applyProxy('https://example.com', $context, 'tcp://127.0.0.1:8125');
+
+        self::assertSame('tcp://127.0.0.1:8125', $result['http']['proxy']);
+    }
+
+    public function testRejectsCredentialsInRawTransportProxy(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "tcp" proxy transport does not support credentials in the proxy URL.');
+
+        $context = [];
+        $this->applyProxy('http://example.com', $context, 'tcp://user:pass@proxy.example.com:8125');
     }
 
     public function testRejectsBuildUnavailableRawTransportProxyWithRequestException(): void
@@ -3503,6 +3517,15 @@ class StreamHandlerTest extends TestCase
 
         $context = [];
         $this->applyProxy('http://example.com', $context, 'tlsv1.9://proxy.example.com:443');
+    }
+
+    public function testRejectsHttpsRequestsThroughTlsTransportProxy(): void
+    {
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('HTTPS requests through the "tls" proxy transport are not supported by the stream handler.');
+
+        $context = [];
+        $this->applyProxy('https://example.com', $context, 'tls://127.0.0.1:8125');
     }
 
     public function testResolvesProxyFromEnvironmentWithoutProxyOption(): void
@@ -6019,36 +6042,19 @@ class StreamHandlerTest extends TestCase
 
         $handler = new StreamHandler(['transport_sharing' => TransportSharing::HANDLER_REQUIRE]);
         $request = new Request('GET', 'https://example.com/');
+        $context = [
+            'http' => ['proxy' => 'ssl://127.0.0.1:1'],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false],
+        ];
 
         try {
-            $handler($request, ['proxy' => 'ssl://127.0.0.1:1'])->wait();
+            $this->invokeTlsSessionResumption($handler, $request, $context);
             self::fail('Expected RequestException');
         } catch (RequestException $e) {
             self::assertStringContainsString('the proxy uses a TLS stream transport', $e->getMessage());
             self::assertSame($request->getMethod(), $e->getRequest()->getMethod());
             self::assertSame((string) $request->getUri(), (string) $e->getRequest()->getUri());
         }
-    }
-
-    public function testStreamHandlerRequiredTransportSharingRejectsTlsProxyFromEnvironment(): void
-    {
-        if (!StreamTlsSessionCache::isSupported()) {
-            self::markTestSkipped('This test requires PHP 8.6+ with the OpenSSL session API.');
-        }
-
-        self::withProxyEnvironment(['HTTPS_PROXY' => 'ssl://127.0.0.1:1'], static function (): void {
-            $handler = new StreamHandler(['transport_sharing' => TransportSharing::HANDLER_REQUIRE]);
-            $request = new Request('GET', 'https://example.com/');
-
-            try {
-                $handler($request, [])->wait();
-                self::fail('Expected RequestException');
-            } catch (RequestException $e) {
-                self::assertStringContainsString('the proxy uses a TLS stream transport', $e->getMessage());
-                self::assertSame($request->getMethod(), $e->getRequest()->getMethod());
-                self::assertSame((string) $request->getUri(), (string) $e->getRequest()->getUri());
-            }
-        });
     }
 
     public function testStreamHandlerPreferredTransportSharingSkipsInvalidPeerFingerprint(): void
@@ -7831,6 +7837,10 @@ class StreamHandlerTest extends TestCase
             ],
             'raw transport unchanged' => [
                 'ssl://proxy.example.com:8125',
+                ['proxy' => 'ssl://proxy.example.com:8125', 'auth' => null],
+            ],
+            'uppercase raw transport' => [
+                'SSL://proxy.example.com:8125',
                 ['proxy' => 'ssl://proxy.example.com:8125', 'auth' => null],
             ],
             'scheme-less host without port defaults to 1080' => [
