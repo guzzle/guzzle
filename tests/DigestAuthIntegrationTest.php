@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace GuzzleHttp\Tests;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7;
@@ -80,6 +81,36 @@ class DigestAuthIntegrationTest extends TestCase
             self::assertSame('ok', \stream_get_contents($sink));
         } finally {
             \fclose($sink);
+        }
+    }
+
+    public function testDigestKeepsSinkWhenOnHeadersRejectsFinalResponse(): void
+    {
+        Server::enqueue([
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
+            new Response(200, [], 'ok'),
+        ]);
+
+        $sink = \tempnam(\sys_get_temp_dir(), 'guzzle-auth-sink');
+        self::assertIsString($sink);
+        \file_put_contents($sink, 'earlier');
+
+        try {
+            (new Client())->get(Server::$url.'digest-on-headers', [
+                'auth' => ['a', 'b', 'digest'],
+                'sink' => $sink,
+                'on_headers' => static function (ResponseInterface $response): void {
+                    if ($response->getStatusCode() === 200) {
+                        throw new \RuntimeException('rejected');
+                    }
+                },
+            ]);
+
+            self::fail('Expected ResponseException.');
+        } catch (ResponseException $e) {
+            self::assertSame('earlier', \file_get_contents($sink));
+        } finally {
+            \unlink($sink);
         }
     }
 
