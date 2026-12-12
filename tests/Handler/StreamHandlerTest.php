@@ -4327,7 +4327,7 @@ class StreamHandlerTest extends TestCase
         yield 'ssl max protocol version' => ['ssl', 'max_proto_version', \STREAM_CRYPTO_PROTO_TLSv1_2, 'crypto_method_max'];
         yield 'ssl min protocol version' => ['ssl', 'min_proto_version', \STREAM_CRYPTO_PROTO_TLSv1_0, 'crypto_method'];
         yield 'ssl passphrase' => ['ssl', 'passphrase', 'secret', 'cert'];
-        yield 'ssl peer name' => ['ssl', 'peer_name', 'example.com', 'request URI'];
+        yield 'ssl peer name' => ['ssl', 'peer_name', 'example.com', 'request URI or the "proxy" request option'];
         yield 'ssl verify peer' => ['ssl', 'verify_peer', false, 'verify'];
         yield 'ssl verify peer name' => ['ssl', 'verify_peer_name', false, 'verify'];
         yield 'stream error handler' => ['stream', 'error_handler', 'callback', 'stream error handling'];

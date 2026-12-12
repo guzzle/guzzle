@@ -1838,7 +1838,7 @@ final class StreamHandler
                 'max_proto_version' => 'the "crypto_method_max" request option',
                 'min_proto_version' => 'the "crypto_method" request option',
                 'passphrase' => 'the "cert" or "ssl_key" request option',
-                'peer_name' => 'the request URI',
+                'peer_name' => 'the request URI or the "proxy" request option',
                 'verify_peer' => 'the "verify" request option',
                 'verify_peer_name' => 'the "verify" request option',
             ],
