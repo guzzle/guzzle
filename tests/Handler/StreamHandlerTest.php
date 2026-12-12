@@ -1576,7 +1576,7 @@ class StreamHandlerTest extends TestCase
     /**
      * @dataProvider onHeadersFailureSourceCloseProvider
      */
-    public function testAttemptsSourceCloseWhenOnHeadersFailsUnlessStreamed(array $options, bool $closed): void
+    public function testAttemptsSourceCloseWhenOnHeadersFails(array $options): void
     {
         $handler = new StreamHandler();
         $request = new Request('GET', Server::$url);
@@ -1599,15 +1599,16 @@ class StreamHandlerTest extends TestCase
         } catch (ResponseException $e) {
             self::assertSame('An error was encountered during the on_headers event', $e->getMessage());
             self::assertSame($callbackFailure, $e->getPrevious());
+            self::assertSame('', (string) $e->getResponse()->getBody());
         }
 
-        self::assertSame($closed, $closeCalled);
+        self::assertTrue($closeCalled);
     }
 
     public static function onHeadersFailureSourceCloseProvider(): iterable
     {
-        yield 'buffered' => [[], true];
-        yield 'streamed' => [[RequestOptions::STREAM => true], false];
+        yield 'buffered' => [[]];
+        yield 'streamed' => [[RequestOptions::STREAM => true]];
     }
 
     public function testRejectsContentLengthWithTransferEncodingBeforeCallbacksOrBodyReads(): void
