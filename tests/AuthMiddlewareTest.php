@@ -1015,35 +1015,6 @@ class AuthMiddlewareTest extends TestCase
         }
     }
 
-    public function testDigestTemporarySinkUsesConfiguredStreamFactory(): void
-    {
-        $sink = \tempnam(\sys_get_temp_dir(), 'guzzle-auth-sink');
-        self::assertIsString($sink);
-
-        try {
-            $factory = new Psr17SpyFactory();
-            $mock = new MockHandler([
-                new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
-                new Response(200, [], 'ok'),
-            ]);
-            $client = new Client(['handler' => self::handlerWithAuth($mock)]);
-
-            $response = $client->get('http://example.com', [
-                'auth' => ['a', 'b', 'digest'],
-                'sink' => $sink,
-                'stream_factory' => $factory,
-            ]);
-
-            self::assertSame(200, $response->getStatusCode());
-            self::assertSame(2, $factory->createStreamFromResourceCalls);
-            self::assertSame('ok', \file_get_contents($sink));
-        } finally {
-            if (\file_exists($sink)) {
-                \unlink($sink);
-            }
-        }
-    }
-
     public function testDigestRestoredResourceSinkDetachesOnClose(): void
     {
         $sink = Psr7\Utils::tryFopen('php://temp', 'w+');

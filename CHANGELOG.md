@@ -8,6 +8,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 ### Fixed
 
 - Close stream handler connections when response creation or `on_headers` fails
+- Keep retried response bodies out of the `sink` during Digest authentication
 
 
 ## 8.7.0 - 2026-12-10
