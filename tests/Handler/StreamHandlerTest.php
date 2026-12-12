@@ -3812,6 +3812,16 @@ class StreamHandlerTest extends TestCase
             ])->wait();
 
             self::assertSame('ok', (string) $response->getBody());
+
+            // The certificate names 127.0.0.1 only.
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage("did not match expected CN=`localhost'");
+
+            $handler(new Request('GET', 'http://example.com/'), [
+                RequestOptions::PROXY => 'tls://'.\str_replace('127.0.0.1', 'localhost', $address),
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => $certificate,
+            ])->wait();
         } finally {
             $this->stopTlsHttpServer($process, $pipes, $certificate);
         }
