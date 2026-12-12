@@ -1683,7 +1683,7 @@ that decision:
 | HTTP proxy for "https" requests (CONNECT tunnel) | yes (libcurl 7.54+) | yes |
 | HTTPS proxy (TLS to the proxy itself) | yes (libcurl 7.54+) | no |
 | SOCKS proxies (`socks4://`, `socks4a://`, `socks5://`, `socks5h://`) | yes | no |
-| Proxy credentials in the proxy URL | yes | yes (Basic only) |
+| Proxy credentials in the proxy URL | yes | yes (Basic only, `http://` and scheme-less proxies) |
 | Proxy resolution from environment variables | yes | yes |
 
 The TLS request options (`verify`, `cert`, `cert_type`, `ssl_key`,
@@ -1708,8 +1708,8 @@ a build without OpenSSL) is build-specific, so it throws a `RequestException`
 instead of the `InvalidArgumentException` used for a scheme invalid on every
 build. The stream handler now resolves proxies from the environment too (see
 below); the scheme rejections above apply identically to an environment-resolved
-proxy. A proxy given without an explicit port defaults to port 1080, libcurl's
-default HTTP proxy port.
+proxy. An `http://` or scheme-less proxy given without an explicit port defaults
+to port 1080, libcurl's default HTTP proxy port.
 
 > [!WARNING]
 > The stream handler sends a proxied "http" request with an origin-form request
