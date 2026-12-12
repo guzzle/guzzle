@@ -1598,10 +1598,14 @@ final class StreamHandler
                 'ignore_errors' => true,
                 'follow_location' => 0,
             ],
-            'ssl' => [
-                'peer_name' => self::canonicalConnectionHost($request->getUri()->getHost()),
-            ],
+            'ssl' => [],
         ];
+
+        // An "http" request has no TLS peer but a proxy, which PHP checks
+        // against the proxy's own host name.
+        if ('https' === $request->getUri()->getScheme()) {
+            $context['ssl']['peer_name'] = self::canonicalConnectionHost($request->getUri()->getHost());
+        }
 
         // An empty context user_agent stops the HTTP stream wrapper from
         // appending a User-Agent header from the user_agent ini setting, so a
