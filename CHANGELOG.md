@@ -18,6 +18,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Keep redirect response bodies out of the `sink` when redirects are enabled
 - Stop sending cookies without a `Path` attribute outside their default path
 - Send request bodies from pipes and sockets in full instead of empty or cut short
+- Reject requests that carry more than one `Host` header value
 
 ### Removed
 

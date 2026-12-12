@@ -139,6 +139,14 @@ reads a host in it although it has no scheme and does not start with two
 slashes, as `parse_url()` does for `items/tenant:42`. Pass an absolute URI
 instead.
 
+#### Requests With More Than One Host Header Value
+
+A request that carries more than one `Host` header value is now rejected with
+a `RequestException` before any I/O. Guzzle 8 sent such a request, but the
+handlers disagreed about it: the stream handler wrote each value as its own
+`Host` line, which servers are told to reject, while the cURL handlers sent
+only the first value. Keep a single `Host` value on the request instead.
+
 #### Requests With URIs That Guzzle PSR-7 Rejects
 
 A `GuzzleHttp\Psr7\Request` whose resolved URI Guzzle PSR-7 rejects, as it does

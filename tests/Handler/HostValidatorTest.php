@@ -335,15 +335,16 @@ class HostValidatorTest extends TestCase
         self::assertSame('other.example', $request->getHeaderLine('Host'));
     }
 
-    public function testAcceptsMultipleAsciiHostHeaderValues(): void
+    public function testRejectsMultipleHostHeaderValues(): void
     {
         $request = (new Request('GET', 'http://example.com/'))
             ->withHeader('Host', 'a.example')
             ->withAddedHeader('Host', 'b.example');
 
-        HostValidator::assertRequestHost($request);
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('must not carry more than one Host header value');
 
-        self::assertSame(['a.example', 'b.example'], $request->getHeader('Host'));
+        HostValidator::assertRequestHost($request);
     }
 
     public function testAcceptsAnEmptyUriHost(): void
