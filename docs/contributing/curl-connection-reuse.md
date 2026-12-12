@@ -550,7 +550,12 @@ deliberate: a fresh, non-reusable connection would cost a handshake for every
 such request and would not keep a concurrent transfer from joining it where it
 is multiplexed (a cleartext HTTP/2 upgrade inside a tunnel). At or above the
 floor, and for `https://` targets on every supported libcurl, Guzzle sections
-nothing. The raw `CURLOPT_PROXY_*` TLS options stay off the allow-list.
+nothing. libcurl 7.63.0 to 7.75.0 with OpenSSL stores an HTTPS proxy's TLS 1.3
+session ticket as the origin's (CVE-2021-22890), so a proxy whose certificate
+also names the origin can be accepted as an `https://` origin under the proxy's
+settings, a `proxy_tls` CA included. Guzzle documents this and does not reject
+it; libcurl 7.76.0 fixed it. The raw `CURLOPT_PROXY_*` TLS options stay off the
+allow-list.
 
 `TLS_GROUPS_VERSION = 7.73.0`. The `crypto_groups` request option sets
 `CURLOPT_SSL_EC_CURVES`, which libcurl has kept in `ssl_primary_config`, and so
@@ -646,7 +651,9 @@ proxy without TLS is rejected; from 8.5.0 any `verify` is applied to an
   sectioned.
 - Reject a `proxy_tls` `verify` other than `true` for an `http://` request
   through an HTTPS proxy below 8.5.0 rather than isolating it: libcurl does not
-  compare the proxy's TLS settings for such a request there.
+  compare the proxy's TLS settings for such a request there. The proxy session
+  ticket that libcurl 7.63.0 to 7.75.0 stores as the origin's (CVE-2021-22890)
+  is an accepted residual, documented, not rejected.
 - Under a configured share handle, force a fresh tunnel for a proxy TLS
   credential (client cert / TLS-SRP) below 7.83.1, mirroring the signature path;
   the 7.83.1 gate keeps it below the version where `PERSISTENT_REQUIRE` would
@@ -669,11 +676,12 @@ proxy without TLS is rejected; from 8.5.0 any `verify` is applied to an
 (origin client-cert reuse), CVE-2022-27782 (TLS / TLS-SRP config not compared on
 reuse), CVE-2024-0853 (client cert / OCSP on session reuse), CVE-2025-14819
 (partial-chain setting not part of the OpenSSL CA store cache key, fixed
-8.18.0), CVE-2026-6253/6429/7168 (proxy-credential leaks on reuse, fixed
-8.20.0), CVE-2026-8932 (incomplete mTLS private-key matching on reuse, fixed
-8.21.0), and curl issue #4835 (SOCKS proxy credentials not compared on
-connection reuse, fixed 7.69.0); the 8.12.0 connection-cache floor also draws on
-curl's 8.12.0 session-cache rewrite
+8.18.0), CVE-2021-22890 (an HTTPS proxy's TLS 1.3 session ticket stored as the
+origin's, fixed 7.76.0), CVE-2026-6253/6429/7168 (proxy-credential leaks on
+reuse, fixed 8.20.0), CVE-2026-8932 (incomplete mTLS private-key matching on
+reuse, fixed 8.21.0), and curl issue #4835 (SOCKS proxy credentials not compared
+on connection reuse, fixed 7.69.0); the 8.12.0 connection-cache floor also draws
+on curl's 8.12.0 session-cache rewrite
 ([curl PR #16245](https://github.com/curl/curl/pull/16245)). Source of record:
 `lib/url.c` (`proxy_info_matches`, the connection matcher, `tunnel_proxy`) and
 `lib/vtls/` (`ssl_primary_config` vs `ssl_config_data`, the session cache and
