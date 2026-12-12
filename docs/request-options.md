@@ -1689,7 +1689,9 @@ that decision:
 The TLS request options (`verify`, `cert`, `cert_type`, `ssl_key`,
 `ssl_key_type`, `crypto_groups`, `crypto_method` and `crypto_method_max`)
 configure the connection to the origin server, also when it is tunneled through
-a proxy, and not the connection to an HTTPS proxy.
+a proxy, and not the connection to an HTTPS proxy. Use the
+[`proxy_tls`](#proxy_tls) request option to configure how an HTTPS proxy's
+certificate is verified.
 
 The stream handler forwards requests through PHP's HTTP stream wrapper, which
 sends "http" requests to the proxy and establishes a CONNECT tunnel through it
@@ -1701,14 +1703,15 @@ or `tls://`. An "https" request through an SSL/TLS-family transport fails,
 because PHP cannot start a second TLS session inside the one open to the proxy.
 For an "http" request through such a transport those TLS request options, except
 `crypto_groups`, are used for the connection to the proxy instead, because PHP
-has one TLS configuration for a request. A recognized SSL/TLS-family transport
-that this PHP build's `stream_get_transports()` does not provide (for example
-`tls://` on a build without OpenSSL) is build-specific, so it throws a
-`RequestException` instead of the `InvalidArgumentException` used for a scheme
-invalid on every build. The stream handler now resolves proxies from the
-environment too (see below); the scheme rejections above apply identically to an
-environment-resolved proxy. A proxy given without an explicit port defaults to
-port 1080, libcurl's default HTTP proxy port.
+has one TLS configuration for a request; [`proxy_tls`](#proxy_tls) replaces
+`verify` there. A recognized SSL/TLS-family transport that this PHP build's
+`stream_get_transports()` does not provide (for example `tls://` on a build
+without OpenSSL) is build-specific, so it throws a `RequestException` instead of
+the `InvalidArgumentException` used for a scheme invalid on every build. The
+stream handler now resolves proxies from the environment too (see below); the
+scheme rejections above apply identically to an environment-resolved proxy. A
+proxy given without an explicit port defaults to port 1080, libcurl's default
+HTTP proxy port.
 
 > [!WARNING]
 > The stream handler sends a proxied "http" request with an origin-form request
@@ -1851,6 +1854,39 @@ those set with `fastcgi_param` or `SetEnv`. See
 > proxy repeats that cost on each switch. Advanced users can still control cURL
 > connection reuse explicitly with the `curl` request option and
 > `CURLOPT_FRESH_CONNECT` or `CURLOPT_FORBID_REUSE`.
+
+## proxy_tls
+
+Summary
+TLS settings for the connection to a proxy.
+
+Types
+- array
+
+Default
+None. The cURL handlers verify an HTTPS proxy against libcurl's default CA
+store, which the `openssl.cafile` and `curl.cainfo` settings do not change.
+
+Constant
+`GuzzleHttp\RequestOptions::PROXY_TLS`
+
+```php
+// Verify an HTTPS proxy against a private CA.
+$client->request('GET', 'https://example.com', [
+    'proxy' => 'https://proxy.example.com:3128',
+    'proxy_tls' => ['verify' => '/path/to/proxy-ca.pem'],
+]);
+```
+
+> [!NOTE]
+> The `verify` key takes the values of the [`verify`](#verify) request option
+> and applies them to the certificate of whichever HTTPS proxy the request is
+> sent through; other keys are rejected. The option has no effect on a request
+> sent without a proxy or through a proxy that does not use TLS. On the cURL
+> handler, a `verify` other than `true` requires cURL 8.5.0 or higher for HTTP
+> requests sent through an HTTPS proxy. The stream handler applies the option to
+> HTTP requests sent through an SSL/TLS-family transport, where it replaces
+> `verify`.
 
 ## query
 
