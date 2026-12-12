@@ -1015,6 +1015,27 @@ class AuthMiddlewareTest extends TestCase
         }
     }
 
+    public function testDigestPreemptiveRejectionDoesNotWriteChallengeBodyToUserSink(): void
+    {
+        $sink = Psr7\Utils::streamFor('');
+
+        $mock = new MockHandler([
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="one", qop="auth"']),
+            new Response(200),
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="two", qop="auth"'], 'challenge'),
+            new Response(200, [], 'ok'),
+        ]);
+        $client = new Client(['handler' => self::handlerWithAuth($mock)]);
+
+        $client->get('http://example.com', ['auth' => ['a', 'b', 'digest']]);
+        $client->get('http://example.com', [
+            'auth' => ['a', 'b', 'digest'],
+            'sink' => $sink,
+        ]);
+
+        self::assertSame('ok', (string) $sink);
+    }
+
     public function testDigestRestoredResourceSinkDetachesOnClose(): void
     {
         $sink = Psr7\Utils::tryFopen('php://temp', 'w+');
