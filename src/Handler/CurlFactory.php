@@ -3179,8 +3179,8 @@ final class CurlFactory implements CurlFactoryInterface
 
         $verify = $proxyTls['verify'];
 
-        // Anything but the default: older libcurl reuses a connection to the
-        // proxy for such a request whatever TLS settings it was made with.
+        // Older libcurl reuses a proxy connection for such a request whatever
+        // its TLS settings.
         if ($verify !== true && 'https' !== $easy->request->getUri()->getScheme() && !CurlVersion::supportsProxyTlsReuseMatching()) {
             throw new RequestException('Invalid proxy_tls request option: libcurl 8.5.0 or newer is required for HTTP requests sent through an HTTPS proxy', $easy->request);
         }

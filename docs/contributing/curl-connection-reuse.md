@@ -615,12 +615,9 @@ TLS credential below 7.83.1 and not at or above it.
 the raw option is rejected below 7.83.1 and applied to the handle from there.
 
 `testRejectsProxyTlsForHttpRequestsOnAffectedCurlVersion` and
-`testAllowsProxyTlsForHttpRequestsOnFixedCurlVersion` pin the proxy TLS floor:
-below 8.5.0 the `proxy_tls` request option is applied to an `https://` request
-and, when its `verify` is `true`, to an `http://` request through an HTTPS
-proxy, any other `verify` is rejected for that request, and no request through a
-proxy without TLS is rejected; from 8.5.0 any `verify` is applied to an
-`http://` request through an HTTPS proxy too.
+`testAllowsProxyTlsForHttpRequestsOnFixedCurlVersion` pin the proxy TLS floor: a
+`verify` other than `true` is rejected below 8.5.0 for an `http://` request
+through an HTTPS proxy and applied from there.
 
 ## 10. Hard rules (summary)
 
@@ -651,9 +648,8 @@ proxy without TLS is rejected; from 8.5.0 any `verify` is applied to an
   sectioned.
 - Reject a `proxy_tls` `verify` other than `true` for an `http://` request
   through an HTTPS proxy below 8.5.0 rather than isolating it: libcurl does not
-  compare the proxy's TLS settings for such a request there. The proxy session
-  ticket that libcurl 7.63.0 to 7.75.0 stores as the origin's (CVE-2021-22890)
-  is an accepted residual, documented, not rejected.
+  compare the proxy's TLS settings for such a request there. CVE-2021-22890 on
+  libcurl 7.63.0 to 7.75.0 is an accepted residual, documented, not rejected.
 - Under a configured share handle, force a fresh tunnel for a proxy TLS
   credential (client cert / TLS-SRP) below 7.83.1, mirroring the signature path;
   the 7.83.1 gate keeps it below the version where `PERSISTENT_REQUIRE` would

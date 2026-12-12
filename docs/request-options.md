@@ -1882,12 +1882,11 @@ $client->request('GET', 'https://example.com', [
 > [!NOTE]
 > The `verify` key takes the values of the [`verify`](#verify) request option
 > and applies them to the certificate of whichever HTTPS proxy the request is
-> sent through; other keys are rejected. The option has no effect on a request
-> sent without a proxy or through a proxy that does not use TLS. On the cURL
-> handler, a `verify` other than `true` requires cURL 8.5.0 or higher for HTTP
-> requests sent through an HTTPS proxy. The stream handler applies the option to
-> HTTP requests sent through an SSL/TLS-family transport, where it replaces
-> `verify`.
+> sent through; other keys are rejected. The option has no effect without a
+> proxy that uses TLS. On the cURL handler, a `verify` other than `true`
+> requires cURL 8.5.0 or higher for HTTP requests sent through an HTTPS proxy.
+> The stream handler applies the option to HTTP requests sent through an
+> SSL/TLS-family transport, where it replaces `verify`.
 
 ## query
 

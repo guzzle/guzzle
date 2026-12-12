@@ -2160,15 +2160,15 @@ class CurlFactoryTest extends TestCase
 
         try {
             $f = new CurlFactory(3);
-            // libcurl has compared the proxy's TLS settings for an https target
-            // since its first HTTPS-proxy release.
+            // libcurl has always compared the proxy's TLS settings for an https
+            // target.
             $f->create(new Psr7\Request('GET', 'https://example.com'), [
                 'proxy' => 'https://proxy.example.com:3128',
                 'proxy_tls' => ['verify' => false],
             ]);
             self::assertFalse($_SERVER['_curl'][(int) \constant('CURLOPT_PROXY_SSL_VERIFYPEER')]);
 
-            // The default is what every connection made without the option has.
+            // Connections made without the option have the default.
             $f->create(new Psr7\Request('GET', 'http://example.com'), [
                 'proxy' => 'https://proxy.example.com:3128',
                 'proxy_tls' => ['verify' => true],

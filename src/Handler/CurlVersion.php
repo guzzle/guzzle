@@ -123,9 +123,9 @@ final class CurlVersion
     // so proxy TLS credentials are trusted from 7.83.1 onwards.
     private const PROXY_TLS_CREDENTIAL_REUSE_VERSION = '7.83.1';
 
-    // curl 8.5.0 started comparing the TLS settings of an HTTPS proxy when
-    // matching a connection for a request whose own URL is not https; older
-    // libcurl compares the origin's TLS settings there instead.
+    // curl 8.5.0 started comparing an HTTPS proxy's TLS settings when matching
+    // a connection for a request that is not https; older libcurl compares the
+    // origin's there.
     private const PROXY_TLS_REUSE_MATCH_VERSION = '8.5.0';
 
     // curl 8.19.0 fixed proxy tunnel reuse after credential changes
