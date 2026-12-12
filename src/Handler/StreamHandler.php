@@ -582,6 +582,15 @@ final class StreamHandler
             try {
                 $this->drain($request, $response, $stream, $sink, $declaredLength, $encodedBody);
             } catch (ResponseException $e) {
+                // PSR-7 wraps what a read throws.
+                for ($previous = $e->getPrevious(); $previous !== null; $previous = $previous->getPrevious()) {
+                    if ($previous instanceof ProgressCallbackException) {
+                        $e = new ResponseException('An error was encountered during the progress event', $request, $response, $previous->getPrevious());
+
+                        break;
+                    }
+                }
+
                 $this->invokeStats($options, $request, $startTime, $response, $e);
 
                 /** @var PromiseInterface<ResponseInterface, mixed> */
@@ -1012,7 +1021,8 @@ final class StreamHandler
 
         self::assertTlsVersionRangeForOptions($request, $options);
 
-        $this->applyHandlerOptions($request, $context, $options, $params);
+        $wrapProgressFailures = true;
+        $this->applyHandlerOptions($request, $context, $options, $params, $wrapProgressFailures);
 
         // Resolve the proxy unconditionally (option first, then environment),
         // so an env-configured proxy applies even when no proxy option is set.
@@ -1126,11 +1136,9 @@ final class StreamHandler
 
                 return $resource;
             }, $uri);
+        } catch (ProgressCallbackException $e) {
+            throw new RequestException('An error was encountered during the progress event', $callerRequest, 0, $e->getPrevious());
         } catch (TransferException $e) {
-            // Notification callbacks run during fopen(); an exception a
-            // callback throws is already a fully-formed transfer failure for
-            // its own request, so it passes through unchanged instead of
-            // being reclassified against this request.
             throw $e;
         } catch (\RuntimeException $e) {
             // PHP does not say why no response came, so only the deadline can
@@ -1147,6 +1155,9 @@ final class StreamHandler
         } finally {
             $captureStreamErrors = false;
         }
+
+        // The caller reads a streamed body and gets what the callback throws.
+        $wrapProgressFailures = empty($options['stream']);
 
         if ($commitTlsSessions !== null) {
             $commitTlsSessions();
@@ -1299,7 +1310,8 @@ final class StreamHandler
         array &$context,
         #[\SensitiveParameter]
         array $options,
-        array &$params
+        array &$params,
+        bool &$wrapProgressFailures
     ): void {
         foreach ($options as $key => $value) {
             if ($key === 'crypto_method') {
@@ -1317,7 +1329,7 @@ final class StreamHandler
             } elseif ($key === 'ssl_key_type') {
                 $this->applySslKeyTypeOption($value);
             } elseif ($key === 'progress') {
-                $this->applyProgressOption($value, $params);
+                $this->applyProgressOption($value, $params, $wrapProgressFailures);
             } elseif ($key === 'debug') {
                 $this->applyDebugOption($request, $value, $params);
             }
@@ -2225,7 +2237,7 @@ final class StreamHandler
     /**
      * @param mixed $value as passed via Request transfer options.
      */
-    private function applyProgressOption($value, array &$params): void
+    private function applyProgressOption($value, array &$params, bool &$wrapProgressFailures): void
     {
         if (!\is_callable($value)) {
             throw new InvalidArgumentException('progress client option must be callable');
@@ -2233,16 +2245,18 @@ final class StreamHandler
 
         self::addNotification(
             $params,
-            static function ($code, $a, $b, $c, $transferred, $total) use ($value): void {
+            static function ($code, $a, $b, $c, $transferred, $total) use ($value, &$wrapProgressFailures): void {
                 if ($code == \STREAM_NOTIFY_PROGRESS) {
-                    // The upload progress cannot be determined. Use 0 for cURL compatibility:
-                    // https://curl.se/libcurl/c/CURLOPT_PROGRESSFUNCTION.html
-                    $value(
-                        TransferByteCounter::progressValueToInt($total),
-                        TransferByteCounter::progressValueToInt($transferred),
-                        0,
-                        0
-                    );
+                    $total = TransferByteCounter::progressValueToInt($total);
+                    $transferred = TransferByteCounter::progressValueToInt($transferred);
+
+                    try {
+                        // The upload progress cannot be determined. Use 0 for cURL compatibility:
+                        // https://curl.se/libcurl/c/CURLOPT_PROGRESSFUNCTION.html
+                        $value($total, $transferred, 0, 0);
+                    } catch (\Exception $e) {
+                        throw $wrapProgressFailures ? new ProgressCallbackException($e) : $e;
+                    }
                 }
             }
         );

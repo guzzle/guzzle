@@ -1502,15 +1502,16 @@ The function accepts the following positional arguments:
 With the built-in cURL handlers, returning a truthy value aborts the transfer
 and rejects the request promise with a `GuzzleHttp\Exception\ResponseException`
 when a response is available, or a `GuzzleHttp\Exception\RequestException`
-otherwise. If the callable throws, the built-in cURL handlers abort the transfer
-and reject the promise with the same response-aware classification while
-wrapping the thrown exception. If a built-in handler receives a progress byte
-count that cannot be represented as a PHP integer, the transfer is rejected
-before the callback is invoked. The built-in stream handler treats progress
-callbacks as notifications only and ignores return values. When a server sends
-two or more interim responses, the handler reports the expected download total
-of the second interim response, normally zero, and counts the header bytes of
-the responses after the second one as downloaded.
+otherwise. If the callable throws an exception before the promise settles, the
+built-in handlers abort the transfer and reject the promise with the same
+response-aware classification while wrapping the thrown exception. If a built-in
+handler receives a progress byte count that cannot be represented as a PHP
+integer, the transfer is rejected before the callback is invoked. The built-in
+stream handler treats progress callbacks as notifications only and ignores
+return values. When a server sends two or more interim responses, the handler
+reports the expected download total of the second interim response, normally
+zero, and counts the header bytes of the responses after the second one as
+downloaded.
 
 ```php
 // Send a GET request to /get?foo=bar

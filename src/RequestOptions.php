@@ -389,13 +389,14 @@ final class RequestOptions
      * expected to be downloaded, the number of bytes downloaded so far, the
      * number of bytes expected to be uploaded, the number of bytes uploaded so
      * far. With the built-in cURL handlers, returning a truthy value aborts the
-     * transfer and throwing rejects the promise with a RequestException. The
-     * built-in stream handler ignores return values. When a server sends two or
-     * more interim responses, the handler reports the expected download total
-     * of the second interim response, normally zero, and counts the header
-     * bytes of the responses after the second one as downloaded. When this
-     * callback is supplied via GuzzleHttp\Pool's "options" configuration, the
-     * pool appends the request's iterable key as a fifth argument.
+     * transfer. With the built-in handlers, throwing an exception before the
+     * promise settles rejects it with a RequestException. The built-in stream
+     * handler ignores return values. When a server sends two or more interim
+     * responses, the handler reports the expected download total of the second
+     * interim response, normally zero, and counts the header bytes of the
+     * responses after the second one as downloaded. When this callback is
+     * supplied via GuzzleHttp\Pool's "options" configuration, the pool appends
+     * the request's iterable key as a fifth argument.
      */
     public const PROGRESS = 'progress';
 
