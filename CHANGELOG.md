@@ -11,6 +11,13 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Keep retried response bodies out of the `sink` during Digest authentication
 
 
+## 8.7.1 - Upcoming
+
+### Fixed
+
+- Remove every `Content-Encoding` casing from decoded cURL handler responses
+
+
 ## 8.7.0 - 2026-12-10
 
 ### Added
