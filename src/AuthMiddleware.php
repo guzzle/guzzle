@@ -192,7 +192,7 @@ final class AuthMiddleware
             : null;
 
         if ($preemptive !== null) {
-            $preemptiveOptions = self::withTemporarySink($options);
+            $preemptiveOptions = self::withholdSink($options);
             unset($preemptiveOptions['auth']);
 
             return ($this->nextHandler)($preemptive, $preemptiveOptions)->then(
@@ -218,7 +218,7 @@ final class AuthMiddleware
             );
         }
 
-        $probeOptions = self::withTemporarySink($options);
+        $probeOptions = self::withholdSink($options);
         unset($probeOptions['auth']);
 
         [$probeRequest, $bodyWithheld] = self::probeRequest($request, $options);
@@ -436,7 +436,7 @@ final class AuthMiddleware
         // The caller's delay applies once, before the first Digest leg, not
         // before each handshake retry.
         unset($downstreamOptions[RequestOptions::DELAY]);
-        $downstreamOptions = self::withTemporarySink($downstreamOptions);
+        $downstreamOptions = self::withholdSink($downstreamOptions);
         unset($downstreamOptions['auth']);
 
         $retryRequest = $request->withHeader('Authorization', $authorization);
@@ -705,10 +705,11 @@ final class AuthMiddleware
         }
     }
 
-    private static function withTemporarySink(
-        #[\SensitiveParameter]
-        array $options
-    ): array {
+    private static function withholdSink(array $options): array
+    {
+        // A key inherited from above is not this call's sink to restore.
+        unset($options['__guzzle_auth_original_sink']);
+
         // The 'stream' option is deliberately not checked here: the cURL
         // handlers do not support streaming and write each leg to the sink,
         // so a configured sink always needs challenge-body protection.
@@ -716,14 +717,11 @@ final class AuthMiddleware
             return $options;
         }
 
-        $streamFactory = self::requireStreamFactory(
-            $options[RequestOptions::STREAM_FACTORY] ?? new HttpFactory()
-        );
-
+        // Without a sink every handler call buffers into a stream of its own,
+        // so a call repeated below this middleware cannot add to an earlier
+        // body.
         $options['__guzzle_auth_original_sink'] = $options[RequestOptions::SINK];
-        $options[RequestOptions::SINK] = $streamFactory->createStreamFromResource(
-            Psr7\Utils::tryFopen('php://temp', 'w+')
-        );
+        unset($options[RequestOptions::SINK]);
 
         return $options;
     }

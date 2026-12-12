@@ -2223,9 +2223,11 @@ before returning the response. If the sink is not seekable, the request still
 succeeds and the response body is left at the sink's current position, usually
 EOF.
 
-Digest authentication buffers intermediate challenge bodies away from a
-configured sink. A terminal 401 response, such as authentication failure or no
-usable Digest challenge, is the final response and its body is restored into the
+Digest authentication buffers each leg away from a configured sink and writes
+only the body of the response that ends the handshake to it, so neither a
+challenge body nor the body of a response that is retried during a leg reaches
+the sink. A terminal 401 response, such as authentication failure or no usable
+Digest challenge, is the final response and its body is restored into the
 configured sink.
 
 Every other response body is written to the sink, including the body of a

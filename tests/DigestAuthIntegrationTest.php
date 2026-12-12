@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace GuzzleHttp\Tests;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Server\Server;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 
 class DigestAuthIntegrationTest extends TestCase
 {
@@ -44,6 +49,38 @@ class DigestAuthIntegrationTest extends TestCase
         self::assertSame('0', $requests[0]->getHeaderLine('Content-Length'));
         self::assertStringStartsWith('Digest ', $requests[1]->getHeaderLine('Authorization'));
         self::assertSame('payload', (string) $requests[1]->getBody());
+    }
+
+    public function testDigestKeepsRetriedResponseBodyOutOfSink(): void
+    {
+        Server::enqueue([
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
+            new Response(503, [], 'unavailable'),
+            new Response(200, [], 'ok'),
+        ]);
+
+        $stack = HandlerStack::create();
+        $stack->push(Middleware::retry(
+            static function (int $retries, RequestInterface $request, ?ResponseInterface $response = null): bool {
+                return $response !== null && $response->getStatusCode() === 503;
+            },
+            static function (): int {
+                return 0;
+            }
+        ));
+        $client = new Client(['handler' => $stack]);
+        $sink = Psr7\Utils::tryFopen('php://temp', 'w+');
+
+        try {
+            $client->get(Server::$url.'digest-retry', [
+                'auth' => ['a', 'b', 'digest'],
+                'sink' => $sink,
+            ]);
+
+            self::assertSame('ok', \stream_get_contents($sink));
+        } finally {
+            \fclose($sink);
+        }
     }
 
     public function testDigestQopAuthHandshakeAgainstServerFirewall(): void
