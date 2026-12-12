@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.8.0 - Upcoming
+
+### Fixed
+
+- Close stream handler connections when response creation or `on_headers` fails
+
+
 ## 8.7.0 - 2026-12-10
 
 ### Added
