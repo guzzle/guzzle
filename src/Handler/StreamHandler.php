@@ -554,7 +554,7 @@ final class StreamHandler
                     // not mask the callback failure.
                 }
 
-                // A streamed body is the transport, which can no longer be read.
+                // A streamed body is the transport and can no longer be read.
                 if ($sink === $stream) {
                     $response = $response->withBody($streamFactory->createStream(''));
                 }
