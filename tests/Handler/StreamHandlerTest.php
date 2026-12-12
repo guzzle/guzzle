@@ -3848,6 +3848,28 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testProxyTlsVerifiesTlsProxyWhenVerifyIsDisabled(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+
+        try {
+            $handler = new StreamHandler();
+            $request = new Request('GET', 'http://example.com/');
+            $options = [RequestOptions::PROXY => 'tls://'.$address, RequestOptions::TIMEOUT => 10, RequestOptions::VERIFY => false];
+
+            $response = $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => $certificate], RequestOptions::STREAM => true])->wait();
+            self::assertSame('ok', (string) $response->getBody());
+            self::assertTrue(\stream_context_get_options($response->getBody()->detach())['ssl']['verify_peer_name']);
+
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage('certificate verify failed');
+            $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => true]])->wait();
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
     public function testProxyTlsLeavesVerifyAloneWithoutTlsProxy(): void
     {
         $res = $this->getSendResult(['proxy' => Server::$url, 'proxy_tls' => ['verify' => false]]);
