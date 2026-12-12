@@ -1125,6 +1125,35 @@ class AuthMiddlewareTest extends TestCase
         }
     }
 
+    public function testDigestWritesSinkOnceWhenHandlerForwardsToClientWithDigestAuth(): void
+    {
+        $sink = Psr7\Utils::streamFor('');
+
+        $mock = new MockHandler([
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
+            new Response(200, [], 'ok'),
+        ]);
+        $inner = new Client([
+            'handler' => self::handlerWithAuth($mock),
+            'auth' => ['a', 'b', 'digest'],
+        ]);
+        $handler = static function (RequestInterface $request, array $options) use ($inner) {
+            unset($options['handler']);
+
+            return $inner->sendAsync($request, $options);
+        };
+        $stack = new HandlerStack($handler);
+        $stack->push(Middleware::auth(), 'auth');
+        $client = new Client(['handler' => $stack]);
+
+        $client->get('http://example.com', [
+            'auth' => ['a', 'b', 'digest'],
+            'sink' => $sink,
+        ]);
+
+        self::assertSame('ok', (string) $sink);
+    }
+
     public function testDigestRetriesDoNotReapplyDelay(): void
     {
         $optionsSeen = [];

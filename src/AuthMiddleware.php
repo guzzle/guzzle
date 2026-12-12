@@ -709,6 +709,9 @@ final class AuthMiddleware
         #[\SensitiveParameter]
         array $options
     ): array {
+        // A key inherited from above is not this call's sink to restore.
+        unset($options['__guzzle_auth_original_sink']);
+
         // The 'stream' option is deliberately not checked here: the cURL
         // handlers do not support streaming and write each leg to the sink,
         // so a configured sink always needs challenge-body protection.
