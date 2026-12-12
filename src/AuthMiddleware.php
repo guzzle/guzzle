@@ -705,10 +705,8 @@ final class AuthMiddleware
         }
     }
 
-    private static function withholdSink(
-        #[\SensitiveParameter]
-        array $options
-    ): array {
+    private static function withholdSink(array $options): array
+    {
         // A key inherited from above is not this call's sink to restore.
         unset($options['__guzzle_auth_original_sink']);
 
