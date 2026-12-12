@@ -1708,17 +1708,17 @@ throwing an `InvalidArgumentException` before the request is sent. That covers
 anything other than `http://` or a raw PHP transport such as `tcp://`, `ssl://`,
 or `tls://`. An "https" request through an SSL/TLS-family transport fails,
 because PHP cannot start a second TLS session inside the one open to the proxy.
-For an "http" request through such a transport those TLS request options are
-used for the connection to the proxy instead, because PHP has one TLS
-configuration for a request, and the proxy's certificate is checked against the
-request's host name. A recognized SSL/TLS-family transport that this PHP build's
-`stream_get_transports()` does not provide (for example `tls://` on a build
-without OpenSSL) is build-specific, so it throws a `RequestException` instead of
-the `InvalidArgumentException` used for a scheme invalid on every build. The
-stream handler now resolves proxies from the environment too (see below); the
-scheme rejections above apply identically to an environment-resolved proxy. A
-proxy given without an explicit port defaults to port 1080, libcurl's default
-HTTP proxy port.
+For an "http" request through such a transport those TLS request options, except
+`crypto_groups`, are used for the connection to the proxy instead, because PHP
+has one TLS configuration for a request, and the proxy's certificate is checked
+against the request's host name. A recognized SSL/TLS-family transport that this
+PHP build's `stream_get_transports()` does not provide (for example `tls://` on
+a build without OpenSSL) is build-specific, so it throws a `RequestException`
+instead of the `InvalidArgumentException` used for a scheme invalid on every
+build. The stream handler now resolves proxies from the environment too (see
+below); the scheme rejections above apply identically to an environment-resolved
+proxy. A proxy given without an explicit port defaults to port 1080, libcurl's
+default HTTP proxy port.
 
 > [!WARNING]
 > The stream handler sends a proxied "http" request with an origin-form request
