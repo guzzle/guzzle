@@ -3798,6 +3798,35 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testVerifiesTlsProxyAgainstTheProxyHostName(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+
+        try {
+            $handler = new StreamHandler();
+            $response = $handler(new Request('GET', 'http://example.com/'), [
+                RequestOptions::PROXY => 'tls://'.$address,
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => $certificate,
+            ])->wait();
+
+            self::assertSame('ok', (string) $response->getBody());
+
+            // The certificate names 127.0.0.1 only.
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage("did not match expected CN=`localhost'");
+
+            $handler(new Request('GET', 'http://example.com/'), [
+                RequestOptions::PROXY => 'tls://'.\str_replace('127.0.0.1', 'localhost', $address),
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => $certificate,
+            ])->wait();
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
     public static function proxiedUriCredentialsProvider(): array
     {
         return [
@@ -4298,7 +4327,7 @@ class StreamHandlerTest extends TestCase
         yield 'ssl max protocol version' => ['ssl', 'max_proto_version', \STREAM_CRYPTO_PROTO_TLSv1_2, 'crypto_method_max'];
         yield 'ssl min protocol version' => ['ssl', 'min_proto_version', \STREAM_CRYPTO_PROTO_TLSv1_0, 'crypto_method'];
         yield 'ssl passphrase' => ['ssl', 'passphrase', 'secret', 'cert'];
-        yield 'ssl peer name' => ['ssl', 'peer_name', 'example.com', 'request URI'];
+        yield 'ssl peer name' => ['ssl', 'peer_name', 'example.com', 'request URI or the "proxy" request option'];
         yield 'ssl verify peer' => ['ssl', 'verify_peer', false, 'verify'];
         yield 'ssl verify peer name' => ['ssl', 'verify_peer_name', false, 'verify'];
         yield 'stream error handler' => ['stream', 'error_handler', 'callback', 'stream error handling'];
