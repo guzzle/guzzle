@@ -2331,6 +2331,16 @@ class ClientTest extends TestCase
             'Passing bool to request option "proxy.no.0" is invalid; expected string.',
         ];
 
+        yield 'proxy_tls' => [
+            ['proxy_tls' => '/path/to/ca.pem'],
+            'Passing string to request option "proxy_tls" is invalid; expected array{verify?: bool|string}.',
+        ];
+
+        yield 'proxy_tls verify' => [
+            ['proxy_tls' => ['verify' => 1]],
+            'Passing int to request option "proxy_tls.verify" is invalid; expected bool|string.',
+        ];
+
         yield 'retries' => [
             ['retries' => '1'],
             'Passing string to request option "retries" is invalid; expected int.',

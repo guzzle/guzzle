@@ -5,6 +5,10 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 ## 8.8.0 - Upcoming
 
+### Added
+
+- Add `proxy_tls` request option to control proxy certificate verification
+
 ### Changed
 
 - Close stream handler connections when response creation or `on_headers` fails

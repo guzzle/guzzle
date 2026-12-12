@@ -474,6 +474,7 @@ request options are a subset of request options called "transfer options".
 - [`progress`](request-options.md#progress)
 - [`protocols`](request-options.md#protocols)
 - [`proxy`](request-options.md#proxy)
+- [`proxy_tls`](request-options.md#proxy_tls)
 - [`read_timeout`](request-options.md#read_timeout)
 - [`sink`](request-options.md#sink)
 - [`timeout`](request-options.md#timeout)

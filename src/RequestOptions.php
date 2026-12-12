@@ -423,6 +423,21 @@ final class RequestOptions
     public const PROXY = 'proxy';
 
     /**
+     * proxy_tls: (array{verify?: bool|string}) TLS settings for the connection
+     * to a proxy.
+     *
+     * The verify key takes the values of the verify request option and applies
+     * them to the certificate of whichever HTTPS proxy the request is sent
+     * through; other keys are rejected. The option has no effect on a request
+     * sent without a proxy or through a proxy that does not use TLS. On the
+     * cURL handler, a verify other than true requires cURL 8.5.0 or higher for
+     * HTTP requests sent through an HTTPS proxy. The stream handler applies the
+     * option to HTTP requests sent through an SSL/TLS-family transport, where
+     * it replaces verify.
+     */
+    public const PROXY_TLS = 'proxy_tls';
+
+    /**
      * query: (array<array-key, mixed>|string) Associative array of query string
      * values to add to the request. This option uses PHP's http_build_query()
      * to create the string representation. Pass a string value if you need
