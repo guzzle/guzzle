@@ -430,6 +430,9 @@ final class StreamHandler
         try {
             [$ver, $status, $reason, $headers] = HeaderProcessor::parseHeaders($hdrs);
         } catch (\Throwable $e) {
+            // The exception's trace would keep the connection open.
+            \fclose($stream);
+
             return $this->rejectResponseCreation($options, $request, $startTime, $e);
         }
 
@@ -493,6 +496,13 @@ final class StreamHandler
             }
             $response = $response->withBody($sink);
         } catch (\Throwable $e) {
+            try {
+                $stream->close();
+            } catch (\Exception $closeFailure) {
+                // Best-effort release; a failing transport close must not
+                // mask the rejection.
+            }
+
             return $this->rejectResponseCreation($options, $request, $startTime, $e);
         }
 
@@ -537,6 +547,16 @@ final class StreamHandler
             try {
                 $options['on_headers']($response, $request);
             } catch (\Throwable $e) {
+                // A streamed body is the transport and stays with the caller.
+                if ($sink !== $stream) {
+                    try {
+                        $stream->close();
+                    } catch (\Exception $closeFailure) {
+                        // Best-effort release; a failing transport close must
+                        // not mask the callback failure.
+                    }
+                }
+
                 $reason = new ResponseException('An error was encountered during the on_headers event', $request, $response, $e);
                 $this->invokeStats($options, $request, $startTime, $response, $reason);
 
