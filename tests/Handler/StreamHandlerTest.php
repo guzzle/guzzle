@@ -3716,6 +3716,25 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testVerifiesTlsProxyAgainstTheProxyHostName(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+
+        try {
+            $handler = new StreamHandler();
+            $response = $handler(new Request('GET', 'http://example.com/'), [
+                RequestOptions::PROXY => 'tls://'.$address,
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => $certificate,
+            ])->wait();
+
+            self::assertSame('ok', (string) $response->getBody());
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
     public static function proxiedUriCredentialsProvider(): array
     {
         return [
