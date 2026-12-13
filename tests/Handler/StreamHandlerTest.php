@@ -4728,6 +4728,26 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testProgressExceptionRejectsStreamedRequest(): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $previous = new \RuntimeException('progress failed');
+
+        try {
+            $handler(new Request('GET', Server::$url), [
+                'stream' => true,
+                'progress' => static function () use ($previous): void {
+                    throw $previous;
+                },
+            ])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('An error was encountered during the progress event', $e->getMessage());
+            self::assertSame($previous, $e->getPrevious());
+        }
+    }
+
     public function testProgressExceptionFailsStreamedBodyRead(): void
     {
         Server::flush();
