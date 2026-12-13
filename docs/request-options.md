@@ -932,6 +932,9 @@ $client->request('GET', '/foo', ['force_ip_resolve' => 'v6']);
 
 Only the exact, case-sensitive values `v4` and `v6` are accepted.
 
+Without the `sockets` extension, the stream handler looks up IPv6 addresses in
+DNS only.
+
 > [!NOTE]
 > This setting must be supported by the HTTP handler used to send a request.
 > `force_ip_resolve` is currently only supported by the built-in cURL and stream
