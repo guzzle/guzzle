@@ -219,6 +219,35 @@ break `catch (\BadMethodCallException)` / `catch (\OutOfBoundsException)` and
 the tests that assert them, and PSR-18 governs `sendRequest()` transfers, not
 misuse of Guzzle's own lifecycle APIs.
 
+## What to catch
+
+Catching and converting are separate decisions.
+
+Catch `\Throwable` only for a duty that does not depend on what was thrown:
+
+- to clean up, such as releasing a handle or closing a connection, and then
+  rethrow (a failure of best-effort cleanup itself may be dropped);
+- to reject a promise with it;
+- inside a callback that Guzzle gives libcurl, which must not throw: store it
+  and abort the transfer;
+- around a call into the cURL extension that sets an option: PHP 8 can reject a
+  value by throwing an `\Error`, so convert it.
+
+Otherwise convert only an `\Exception` into a Guzzle exception: from code the
+caller supplies (a callback, a PSR-7 stream, a PSR-17 factory) it is a runtime
+failure of that request. Any other throwable is a bug in the code that raised
+it, the caller's or Guzzle's own, and reaches the caller as itself.
+
+Existing code also converts every throwable caught in the places below. Do not
+copy that conversion, and do not narrow it in passing: that is a behavior
+change.
+
+- inside libcurl, the cURL handlers' callbacks for `on_headers`, `progress`, a
+  `sink` write, a streamed request body, and response creation;
+- outside libcurl, `on_headers` and response creation in `StreamHandler`,
+  `on_headers` in `MockHandler`, and `on_trailers` and a `Stringable` cURL
+  option value in `CurlFactory`.
+
 ## Hard rules (summary)
 
 1. **Never** throw the global `\InvalidArgumentException` from code reachable
@@ -235,6 +264,9 @@ misuse of Guzzle's own lifecycle APIs.
    (response-aware transfer failure), plain `ResponseException` (other
    response-aware failure), or `RequestException` (can't start) by transfer
    phase; see the hierarchy in `UPGRADING.md`.
+6. **Never** convert a throwable that is not an `\Exception` into a Guzzle
+   exception, apart from what the cURL extension throws for an option value, and
+   catch `\Throwable` only for a duty listed under "What to catch".
 
 ## For consumers (catching)
 
