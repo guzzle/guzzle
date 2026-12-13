@@ -21,6 +21,8 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Allow upper-case transport schemes in stream handler proxy URLs
 - Accept a CA directory for the `verify` option on the stream handler
 - Verify a stream handler IPv6 literal host against its bare address
+- Decode `x-gzip` responses in the stream handler
+- Trim trailing whitespace from stream handler reason phrases
 
 
 ## 8.7.1 - Upcoming

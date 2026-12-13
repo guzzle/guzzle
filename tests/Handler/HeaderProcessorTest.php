@@ -488,6 +488,15 @@ class HeaderProcessorTest extends TestCase
         ]);
     }
 
+    public function testTrimsTrailingWhitespaceFromReasonPhrase(): void
+    {
+        [, , $reason] = HeaderProcessor::parseHeaders(["HTTP/1.1 200  Custom Phrase \t"]);
+        [, , $blankReason] = HeaderProcessor::parseHeaders(['HTTP/1.1 200  ']);
+
+        self::assertSame(' Custom Phrase', $reason);
+        self::assertSame('', $blankReason);
+    }
+
     public function testRejectsMalformedReasonPhrase(): void
     {
         $this->expectException(\RuntimeException::class);

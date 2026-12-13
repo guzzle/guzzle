@@ -811,10 +811,10 @@ This option can be used to control how content-encoded response bodies are
 handled. By default, `decode_content` is set to true, meaning a response is
 decoded when the handler supports its content coding. The cURL handlers decode
 every coding the installed libcurl supports and fail the request on any other.
-The stream handler decodes `gzip` and `deflate` and returns a response with any
-other coding as it was received. A decoded response has no `Content-Encoding`
-or `Content-Length` header; the original values are kept in the
-`x-encoded-content-encoding` and `x-encoded-content-length` headers.
+The stream handler decodes `gzip`, `x-gzip`, and `deflate` and returns a
+response with any other coding as it was received. A decoded response has no
+`Content-Encoding` or `Content-Length` header; the original values are kept in
+the `x-encoded-content-encoding` and `x-encoded-content-length` headers.
 
 When set to `false`, the body of a response is never decoded, meaning the bytes
 pass through the handler unchanged.
