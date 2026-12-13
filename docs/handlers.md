@@ -528,12 +528,12 @@ far, the total number of bytes expected to be uploaded, and the number of bytes
 uploaded so far. With the built-in cURL handlers, returning a truthy value
 aborts the transfer and rejects the request promise with a
 `GuzzleHttp\Exception\ResponseException` when a response is available, or a
-`GuzzleHttp\Exception\RequestException` otherwise. If the callback throws, the
-cURL handlers reject the promise with the same response-aware classification
-while wrapping the thrown exception. The built-in stream handler treats progress
-callbacks as notifications and ignores return values. A handler that cannot
-provide progress information should reject the option or clearly document that
-progress reporting is unsupported.
+`GuzzleHttp\Exception\RequestException` otherwise. If the callback throws an
+exception before the promise settles, the built-in handlers reject the promise
+with the same response-aware classification while wrapping the thrown exception.
+The built-in stream handler treats progress callbacks as notifications and
+ignores return values. A handler that cannot provide progress information should
+reject the option or clearly document that progress reporting is unsupported.
 
 ### Promise Queue Integration
 

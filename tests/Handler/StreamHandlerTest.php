@@ -3147,6 +3147,7 @@ class StreamHandlerTest extends TestCase
         $request = new Request('GET', $uri);
         $context = ['ssl' => []];
         $params = [];
+        $wrapProgressFailures = true;
 
         $apply = new \ReflectionMethod(StreamHandler::class, 'applyHandlerOptions');
         $addDefault = new \ReflectionMethod(StreamHandler::class, 'addDefaultTlsMinimum');
@@ -3155,7 +3156,7 @@ class StreamHandlerTest extends TestCase
             $addDefault->setAccessible(true);
         }
 
-        $apply->invokeArgs($handler, [$request, &$context, $options, &$params]);
+        $apply->invokeArgs($handler, [$request, &$context, $options, &$params, &$wrapProgressFailures]);
         $addDefault->invokeArgs($handler, [$request, &$context]);
 
         return $context;
@@ -4634,21 +4635,147 @@ class StreamHandlerTest extends TestCase
         self::assertSame('hi there', (string) $response->getBody());
     }
 
-    public function testPreservesTransferExceptionThrownByProgressCallback(): void
+    /**
+     * @dataProvider progressExceptionProvider
+     */
+    public function testProgressExceptionRejectsWithRequestException(\Exception $previous): void
     {
         $this->queueRes();
         $handler = new StreamHandler();
-        $nested = new ConnectException('Aborted by the progress callback', new Request('GET', 'http://nested.example'));
+        $request = new Request('GET', Server::$url);
+        $gotStats = null;
+
+        try {
+            $handler($request, [
+                'progress' => static function () use ($previous): void {
+                    throw $previous;
+                },
+                'on_stats' => static function (TransferStats $stats) use (&$gotStats): void {
+                    $gotStats = $stats;
+                },
+            ])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('An error was encountered during the progress event', $e->getMessage());
+            self::assertSame($previous, $e->getPrevious());
+            self::assertSame($request, $e->getRequest());
+            self::assertNotInstanceOf(ResponseException::class, $e);
+            self::assertInstanceOf(TransferStats::class, $gotStats);
+            self::assertSame($e, $gotStats->getHandlerErrorData());
+        }
+    }
+
+    /**
+     * @dataProvider progressExceptionProvider
+     */
+    public function testProgressExceptionRejectsWithResponseExceptionAfterHeaders(\Exception $previous): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(200, [], \str_repeat('a', 65536)),
+        ]);
+        $handler = new StreamHandler();
+        $headersReceived = false;
+        $gotStats = null;
 
         try {
             $handler(new Request('GET', Server::$url), [
-                'progress' => static function () use ($nested): void {
-                    throw $nested;
+                'on_headers' => static function () use (&$headersReceived): void {
+                    $headersReceived = true;
+                },
+                'progress' => static function () use (&$headersReceived, $previous): void {
+                    if ($headersReceived) {
+                        throw $previous;
+                    }
+                },
+                'on_stats' => static function (TransferStats $stats) use (&$gotStats): void {
+                    $gotStats = $stats;
                 },
             ])->wait();
-            self::fail('Expected ConnectException');
-        } catch (ConnectException $e) {
-            self::assertSame($nested, $e);
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertSame('An error was encountered during the progress event', $e->getMessage());
+            self::assertSame($previous, $e->getPrevious());
+            self::assertSame(200, $e->getResponse()->getStatusCode());
+            self::assertNotInstanceOf(ResponseTransferException::class, $e);
+            self::assertInstanceOf(TransferStats::class, $gotStats);
+            self::assertSame($e, $gotStats->getHandlerErrorData());
+        }
+    }
+
+    public static function progressExceptionProvider(): iterable
+    {
+        yield 'exception' => [new \RuntimeException('progress failed')];
+        yield 'invalid argument' => [new \InvalidArgumentException('progress failed')];
+        yield 'transfer exception' => [new ConnectException('progress failed', new Request('GET', 'http://nested.example'))];
+    }
+
+    public function testProgressErrorPropagates(): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $previous = new \Error('progress bug');
+
+        try {
+            $handler(new Request('GET', Server::$url), [
+                'progress' => static function () use ($previous): void {
+                    throw $previous;
+                },
+            ]);
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
+        }
+    }
+
+    public function testProgressExceptionRejectsStreamedRequest(): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $previous = new \RuntimeException('progress failed');
+
+        try {
+            $handler(new Request('GET', Server::$url), [
+                'stream' => true,
+                'progress' => static function () use ($previous): void {
+                    throw $previous;
+                },
+            ])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('An error was encountered during the progress event', $e->getMessage());
+            self::assertSame($previous, $e->getPrevious());
+        }
+    }
+
+    public function testProgressExceptionFailsStreamedBodyRead(): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(200, [], \str_repeat('a', 65536)),
+        ]);
+        $handler = new StreamHandler();
+        $thrown = new \RuntimeException('progress failed');
+        $headersReceived = false;
+
+        $response = $handler(new Request('GET', Server::$url), [
+            'stream' => true,
+            'on_headers' => static function () use (&$headersReceived): void {
+                $headersReceived = true;
+            },
+            'progress' => static function () use (&$headersReceived, $thrown): void {
+                if ($headersReceived) {
+                    throw $thrown;
+                }
+            },
+        ])->wait();
+
+        try {
+            Psr7\Utils::copyToString($response->getBody());
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Unable to read from stream', $e->getMessage());
+            self::assertSame($thrown, $e->getPrevious());
         }
     }
 

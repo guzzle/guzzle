@@ -15,6 +15,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Keep retried response bodies out of the `sink` during Digest authentication
 - Verify a stream handler TLS proxy against the proxy host name
 - Leave the `sink` untouched when a Digest response fails before its body
+- Wrap stream handler `progress` callback exceptions as the cURL handlers do
 
 
 ## 8.7.1 - Upcoming
