@@ -915,8 +915,8 @@ whose scheme it cannot execute: `https://`, SOCKS (`socks4://`, `socks4a://`,
 transport such as `tcp://`, `ssl://`, or `tls://`. Guzzle 7 passed these to
 PHP, which failed later with an "unable to find the socket transport" error.
 The cURL handlers reject a `proxy` URL whose scheme libcurl cannot use as a
-proxy with the same exception. Raw PHP transport values still pass through the
-stream wrapper unchanged.
+proxy with the same exception. Raw PHP transport values without credentials are
+still accepted.
 
 Both handlers also reject a malformed proxy URL (an invalid host, an
 out-of-range port, or leading junk before the scheme) up front with the same
@@ -974,8 +974,9 @@ rejects carriage returns and line feeds, and adds one canonical proxy
 authorization line after selecting the proxy. That first-class value, including
 an empty one, takes precedence over Basic credentials in proxy URL userinfo;
 multiple values are rejected. Direct and no-proxy-bypassed stream requests omit
-the field in both versions. Configure Basic proxy credentials in the proxy URI
-or use a cURL handler for a first-class proxy authorization field.
+the field in both versions. Configure Basic proxy credentials in an `http://` or
+scheme-less proxy URL, or use a cURL handler for a first-class proxy
+authorization field.
 
 #### Proxy Tunnels Under Shared Connection Caches
 
