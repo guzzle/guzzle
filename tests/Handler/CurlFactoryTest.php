@@ -402,6 +402,28 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testAllowsPathAsIsCurlOption(): void
+    {
+        if (!\defined('CURLOPT_PATH_AS_IS')) {
+            self::markTestSkipped('CURLOPT_PATH_AS_IS is not available.');
+        }
+
+        $option = (int) \constant('CURLOPT_PATH_AS_IS');
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), [
+            'curl' => [
+                $option => true,
+            ],
+        ]);
+
+        try {
+            self::assertTrue($_SERVER['_curl'][$option]);
+        } finally {
+            $factory->release($easy);
+        }
+    }
+
     public function testAllowsPrereqFunctionCurlOption(): void
     {
         if (!\defined('CURLOPT_PREREQFUNCTION')) {
