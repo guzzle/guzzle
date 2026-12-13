@@ -1639,7 +1639,10 @@ final class StreamHandler
         // An "http" request has no TLS peer but a proxy, which PHP checks
         // against the proxy's own host name.
         if ('https' === $request->getUri()->getScheme()) {
-            $context['ssl']['peer_name'] = self::canonicalConnectionHost($request->getUri()->getHost());
+            $host = self::canonicalConnectionHost($request->getUri()->getHost());
+            // PHP takes an IPv6 peer name without brackets.
+            $address = \str_starts_with($host, '[') && \str_ends_with($host, ']') ? \substr($host, 1, -1) : $host;
+            $context['ssl']['peer_name'] = \filter_var($address, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6) ? $address : $host;
         }
 
         // An empty context user_agent stops the HTTP stream wrapper from
@@ -2038,7 +2041,7 @@ final class StreamHandler
             return;
         }
 
-        unset($context['ssl']['cafile']);
+        unset($context['ssl']['cafile'], $context['ssl']['capath']);
         $this->applyVerifyOption($context, $proxyTls['verify']);
     }
 
@@ -2178,7 +2181,7 @@ final class StreamHandler
         }
 
         if (\is_string($value)) {
-            $context['ssl']['cafile'] = $value;
+            $context['ssl'][\is_dir($value) ? 'capath' : 'cafile'] = $value;
             if (!\file_exists($value)) {
                 throw new \RuntimeException(\sprintf('SSL CA bundle not found: %s', Psr7\DiagnosticValue::escape($value)));
             }

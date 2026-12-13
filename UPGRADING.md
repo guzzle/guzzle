@@ -71,6 +71,9 @@ spelling is serialized as supplied. IPvFuture literals, zone-bearing values,
 and invalid bracketed text keep their ASCII-case-folded textual identity in
 these Digest and cookie comparisons.
 
+The stream handler verifies the certificate of an IPv6 literal host against the
+address without its brackets, where Guzzle 7 uses the bracketed literal.
+
 #### PSR-7 Header Values
 
 Guzzle 8 uses Guzzle PSR-7 3.x, and several of its behavior changes surface
