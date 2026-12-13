@@ -24,6 +24,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Decode `x-gzip` responses in the stream handler
 - Use the system resolver for `force_ip_resolve` in the stream handler
 - Apply `force_ip_resolve` to the proxy connection in the stream handler
+- Report the caller's request on stream handler rejections
 
 ### Fixed
 

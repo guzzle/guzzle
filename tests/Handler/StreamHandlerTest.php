@@ -285,6 +285,7 @@ class StreamHandlerTest extends TestCase
             self::fail('An exception was not thrown');
         } catch (RequestException $e) {
             self::assertSame('Request header fields must not contain a carriage return, line feed or NUL byte.', $e->getMessage());
+            self::assertSame($request, $e->getRequest());
         }
 
         self::assertSame([], Server::received());
@@ -316,6 +317,7 @@ class StreamHandlerTest extends TestCase
             self::fail('An exception was not thrown');
         } catch (RequestException $e) {
             self::assertSame('Request header names must be valid HTTP tokens.', $e->getMessage());
+            self::assertSame($request, $e->getRequest());
         }
 
         self::assertSame([], Server::received());
@@ -482,6 +484,23 @@ class StreamHandlerTest extends TestCase
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('example.test', Server::received()[0]->getHeaderLine('Host'));
+    }
+
+    public function testForceIpResolveFailureReportsTheRequest(): void
+    {
+        $handler = new StreamHandler();
+        $request = new Request('GET', 'http://example.test/');
+        $_SERVER['gethostbynamel'] = ['example.test' => false];
+
+        try {
+            $handler($request, ['force_ip_resolve' => 'v4'])->wait();
+            self::fail('An exception was not thrown');
+        } catch (ConnectException $e) {
+            self::assertSame("Could not resolve IPv4 address for host 'example.test'", $e->getMessage());
+            self::assertSame($request, $e->getRequest());
+        } finally {
+            unset($_SERVER['gethostbynamel']);
+        }
     }
 
     /**
