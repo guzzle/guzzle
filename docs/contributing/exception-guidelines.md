@@ -230,7 +230,7 @@ Catch `\Throwable` only for a duty that does not depend on what was thrown:
 - to reject a promise with it;
 - inside a callback that Guzzle gives libcurl, which must not throw: store it
   and abort the transfer;
-- around a call into the cURL extension that sets an option: PHP 8 rejects a
+- around a call into the cURL extension that sets an option: PHP 8 can reject a
   value by throwing an `\Error`, so convert it.
 
 Otherwise convert only an `\Exception` into a Guzzle exception: from code the
@@ -238,8 +238,9 @@ caller supplies (a callback, a PSR-7 stream, a PSR-17 factory) it is a runtime
 failure of that request. Any other throwable is a bug in the code that raised
 it, the caller's or Guzzle's own, and reaches the caller as itself.
 
-Existing code also converts every throwable in the places below. Do not copy
-them, and do not narrow one in passing: that is a behavior change.
+Existing code also converts every throwable caught in the places below. Do not
+copy that conversion, and do not narrow it in passing: that is a behavior
+change.
 
 - inside libcurl, the cURL handlers' callbacks for `on_headers`, `progress`, a
   `sink` write, a streamed request body, and response creation;
