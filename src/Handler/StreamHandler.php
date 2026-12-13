@@ -1026,7 +1026,7 @@ final class StreamHandler
 
         // Resolve the proxy unconditionally (option first, then environment),
         // so an env-configured proxy applies even when no proxy option is set.
-        $this->applyProxy($request, $context, $options['proxy'] ?? null);
+        $this->applyProxy($callerRequest, $context, $options['proxy'] ?? null);
         $this->applyProxyTls($request, $context, $options);
 
         self::rejectCryptoGroups($callerRequest, $options);

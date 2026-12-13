@@ -3593,6 +3593,22 @@ class StreamHandlerTest extends TestCase
         });
     }
 
+    public function testRejectsHttpsRequestsThroughEnvironmentTlsTransportProxy(): void
+    {
+        self::withProxyEnvironment(['HTTPS_PROXY' => 'tlsv1.2://127.0.0.1:1'], static function (): void {
+            $handler = new StreamHandler();
+            $request = new Request('GET', 'https://127.0.0.1:8125/');
+
+            try {
+                $handler($request, [])->wait();
+                self::fail('Expected RequestException');
+            } catch (RequestException $e) {
+                self::assertSame('HTTPS requests through the "tlsv1.2" proxy transport are not supported by the stream handler.', $e->getMessage());
+                self::assertSame($request, $e->getRequest());
+            }
+        });
+    }
+
     public function testAddsProxyAuthorizationHeaderForEnvironmentProxyCredentials(): void
     {
         self::skipIfWindows();
