@@ -2287,7 +2287,7 @@ final class StreamHandler
         $value,
         array &$params
     ): void {
-        if ($value === false) {
+        if (!$value) {
             return;
         }
 

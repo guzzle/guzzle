@@ -4637,6 +4637,13 @@ class StreamHandlerTest extends TestCase
         self::assertStringContainsString('<GET http://127.0.0.1:8126/> [PROGRESS]', $contents);
     }
 
+    public function testDebugAttributeIgnoresEmptyValue(): void
+    {
+        $res = $this->getSendResult(['debug' => 0]);
+        $params = \stream_context_get_params($res->getBody()->detach());
+        self::assertArrayNotHasKey('notification', $params);
+    }
+
     public function testDebugAttributeWritesStreamInfoToBuffer(): void
     {
         $called = false;
