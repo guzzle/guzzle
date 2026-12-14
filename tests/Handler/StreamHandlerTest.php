@@ -343,20 +343,44 @@ class StreamHandlerTest extends TestCase
             $method->setAccessible(true);
         }
 
-        self::assertSame([], $method->invoke(null, $request, ['force_ip_resolve' => $forceIpResolve], $host));
+        self::assertSame([], $method->invoke(null, $request, ['force_ip_resolve' => $forceIpResolve], $host, false));
     }
 
     public static function forceIpResolveIpLiteralProvider(): array
     {
         return [
-            ['[::1]', 'v4'],
             ['[::1]', 'v6'],
-            ['[2001:db8::1]', 'v4'],
             ['[2001:db8::1]', 'v6'],
             ['127.0.0.1', 'v4'],
-            ['127.0.0.1', 'v6'],
             ['127.1', 'v4'],
-            ['127.1', 'v6'],
+        ];
+    }
+
+    /**
+     * @dataProvider forceIpResolveOtherFamilyIpLiteralProvider
+     */
+    public function testResolveAddressesRejectsIpLiteralsOfTheOtherFamily(string $host, string $forceIpResolve, string $message): void
+    {
+        $request = new Request('GET', 'http://'.$host.'/');
+
+        $method = new \ReflectionMethod(StreamHandler::class, 'resolveAddresses');
+        if (\PHP_VERSION_ID < 80100) {
+            $method->setAccessible(true);
+        }
+
+        $this->expectException(ConnectException::class);
+        $this->expectExceptionMessage($message);
+
+        $method->invoke(null, $request, ['force_ip_resolve' => $forceIpResolve], $host, true);
+    }
+
+    public static function forceIpResolveOtherFamilyIpLiteralProvider(): array
+    {
+        return [
+            ['[::1]', 'v4', "Could not connect to host '[::1]' over IPv4"],
+            ['[2001:db8::1]', 'v4', "Could not connect to host '[2001:db8::1]' over IPv4"],
+            ['127.0.0.1', 'v6', "Could not connect to host '127.0.0.1' over IPv6"],
+            ['127.1', 'v6', "Could not connect to host '127.1' over IPv6"],
         ];
     }
 

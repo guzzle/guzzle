@@ -569,7 +569,8 @@ final class RequestOptions
      * "v6" to force IPv6 resolution when supported by the handler.
      *
      * Without the `sockets` extension, the stream handler looks up IPv6
-     * addresses in DNS only and ignores `v6` for a request through a proxy.
+     * addresses in DNS only and ignores `v6` for a request through a proxy
+     * given by name.
      */
     public const FORCE_IP_RESOLVE = 'force_ip_resolve';
 }

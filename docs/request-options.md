@@ -938,7 +938,7 @@ $client->request('GET', '/foo', ['force_ip_resolve' => 'v6']);
 Only the exact, case-sensitive values `v4` and `v6` are accepted.
 
 Without the `sockets` extension, the stream handler looks up IPv6 addresses in
-DNS only and ignores `v6` for a request through a proxy.
+DNS only and ignores `v6` for a request through a proxy given by name.
 
 > [!NOTE]
 > This setting must be supported by the HTTP handler used to send a request.

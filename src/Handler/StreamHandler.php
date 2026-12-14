@@ -1083,11 +1083,7 @@ final class StreamHandler
             throw new \RuntimeException('Unable to read the proxy host: '.\preg_last_error_msg());
         }
         $proxy = $matched === 1 ? $match : null;
-        // Without sockets only DNS could be asked, which does not know a proxy
-        // named in the hosts file.
-        $addresses = $proxy !== null && 'v6' === ($options['force_ip_resolve'] ?? null) && !\function_exists('socket_addrinfo_lookup')
-            ? []
-            : self::resolveAddresses($request, $options, $proxy[2] ?? $uri->getHost());
+        $addresses = self::resolveAddresses($request, $options, $proxy[2] ?? $uri->getHost(), $proxy !== null);
 
         while (true) {
             $address = \array_shift($addresses);
@@ -1449,8 +1445,8 @@ final class StreamHandler
 
     /**
      * Returns the addresses the system resolver has for the host in the family
-     * the "force_ip_resolve" option names, and none when no family is forced
-     * or the host is an IP address.
+     * the "force_ip_resolve" option names, and none when no family is forced or
+     * the host is an IP address of that family.
      *
      * @return string[]
      */
@@ -1459,12 +1455,22 @@ final class StreamHandler
         RequestInterface $request,
         #[\SensitiveParameter]
         array $options,
-        string $host
+        string $host,
+        bool $isProxy
     ): array {
         $hostForIpCheck = \str_starts_with($host, '[') && \str_ends_with($host, ']')
             ? \substr($host, 1, -1)
             : self::canonicalConnectionHost($host);
-        if (!isset($options['force_ip_resolve']) || \filter_var($hostForIpCheck, \FILTER_VALIDATE_IP)) {
+        if (!isset($options['force_ip_resolve'])) {
+            return [];
+        }
+        if (\filter_var($hostForIpCheck, \FILTER_VALIDATE_IP)) {
+            // libcurl has refused an address of the other family since 7.77.0.
+            $otherFamily = \filter_var($hostForIpCheck, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6) ? 'v4' : 'v6';
+            if ($otherFamily === $options['force_ip_resolve']) {
+                throw new ConnectException(\sprintf("Could not connect to host '%s' over IP%s", Psr7\DiagnosticValue::escape($host), $otherFamily), $request);
+            }
+
             return [];
         }
 
@@ -1485,6 +1491,10 @@ final class StreamHandler
                 foreach (\socket_addrinfo_lookup($host, '0', ['ai_family' => \AF_INET6, 'ai_socktype' => \SOCK_STREAM]) ?: [] as $info) {
                     $addresses[] = '['.\socket_addrinfo_explain($info)['ai_addr']['sin6_addr'].']';
                 }
+            } elseif ($isProxy) {
+                // Only DNS could be asked, which does not know a proxy named in
+                // the hosts file.
+                return [];
             } else {
                 $records = (new Psr7\ErrorScope())->run(static function () use ($host) {
                     return \dns_get_record($host, \DNS_AAAA);
