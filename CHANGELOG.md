@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 7.19.0 - Upcoming
+
+### Changed
+
+- Remove deprecation for the raw cURL `CURLOPT_PATH_AS_IS` option on libcurl 7.84.0 or newer
+
+
 ## 7.18.0 - 2026-12-10
 
 ### Changed

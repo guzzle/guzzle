@@ -749,6 +749,21 @@ class CurlFactory implements CurlFactoryInterface
         }
 
         if (
+            \defined('CURLOPT_PATH_AS_IS')
+            && \array_key_exists((int) \constant('CURLOPT_PATH_AS_IS'), $options['curl'])
+            && !CurlVersion::supportsPathAsIsReplay()
+        ) {
+            \trigger_deprecation(
+                'guzzlehttp/guzzle',
+                '7.12',
+                \sprintf(
+                    'Passing %s in the "curl" request option on libcurl older than 7.84.0 is deprecated; guzzlehttp/guzzle 8.0 will reject this configuration.',
+                    self::formatCurlOption((int) \constant('CURLOPT_PATH_AS_IS'))
+                )
+            );
+        }
+
+        if (
             \defined('CURLOPT_PROXYHEADER')
             && \array_key_exists((int) \constant('CURLOPT_PROXYHEADER'), $options['curl'])
             && !CurlVersion::supportsProxyHeaderSeparation()
@@ -946,6 +961,7 @@ class CurlFactory implements CurlFactoryInterface
         self::addSupportedCurlOption($options, 'CURLOPT_MAXCONNECTS');
         self::addSupportedCurlOption($options, 'CURLOPT_MAXLIFETIME_CONN');
         self::addSupportedCurlOption($options, 'CURLOPT_HTTPPROXYTUNNEL');
+        self::addSupportedCurlOption($options, 'CURLOPT_PATH_AS_IS');
         self::addSupportedCurlOption($options, 'CURLOPT_PREREQFUNCTION');
         self::addSupportedCurlOption($options, 'CURLOPT_PROXYHEADER');
         self::addSupportedCurlOption($options, 'CURLOPT_PROXYUSERPWD');
