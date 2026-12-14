@@ -436,7 +436,8 @@ class StreamHandlerTest extends TestCase
             'two parts' => ['127.1', '127.0.0.1'],
             'one part' => ['2130706433', '127.0.0.1'],
             'name' => ['example.com', 'example.com'],
-            'ipv6 literal' => ['[::1]', '[::1]'],
+            'ipv6 literal' => ['[::1]', '::1'],
+            'ipvfuture literal' => ['[v1.example.com]', '[v1.example.com]'],
         ];
     }
 
@@ -3877,8 +3878,9 @@ class StreamHandlerTest extends TestCase
             $request = new Request('GET', 'http://example.com/');
             $options = [RequestOptions::PROXY => 'tls://'.$address, RequestOptions::TIMEOUT => 10];
 
-            $response = $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => $certificate]])->wait();
+            $response = $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => $certificate], RequestOptions::STREAM => true, RequestOptions::VERIFY => __DIR__])->wait();
             self::assertSame('ok', (string) $response->getBody());
+            self::assertArrayNotHasKey('capath', \stream_context_get_options($response->getBody()->detach())['ssl']);
 
             $this->expectException(ConnectException::class);
             $this->expectExceptionMessage('certificate verify failed');
@@ -4057,6 +4059,43 @@ class StreamHandlerTest extends TestCase
         $res = $this->getSendResult(['verify' => true]);
         $opts = \stream_context_get_options($res->getBody()->detach());
         self::assertArrayNotHasKey('cafile', $opts['ssl']);
+    }
+
+    public function testCanSetVerifyToDir(): void
+    {
+        $res = $this->getSendResult(['verify' => __DIR__]);
+        $opts = \stream_context_get_options($res->getBody()->detach());
+        self::assertSame(__DIR__, $opts['ssl']['capath']);
+        self::assertArrayNotHasKey('cafile', $opts['ssl']);
+    }
+
+    public function testVerifiesAgainstCaDirectory(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+
+        // OpenSSL finds a CA in a directory by the hash of its subject name.
+        $directory = $certificate.'.d';
+        $hashed = $directory.'/'.\openssl_x509_parse((string) \file_get_contents($certificate))['hash'].'.0';
+
+        try {
+            \mkdir($directory);
+            \copy($certificate, $hashed);
+
+            $handler = new StreamHandler();
+            $request = new Request('GET', "https://$address/");
+
+            $response = $handler($request, ['verify' => $directory, 'timeout' => 10])->wait();
+            self::assertSame('ok', (string) $response->getBody());
+
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage('certificate verify failed');
+            $handler($request, ['verify' => __DIR__, 'timeout' => 10])->wait();
+        } finally {
+            @\unlink($hashed);
+            @\rmdir($directory);
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
     }
 
     public function testEnsuresVerifyOptionIsValid(): void
@@ -6031,6 +6070,7 @@ class StreamHandlerTest extends TestCase
     public static function pathTlsRequestOptionProvider(): iterable
     {
         yield 'verify path' => ['cafile', ['verify' => __FILE__]];
+        yield 'verify directory' => ['capath', ['verify' => __DIR__]];
         yield 'cert path' => ['local_cert', ['cert' => __FILE__]];
         yield 'ssl key path' => ['local_pk', ['ssl_key' => __FILE__]];
     }

@@ -19,6 +19,8 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Reject HTTPS requests through a stream handler TLS proxy before connecting
 - Reject credentials in a stream handler raw transport proxy URL
 - Allow upper-case transport schemes in stream handler proxy URLs
+- Accept a CA directory for the `verify` option on the stream handler
+- Verify a stream handler IPv6 literal host against its bare address
 
 
 ## 8.7.1 - Upcoming

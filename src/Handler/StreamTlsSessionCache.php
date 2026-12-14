@@ -454,7 +454,8 @@ final class StreamTlsSessionCache
             }
 
             if ($key === 'peer_name' && \is_string($value)) {
-                $context[$key] = ['string', self::canonicalHost($value)];
+                // PHP takes an IPv6 peer name without brackets.
+                $context[$key] = ['string', \strpos($value, ':') !== false && \filter_var($value, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6) ? Psr7\Rfc3986::canonicalizeIpv6($value) : self::canonicalHost($value)];
 
                 continue;
             }
