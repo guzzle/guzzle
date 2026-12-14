@@ -741,6 +741,11 @@ responses cannot carry content, so any bytes a misbehaving server sends after
 the header section are never read. The cURL handlers already ignored such bytes
 via libcurl.
 
+#### Stream Handler Content Decoding
+
+The stream handler now decodes `x-gzip` responses, as the cURL handlers do. Set
+`decode_content` to `false` to receive the bytes as sent.
+
 #### HTTP/2 Multiplexing
 
 The `multiplex` request option defaults to `Multiplexing::WAIT`:

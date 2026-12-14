@@ -2404,6 +2404,8 @@ class StreamHandlerTest extends TestCase
     {
         yield 'upper gzip' => ['GZIP', \gzencode('test')];
         yield 'mixed gzip' => ['Gzip', \gzencode('test')];
+        yield 'lower x-gzip' => ['x-gzip', \gzencode('test')];
+        yield 'upper x-gzip' => ['X-GZIP', \gzencode('test')];
         yield 'upper deflate' => ['DEFLATE', \gzcompress('test')];
         yield 'upper raw deflate' => ['DEFLATE', \gzdeflate('test')];
     }
@@ -2431,7 +2433,7 @@ class StreamHandlerTest extends TestCase
 
     public static function undecodedContentCodingProvider(): iterable
     {
-        yield 'x-gzip' => ['x-gzip'];
+        yield 'br' => ['br'];
         yield 'list' => ['gzip, identity'];
     }
 

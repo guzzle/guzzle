@@ -752,7 +752,7 @@ final class StreamHandler
             if (isset($normalizedKeys['content-encoding'])) {
                 $encoding = $headers[$normalizedKeys['content-encoding']];
                 $contentCoding = Psr7\Utils::asciiToLower($encoding[0]);
-                if ($contentCoding === 'gzip' || $contentCoding === 'deflate') {
+                if ($contentCoding === 'gzip' || $contentCoding === 'x-gzip' || $contentCoding === 'deflate') {
                     if (empty($options['stream']) && $declaredLength !== null && $declaredLength !== '0') {
                         $encodedBody = new EncodedBodyStream($stream, $declaredLength);
                         $stream = $encodedBody;

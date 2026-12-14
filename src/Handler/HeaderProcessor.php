@@ -60,7 +60,7 @@ final class HeaderProcessor
             throw new \RuntimeException('HTTP status code is invalid');
         }
 
-        $reason = $parts[2] ?? null;
+        $reason = isset($parts[2]) ? \rtrim($parts[2], " \t") : null;
 
         if ($reason !== null && !\preg_match('/^[\x09\x20-\x7E\x80-\xFF]*$/D', $reason)) {
             throw new \RuntimeException('HTTP reason phrase is invalid');
