@@ -69,6 +69,16 @@ final class StreamHandler
         'Failed to enable crypto',
     ];
 
+    // The connect() errors after which the next address is tried.
+    private const ADDRESS_ERRORS = [
+        'Connection refused',
+        'No connection could be made because the target machine actively refused it',
+        'Network is unreachable',
+        'No route to host',
+        'Host is unreachable',
+        'Host is down',
+    ];
+
     private const CONNECT_TIMEOUT_ERRORS = [
         'Connection timed out',
         'Operation timed out',
@@ -307,6 +317,27 @@ final class StreamHandler
     {
         foreach (self::CONNECTION_ERRORS as $connectionError) {
             if (Psr7\Utils::caselessContains($message, $connectionError)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function isAddressError(string $message): bool
+    {
+        // Reported on its own, the connect failed and nothing was sent.
+        if (\substr_count($message, '[message]') !== 1) {
+            return false;
+        }
+
+        // PHP 8.5 and older quote the URL in front of the reason, and the file
+        // path follows it.
+        $reason = \substr($message, (int) \strrpos($message, 'open stream: '));
+        $reason = (string) \strstr($reason, '; [file] ', true);
+
+        foreach (self::ADDRESS_ERRORS as $addressError) {
+            if (Psr7\Utils::caselessContains($reason, $addressError)) {
                 return true;
             }
         }
@@ -1051,6 +1082,81 @@ final class StreamHandler
 
         $commitTlsSessions = $this->applyTlsSessionResumption($request, $context, $customSslContext);
 
+        $uri = $this->resolveHost($request);
+
+        // PHP before 7.4.4 can miss the header and add the URI credentials too.
+        if ($request->getHeader('Authorization') !== []) {
+            $uri = $uri->withUserInfo('');
+        }
+
+        // PHP connects to the proxy when there is one.
+        $matched = \preg_match('~^(.+://(?:.*@)?)(\[.+\]|[^:/]+)(.*)$~D', $context['http']['proxy'] ?? '', $match);
+        if ($matched === false) {
+            throw new \RuntimeException('Unable to read the proxy host: '.\preg_last_error_msg());
+        }
+        $proxy = $matched === 1 ? $match : null;
+        // Without sockets only DNS could be asked, which does not know a proxy
+        // named in the hosts file.
+        $addresses = $proxy !== null && 'v6' === ($options['force_ip_resolve'] ?? null) && !\function_exists('socket_addrinfo_lookup')
+            ? []
+            : self::resolveAddresses($request, $options, $proxy[2] ?? $uri->getHost());
+
+        while (true) {
+            $address = \array_shift($addresses);
+            if ($address !== null && $proxy !== null) {
+                $context['http']['proxy'] = $proxy[1].$address.$proxy[3];
+                // PHP would check a TLS proxy against the address.
+                if ('https' !== $uri->getScheme()) {
+                    $context['ssl']['peer_name'] = \rtrim($proxy[2], '.');
+                }
+            } elseif ($address !== null) {
+                $uri = $uri->withHost($address);
+            }
+
+            $resource = $this->openStream($callerRequest, $uri, $context, $params, $idleTimeout, $timeout, $deadline, $headers, $addresses !== []);
+            if ($resource !== null) {
+                break;
+            }
+
+            // Like PHP's own loop, the next address gets what is left.
+            if ($deadline !== null) {
+                $timeout = \max(1, (int) (($deadline - Clock::now()) * 1000));
+            }
+        }
+
+        // The caller reads a streamed body and gets what the callback throws.
+        $wrapProgressFailures = empty($options['stream']);
+
+        if ($commitTlsSessions !== null) {
+            $commitTlsSessions();
+        }
+
+        return $resource;
+    }
+
+    /**
+     * Opens the stream and reads the response headers. Returns null when PHP
+     * could not connect and another address is left to try.
+     *
+     * @param string[] $headers
+     *
+     * @return resource|null
+     */
+    private function openStream(
+        #[\SensitiveParameter]
+        RequestInterface $callerRequest,
+        #[\SensitiveParameter]
+        UriInterface $uri,
+        #[\SensitiveParameter]
+        array $context,
+        array $params,
+        int $idleTimeout,
+        int $timeout,
+        ?float &$deadline,
+        #[\SensitiveParameter]
+        array &$headers,
+        bool $hasNextAddress
+    ) {
         // The context timeout governs connecting and the header-phase packet
         // gaps: the idle timeout, tightened to the deadline when that is
         // lower; -1 disables it so default_socket_timeout is never consulted.
@@ -1066,22 +1172,17 @@ final class StreamHandler
         $captureStreamErrors = true;
         $this->addStructuredStreamErrorHandler($context, $streamErrorCodes, $captureStreamErrors);
 
-        $uri = $this->resolveHost($request, $options);
-
-        // PHP before 7.4.4 can miss the header and add the URI credentials too.
-        if ($request->getHeader('Authorization') !== []) {
-            $uri = $uri->withUserInfo('');
-        }
-
         $contextResource = $this->createResource(
             static function () use ($context, $params) {
                 return \stream_context_create($context, $params);
             }
         );
 
+        $failedToOpen = false;
+
         try {
-            $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline, &$headers, $callerRequest) {
-                $deadline = $timeout > 0 ? Clock::now() + $timeout / 1000 : null;
+            $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline, &$headers, $callerRequest, &$failedToOpen) {
+                $deadline ??= $timeout > 0 ? Clock::now() + $timeout / 1000 : null;
 
                 // Blank the from ini setting for the transfer so ambient
                 // configuration cannot leak into a From header; the wrapper
@@ -1105,6 +1206,8 @@ final class StreamHandler
                 }
 
                 if (false === $resource) {
+                    $failedToOpen = true;
+
                     return false;
                 }
 
@@ -1151,16 +1254,15 @@ final class StreamHandler
                 throw new NetworkTimeoutException('Timed out while receiving the response headers', $callerRequest, $e);
             }
 
+            // What a callback throws during the open is not a failed connect, and
+            // no address is tried past the deadline.
+            if ($hasNextAddress && $failedToOpen && self::isAddressError($e->getMessage()) && ($deadline === null || Clock::now() < $deadline)) {
+                return null;
+            }
+
             throw self::createStreamFailureException($e->getMessage(), $callerRequest, $e, $streamErrorCodes);
         } finally {
             $captureStreamErrors = false;
-        }
-
-        // The caller reads a streamed body and gets what the callback throws.
-        $wrapProgressFailures = empty($options['stream']);
-
-        if ($commitTlsSessions !== null) {
-            $commitTlsSessions();
         }
 
         return $resource;
@@ -1338,9 +1440,7 @@ final class StreamHandler
 
     private function resolveHost(
         #[\SensitiveParameter]
-        RequestInterface $request,
-        #[\SensitiveParameter]
-        array $options
+        RequestInterface $request
     ): UriInterface {
         $uri = $request->getUri();
 
@@ -1354,32 +1454,67 @@ final class StreamHandler
         $canonicalHost = self::canonicalConnectionHost($host);
         if ($canonicalHost !== $host) {
             $uri = $uri->withHost($canonicalHost);
-            $host = $canonicalHost;
-        }
-
-        $hostForIpCheck = \str_starts_with($host, '[') && \str_ends_with($host, ']')
-            ? \substr($host, 1, -1)
-            : $host;
-        if (isset($options['force_ip_resolve']) && !\filter_var($hostForIpCheck, \FILTER_VALIDATE_IP)) {
-            if ('v4' === $options['force_ip_resolve']) {
-                $records = \dns_get_record($uri->getHost(), \DNS_A);
-                if (false === $records || !isset($records[0]['ip'])) {
-                    throw new ConnectException(\sprintf("Could not resolve IPv4 address for host '%s'", Psr7\DiagnosticValue::escape($uri->getHost())), $request);
-                }
-
-                return $uri->withHost($records[0]['ip']);
-            }
-            if ('v6' === $options['force_ip_resolve']) {
-                $records = \dns_get_record($uri->getHost(), \DNS_AAAA);
-                if (false === $records || !isset($records[0]['ipv6'])) {
-                    throw new ConnectException(\sprintf("Could not resolve IPv6 address for host '%s'", Psr7\DiagnosticValue::escape($uri->getHost())), $request);
-                }
-
-                return $uri->withHost('['.$records[0]['ipv6'].']');
-            }
         }
 
         return $uri;
+    }
+
+    /**
+     * Returns the addresses the system resolver has for the host in the family
+     * the "force_ip_resolve" option names, and none when no family is forced
+     * or the host is an IP address.
+     *
+     * @return string[]
+     */
+    private static function resolveAddresses(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array $options,
+        string $host
+    ): array {
+        $hostForIpCheck = \str_starts_with($host, '[') && \str_ends_with($host, ']')
+            ? \substr($host, 1, -1)
+            : self::canonicalConnectionHost($host);
+        if (!isset($options['force_ip_resolve']) || \filter_var($hostForIpCheck, \FILTER_VALIDATE_IP)) {
+            return [];
+        }
+
+        if ('v4' === $options['force_ip_resolve']) {
+            $addresses = (new Psr7\ErrorScope())->run(static function () use ($host) {
+                return gethostbynamel($host);
+            });
+            if (!$addresses) {
+                throw new ConnectException(\sprintf("Could not resolve IPv4 address for host '%s'", Psr7\DiagnosticValue::escape($host)), $request);
+            }
+
+            return $addresses;
+        }
+        if ('v6' === $options['force_ip_resolve']) {
+            $addresses = [];
+            if (\function_exists('socket_addrinfo_lookup')) {
+                // PHP 7.4 does not accept null for the service.
+                foreach (\socket_addrinfo_lookup($host, '0', ['ai_family' => \AF_INET6, 'ai_socktype' => \SOCK_STREAM]) ?: [] as $info) {
+                    $addresses[] = '['.\socket_addrinfo_explain($info)['ai_addr']['sin6_addr'].']';
+                }
+            } else {
+                $records = (new Psr7\ErrorScope())->run(static function () use ($host) {
+                    return \dns_get_record($host, \DNS_AAAA);
+                });
+                foreach ($records ?: [] as $record) {
+                    if (isset($record['ipv6'])) {
+                        $addresses[] = '['.$record['ipv6'].']';
+                    }
+                }
+            }
+            if ($addresses === []) {
+                throw new ConnectException(\sprintf("Could not resolve IPv6 address for host '%s'", Psr7\DiagnosticValue::escape($host)), $request);
+            }
+
+            return $addresses;
+        }
+
+        return [];
     }
 
     /**

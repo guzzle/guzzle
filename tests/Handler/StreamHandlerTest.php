@@ -332,19 +332,16 @@ class StreamHandlerTest extends TestCase
     /**
      * @dataProvider forceIpResolveIpLiteralProvider
      */
-    public function testResolveHostDoesNotResolveIpLiterals(string $host, string $forceIpResolve): void
+    public function testResolveAddressesDoesNotResolveIpLiterals(string $host, string $forceIpResolve): void
     {
-        $handler = new StreamHandler();
         $request = new Request('GET', 'http://'.$host.'/');
 
-        $method = new \ReflectionMethod(StreamHandler::class, 'resolveHost');
+        $method = new \ReflectionMethod(StreamHandler::class, 'resolveAddresses');
         if (\PHP_VERSION_ID < 80100) {
             $method->setAccessible(true);
         }
 
-        $uri = $method->invoke($handler, $request, ['force_ip_resolve' => $forceIpResolve]);
-
-        self::assertSame($host, $uri->getHost());
+        self::assertSame([], $method->invoke(null, $request, ['force_ip_resolve' => $forceIpResolve], $host));
     }
 
     public static function forceIpResolveIpLiteralProvider(): array
@@ -356,6 +353,8 @@ class StreamHandlerTest extends TestCase
             ['[2001:db8::1]', 'v6'],
             ['127.0.0.1', 'v4'],
             ['127.0.0.1', 'v6'],
+            ['127.1', 'v4'],
+            ['127.1', 'v6'],
         ];
     }
 
@@ -372,7 +371,7 @@ class StreamHandlerTest extends TestCase
             $method->setAccessible(true);
         }
 
-        $uri = $method->invoke($handler, $request, []);
+        $uri = $method->invoke($handler, $request);
 
         self::assertSame($expected, $uri->getHost());
     }
@@ -395,19 +394,94 @@ class StreamHandlerTest extends TestCase
         ];
     }
 
-    public function testResolveHostDoesNotLookUpFoldedNumericIpv4Hosts(): void
+    public function testForceIpResolveUsesTheSystemResolver(): void
     {
-        $handler = new StreamHandler();
-        $request = new Request('GET', 'http://127.1/');
+        Server::flush();
+        Server::enqueue([new Response(200)]);
 
-        $method = new \ReflectionMethod(StreamHandler::class, 'resolveHost');
-        if (\PHP_VERSION_ID < 80100) {
-            $method->setAccessible(true);
+        $handler = new StreamHandler();
+        $_SERVER['gethostbynamel'] = ['example.test' => ['127.0.0.1']];
+
+        try {
+            $response = $handler(new Request('GET', 'http://example.test:8126/'), ['force_ip_resolve' => 'v4'])->wait();
+        } finally {
+            unset($_SERVER['gethostbynamel']);
         }
 
-        $uri = $method->invoke($handler, $request, ['force_ip_resolve' => 'v4']);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('example.test:8126', Server::received()[0]->getHeaderLine('Host'));
+    }
 
-        self::assertSame('127.0.0.1', $uri->getHost());
+    public function testForceIpResolveReportsAnIpv6LookupFailure(): void
+    {
+        $handler = new StreamHandler();
+        // A label of more than 63 bytes cannot be put in a DNS query.
+        $host = \str_repeat('a', 64).'.test';
+
+        $this->expectException(ConnectException::class);
+        $this->expectExceptionMessage("Could not resolve IPv6 address for host '".$host."'");
+
+        $handler(new Request('GET', 'http://'.$host.'/'), ['force_ip_resolve' => 'v6'])->wait();
+    }
+
+    public function testForceIpResolveTriesEveryAddress(): void
+    {
+        if (\PHP_OS_FAMILY === 'Darwin') {
+            self::markTestSkipped('macOS does not answer on 127.0.0.2.');
+        }
+
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+
+        $handler = new StreamHandler();
+        $_SERVER['gethostbynamel'] = ['example.test' => ['127.0.0.2', '127.0.0.1']];
+
+        try {
+            $response = $handler(new Request('GET', 'http://example.test:8126/'), ['force_ip_resolve' => 'v4'])->wait();
+        } finally {
+            unset($_SERVER['gethostbynamel']);
+        }
+
+        self::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testForceIpResolveDoesNotTryTheNextAddressAfterSendingTheRequest(): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes('');
+
+        $handler = new StreamHandler();
+        $_SERVER['gethostbynamel'] = ['example.test' => ['127.0.0.1', '127.0.0.1']];
+
+        try {
+            $handler(new Request('GET', 'http://example.test:8126/'), ['force_ip_resolve' => 'v4'])->wait();
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
+            self::assertCount(1, Server::received());
+        } finally {
+            unset($_SERVER['gethostbynamel']);
+        }
+    }
+
+    public function testForceIpResolveAppliesToTheProxy(): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+
+        $handler = new StreamHandler();
+        $_SERVER['gethostbynamel'] = ['proxy.example.test' => ['127.0.0.1'], 'example.test' => false];
+
+        try {
+            $response = $handler(new Request('GET', 'http://example.test/'), [
+                'proxy' => 'http://proxy.example.test:8126',
+                'force_ip_resolve' => 'v4',
+            ])->wait();
+        } finally {
+            unset($_SERVER['gethostbynamel']);
+        }
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('example.test', Server::received()[0]->getHeaderLine('Host'));
     }
 
     /**
@@ -696,6 +770,22 @@ class StreamHandlerTest extends TestCase
         // PHP 8.5 and older quote the URL, which must not supply a match.
         self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(http://getaddrinfo.example.test/getaddrinfo): Failed to open stream: HTTP request failed!'));
         self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(http://example.test/php_network_getaddresses:): Failed to open stream: HTTP request failed!'));
+    }
+
+    public function testClassifiesStreamAddressErrors(): void
+    {
+        self::assertTrue($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/): Failed to open stream: Connection refused; [file] StreamHandler.php; [line] 1'));
+        self::assertTrue($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/): Failed to open stream: No route to host; [file] StreamHandler.php; [line] 1'));
+        // A timeout ends PHP's own loop over the addresses of a name.
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/): Failed to open stream: Connection timed out; [file] StreamHandler.php; [line] 1'));
+        // A proxy or TLS failure follows a connection.
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(https://example.test/): Failed to open stream: Cannot connect to HTTPS server through proxy; [file] StreamHandler.php; [line] 1'));
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(): Failed to enable crypto; [file] StreamHandler.php; [line] 1; [message] fopen(https://127.0.0.2/): Failed to open stream: Connection refused; [file] StreamHandler.php; [line] 1'));
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(): Send of 4 bytes failed with errno=111 Connection refused; [file] StreamHandler.php; [line] 1; [message] fopen(http://127.0.0.2/): Failed to open stream: HTTP request failed!; [file] StreamHandler.php; [line] 1'));
+        // PHP 8.5 and older quote the URL, which must not supply a match.
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/open stream: Connection refused): Failed to open stream: HTTP request failed!; [file] StreamHandler.php; [line] 1'));
+        // Nor must the file path.
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/): Failed to open stream: HTTP request failed!; [file] /Host is down/StreamHandler.php; [line] 1'));
     }
 
     public function testClassifiesStreamSendErrors(): void
@@ -3866,6 +3956,29 @@ class StreamHandlerTest extends TestCase
                 RequestOptions::VERIFY => $certificate,
             ])->wait();
         } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
+    public function testVerifiesTlsProxyAgainstTheProxyHostNameWithForceIpResolve(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+        $_SERVER['gethostbynamel'] = ['localhost.' => ['127.0.0.1']];
+
+        try {
+            // The certificate names 127.0.0.1 only, and PHP drops the root dot.
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage("did not match expected CN=`localhost'");
+
+            (new StreamHandler())(new Request('GET', 'http://example.invalid/'), [
+                RequestOptions::PROXY => 'tls://'.\str_replace('127.0.0.1', 'localhost.', $address),
+                RequestOptions::FORCE_IP_RESOLVE => 'v4',
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => $certificate,
+            ])->wait();
+        } finally {
+            unset($_SERVER['gethostbynamel']);
             $this->stopTlsHttpServer($process, $pipes, $certificate);
         }
     }
