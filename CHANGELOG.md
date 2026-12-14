@@ -30,6 +30,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 ### Fixed
 
 - Trim trailing whitespace from stream handler reason phrases
+- Reject a port of more than five characters in a stream handler HTTP proxy URL
 
 
 ## 8.7.1 - Upcoming

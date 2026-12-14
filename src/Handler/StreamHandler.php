@@ -1078,7 +1078,7 @@ final class StreamHandler
         }
 
         // PHP connects to the proxy when there is one.
-        $matched = \preg_match('~^(.+://(?:.*@)?)(\[.+\]|[^:/]+)(.*)$~D', $context['http']['proxy'] ?? '', $match);
+        $matched = \preg_match('~^(.+://)(\[.+\]|[^:/]+)(.*)$~D', $context['http']['proxy'] ?? '', $match);
         if ($matched === false) {
             throw new \RuntimeException('Unable to read the proxy host: '.\preg_last_error_msg());
         }
@@ -2190,8 +2190,11 @@ final class StreamHandler
      * Parses the given proxy URL to make it compatible with the format PHP's
      * stream context expects.
      */
-    private function parseProxy(string $url, string $scheme): array
-    {
+    private function parseProxy(
+        #[\SensitiveParameter]
+        string $url,
+        string $scheme
+    ): array {
         // applyProxy() has already validated the scheme, so only an http
         // proxy needs translating to the tcp:// form the wrapper expects; a
         // port-less proxy defaults to 1080 to match libcurl's HTTP default.
@@ -2217,10 +2220,8 @@ final class StreamHandler
             ];
         }
 
-        return [
-            'proxy' => $url,
-            'auth' => null,
-        ];
+        // parse_url() refuses a port of more than five characters.
+        throw new InvalidArgumentException('Invalid proxy URL.');
     }
 
     /**
