@@ -1641,8 +1641,10 @@ final class StreamHandler
         if ('https' === $request->getUri()->getScheme()) {
             $host = self::canonicalConnectionHost($request->getUri()->getHost());
             // PHP takes an IPv6 peer name without brackets.
-            $address = \str_starts_with($host, '[') && \str_ends_with($host, ']') ? \substr($host, 1, -1) : $host;
-            $context['ssl']['peer_name'] = \filter_var($address, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6) ? $address : $host;
+            if (\str_starts_with($host, '[') && \str_ends_with($host, ']') && \filter_var(\substr($host, 1, -1), \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6)) {
+                $host = \substr($host, 1, -1);
+            }
+            $context['ssl']['peer_name'] = $host;
         }
 
         // An empty context user_agent stops the HTTP stream wrapper from

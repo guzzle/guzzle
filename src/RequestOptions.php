@@ -519,7 +519,8 @@ final class RequestOptions
      * certificate verification using the system CA bundle when available
      * (the default). Set to false to disable certificate verification (this
      * is insecure!). Set to a string to provide the path to a CA bundle on
-     * disk to enable verification using a custom certificate.
+     * disk, or to a directory of CA certificates named by their subject hash,
+     * to enable verification using a custom certificate.
      */
     public const VERIFY = 'verify';
 

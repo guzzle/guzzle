@@ -4082,12 +4082,15 @@ class StreamHandlerTest extends TestCase
             \mkdir($directory);
             \copy($certificate, $hashed);
 
-            $response = (new StreamHandler())(new Request('GET', "https://$address/"), [
-                'verify' => $directory,
-                'timeout' => 10,
-            ])->wait();
+            $handler = new StreamHandler();
+            $request = new Request('GET', "https://$address/");
 
+            $response = $handler($request, ['verify' => $directory, 'timeout' => 10])->wait();
             self::assertSame('ok', (string) $response->getBody());
+
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage('certificate verify failed');
+            $handler($request, ['verify' => __DIR__, 'timeout' => 10])->wait();
         } finally {
             @\unlink($hashed);
             @\rmdir($directory);
