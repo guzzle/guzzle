@@ -32,6 +32,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 - Trim trailing whitespace from stream handler reason phrases
 - Reject a port of more than five characters in a stream handler HTTP proxy URL
+- Stop the stream handler mistaking a missing TLS file path for a network error
 
 
 ## 8.7.1 - Upcoming
