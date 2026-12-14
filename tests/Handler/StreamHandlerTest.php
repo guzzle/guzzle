@@ -412,6 +412,18 @@ class StreamHandlerTest extends TestCase
         self::assertSame('example.test:8126', Server::received()[0]->getHeaderLine('Host'));
     }
 
+    public function testForceIpResolveReportsAnIpv6LookupFailure(): void
+    {
+        $handler = new StreamHandler();
+        // A label of more than 63 bytes cannot be put in a DNS query.
+        $host = \str_repeat('a', 64).'.test';
+
+        $this->expectException(ConnectException::class);
+        $this->expectExceptionMessage("Could not resolve IPv6 address for host '".$host."'");
+
+        $handler(new Request('GET', 'http://'.$host.'/'), ['force_ip_resolve' => 'v6'])->wait();
+    }
+
     public function testForceIpResolveTriesEveryAddress(): void
     {
         if (\PHP_OS_FAMILY === 'Darwin') {
@@ -431,6 +443,24 @@ class StreamHandlerTest extends TestCase
         }
 
         self::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testForceIpResolveDoesNotTryTheNextAddressAfterSendingTheRequest(): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes('');
+
+        $handler = new StreamHandler();
+        $_SERVER['gethostbynamel'] = ['example.test' => ['127.0.0.1', '127.0.0.1']];
+
+        try {
+            $handler(new Request('GET', 'http://example.test:8126/'), ['force_ip_resolve' => 'v4'])->wait();
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
+            self::assertCount(1, Server::received());
+        } finally {
+            unset($_SERVER['gethostbynamel']);
+        }
     }
 
     public function testForceIpResolveAppliesToTheProxy(): void
@@ -754,6 +784,8 @@ class StreamHandlerTest extends TestCase
         self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(): Send of 4 bytes failed with errno=111 Connection refused; [file] StreamHandler.php; [line] 1; [message] fopen(http://127.0.0.2/): Failed to open stream: HTTP request failed!; [file] StreamHandler.php; [line] 1'));
         // PHP 8.5 and older quote the URL, which must not supply a match.
         self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/open stream: Connection refused): Failed to open stream: HTTP request failed!; [file] StreamHandler.php; [line] 1'));
+        // Nor must the file path.
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/): Failed to open stream: HTTP request failed!; [file] /Host is down/StreamHandler.php; [line] 1'));
     }
 
     public function testClassifiesStreamSendErrors(): void

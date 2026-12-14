@@ -331,8 +331,10 @@ final class StreamHandler
             return false;
         }
 
-        // PHP 8.5 and older quote the URL in front of the reason.
+        // PHP 8.5 and older quote the URL in front of the reason, and the file
+        // path follows it.
         $reason = \substr($message, (int) \strrpos($message, 'open stream: '));
+        $reason = (string) \strstr($reason, '; [file] ', true);
 
         foreach (self::ADDRESS_ERRORS as $addressError) {
             if (Psr7\Utils::caselessContains($reason, $addressError)) {
@@ -1093,7 +1095,11 @@ final class StreamHandler
             throw new \RuntimeException('Unable to read the proxy host: '.\preg_last_error_msg());
         }
         $proxy = $matched === 1 ? $match : null;
-        $addresses = self::resolveAddresses($request, $options, $proxy[2] ?? $uri->getHost());
+        // Without sockets only DNS could be asked, which does not know a proxy
+        // named in the hosts file.
+        $addresses = $proxy !== null && 'v6' === ($options['force_ip_resolve'] ?? null) && !\function_exists('socket_addrinfo_lookup')
+            ? []
+            : self::resolveAddresses($request, $options, $proxy[2] ?? $uri->getHost());
 
         while (true) {
             $address = \array_shift($addresses);
@@ -1176,7 +1182,7 @@ final class StreamHandler
 
         try {
             $resource = $this->createResource(function () use ($uri, $contextResource, $idleTimeout, $timeout, &$deadline, &$headers, $callerRequest, &$failedToOpen) {
-                $deadline = $timeout > 0 ? Clock::now() + $timeout / 1000 : null;
+                $deadline ??= $timeout > 0 ? Clock::now() + $timeout / 1000 : null;
 
                 // Blank the from ini setting for the transfer so ambient
                 // configuration cannot leak into a From header; the wrapper
@@ -1248,8 +1254,9 @@ final class StreamHandler
                 throw new NetworkTimeoutException('Timed out while receiving the response headers', $callerRequest, $e);
             }
 
-            // What a callback throws during the open is not a failed connect.
-            if ($hasNextAddress && $failedToOpen && self::isAddressError($e->getMessage())) {
+            // What a callback throws during the open is not a failed connect, and
+            // no address is tried past the deadline.
+            if ($hasNextAddress && $failedToOpen && self::isAddressError($e->getMessage()) && ($deadline === null || Clock::now() < $deadline)) {
                 return null;
             }
 
@@ -1474,7 +1481,9 @@ final class StreamHandler
         }
 
         if ('v4' === $options['force_ip_resolve']) {
-            $addresses = gethostbynamel($host);
+            $addresses = (new Psr7\ErrorScope())->run(static function () use ($host) {
+                return gethostbynamel($host);
+            });
             if (!$addresses) {
                 throw new ConnectException(\sprintf("Could not resolve IPv4 address for host '%s'", Psr7\DiagnosticValue::escape($host)), $request);
             }
@@ -1493,7 +1502,9 @@ final class StreamHandler
                     return \dns_get_record($host, \DNS_AAAA);
                 });
                 foreach ($records ?: [] as $record) {
-                    $addresses[] = '['.$record['ipv6'].']';
+                    if (isset($record['ipv6'])) {
+                        $addresses[] = '['.$record['ipv6'].']';
+                    }
                 }
             }
             if ($addresses === []) {
