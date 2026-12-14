@@ -1039,6 +1039,10 @@ From Guzzle 8.6, raw `CURLOPT_SSL_OPTIONS` is accepted on libcurl 7.83.1 or
 newer and rejected with a `RequestException` on older libcurl. Guzzle 7 passes
 it through on every libcurl version.
 
+From Guzzle 8.8, raw `CURLOPT_PATH_AS_IS` is accepted on libcurl 7.84.0 or newer
+and rejected with a `RequestException` on older libcurl. Guzzle 7 passes it
+through on every libcurl version.
+
 The cURL handlers also reject stream-only `stream_context` options, but accept
 `read_timeout` without effect. The stream handler rejects cURL-only options it
 cannot honor, but accepts `connect_timeout` without effect. These timeout options

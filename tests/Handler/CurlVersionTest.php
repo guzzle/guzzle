@@ -468,6 +468,24 @@ class CurlVersionTest extends TestCase
         self::assertTrue(CurlVersion::supportsConnectionSharing());
     }
 
+    public function testSupportsPathAsIsReplayUsesMinimumVersion(): void
+    {
+        self::setVersionInfo([
+            'version' => '7.83.1',
+            'features' => 0,
+        ]);
+        self::assertFalse(CurlVersion::supportsPathAsIsReplay());
+
+        self::setVersionInfo([
+            'version' => '7.84.0',
+            'features' => 0,
+        ]);
+        self::assertTrue(CurlVersion::supportsPathAsIsReplay());
+
+        self::setVersionInfo(false);
+        self::assertFalse(CurlVersion::supportsPathAsIsReplay());
+    }
+
     public function testSupportsSslOptionsReuseMatchingUsesMinimumVersion(): void
     {
         self::setVersionInfo([

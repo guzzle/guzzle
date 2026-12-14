@@ -337,6 +337,7 @@ final class CurlFactory implements CurlFactoryInterface
             self::assertRequiredMultiplexAuthSupported($conf);
         }
 
+        self::assertPathAsIsSupported($request, $conf);
         self::assertSslOptionsSupported($request, $conf);
         self::applyProxyConnectHeaderSuppression($request, $conf);
         self::normalizeCurlHeaderOptions($conf);
@@ -645,6 +646,24 @@ final class CurlFactory implements CurlFactoryInterface
 
         if ($scheme === 'https' && !CurlVersion::supportsHttpsProxy()) {
             throw new RequestException('HTTPS proxies are not supported by the installed libcurl; libcurl 7.54.0 or newer built with HTTPS-proxy support is required.', $request);
+        }
+    }
+
+    /**
+     * @param array<int|string, mixed> $conf
+     */
+    private static function assertPathAsIsSupported(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array $conf
+    ): void {
+        if (
+            \defined('CURLOPT_PATH_AS_IS')
+            && \array_key_exists((int) \constant('CURLOPT_PATH_AS_IS'), $conf)
+            && !CurlVersion::supportsPathAsIsReplay()
+        ) {
+            throw new RequestException('The CURLOPT_PATH_AS_IS cURL option requires libcurl 7.84.0 or newer.', $request);
         }
     }
 

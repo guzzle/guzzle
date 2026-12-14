@@ -690,6 +690,10 @@ are removed. An HTTP/1.x connection is not reused, because the upload on it can
 be unfinished. A raw `CURLOPT_HTTPAUTH` option keeps libcurl's replays, because
 answering a challenge needs them.
 
+`CURLOPT_PATH_AS_IS` requires libcurl 7.84.0 or newer, because libcurl 7.62.0 to
+7.83.1 ignores it when it replays a request; on older libcurl the request is
+rejected up front with a `RequestException`.
+
 Before PHP 8.6, a `CURLOPT_PREREQFUNCTION` callback that throws does not stop
 the request; return `CURL_PREREQFUNC_ABORT` to stop it.
 
