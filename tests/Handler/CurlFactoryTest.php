@@ -430,14 +430,20 @@ class CurlFactoryTest extends TestCase
             self::markTestSkipped('CURLOPT_PATH_AS_IS is not available.');
         }
 
-        $this->expectException(RequestException::class);
-        $this->expectExceptionMessage('The CURLOPT_PATH_AS_IS cURL option requires libcurl 7.84.0 or newer.');
+        $body = new Psr7\NoSeekStream(Psr7\Utils::streamFor('abc'));
 
-        self::createOnFactory(new CurlFactory(1), '7.83.1', Server::$url, [
-            'curl' => [
-                (int) \constant('CURLOPT_PATH_AS_IS') => true,
-            ],
-        ]);
+        try {
+            self::createRequestOnFactory(new CurlFactory(1), '7.83.1', new Psr7\Request('PUT', Server::$url, [], $body), [
+                'curl' => [
+                    (int) \constant('CURLOPT_PATH_AS_IS') => true,
+                ],
+            ]);
+
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('The CURLOPT_PATH_AS_IS cURL option requires libcurl 7.84.0 or newer.', $e->getMessage());
+            self::assertSame(0, $body->tell());
+        }
     }
 
     public function testAllowsPrereqFunctionCurlOption(): void

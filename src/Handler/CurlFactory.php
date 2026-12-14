@@ -310,6 +310,7 @@ final class CurlFactory implements CurlFactoryInterface
         $this->rejectPersistentRequireConnectionReuseConflicts($options);
         self::rejectUnsupportedCurlOptions($options);
         self::rejectConflictingCurlOptions($options);
+        self::assertPathAsIsSupported($request, $options);
 
         $framing = RequestFraming::analyze($request, $request->getMethod() !== 'HEAD');
         $request = $framing->request;
@@ -337,7 +338,6 @@ final class CurlFactory implements CurlFactoryInterface
             self::assertRequiredMultiplexAuthSupported($conf);
         }
 
-        self::assertPathAsIsSupported($request, $conf);
         self::assertSslOptionsSupported($request, $conf);
         self::applyProxyConnectHeaderSuppression($request, $conf);
         self::normalizeCurlHeaderOptions($conf);
@@ -649,18 +649,17 @@ final class CurlFactory implements CurlFactoryInterface
         }
     }
 
-    /**
-     * @param array<int|string, mixed> $conf
-     */
     private static function assertPathAsIsSupported(
         #[\SensitiveParameter]
         RequestInterface $request,
         #[\SensitiveParameter]
-        array $conf
+        array $options
     ): void {
         if (
             \defined('CURLOPT_PATH_AS_IS')
-            && \array_key_exists((int) \constant('CURLOPT_PATH_AS_IS'), $conf)
+            && isset($options['curl'])
+            && \is_array($options['curl'])
+            && \array_key_exists((int) \constant('CURLOPT_PATH_AS_IS'), $options['curl'])
             && !CurlVersion::supportsPathAsIsReplay()
         ) {
             throw new RequestException('The CURLOPT_PATH_AS_IS cURL option requires libcurl 7.84.0 or newer.', $request);
