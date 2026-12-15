@@ -790,10 +790,7 @@ final class StreamHandler
                     }
 
                     $stream = new InflateBodyStream($stream, $contentCoding === 'deflate');
-                    $headers['x-encoded-content-encoding'] = $headers[$normalizedKeys['content-encoding']];
-
-                    // Remove content-encoding header
-                    unset($headers[$normalizedKeys['content-encoding']]);
+                    $headers['x-encoded-content-encoding'] = HeaderProcessor::removeHeader('Content-Encoding', $headers);
 
                     // The decoded length cannot be known without inflating the
                     // stream, so keep the original length for inspection and

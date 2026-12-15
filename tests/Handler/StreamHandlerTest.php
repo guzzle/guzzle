@@ -2961,6 +2961,25 @@ class StreamHandlerTest extends TestCase
         self::assertSame((string) \strlen($gzip), $response->getHeaderLine('x-encoded-content-length'));
     }
 
+    public function testDecodedContentEncodingCombinesMixedCaseFields(): void
+    {
+        $handler = new StreamHandler();
+        $request = new Request('GET', 'http://example.com');
+
+        $headers = [
+            'HTTP/1.1 200 OK',
+            'Content-Encoding: identity',
+            'content-encoding: gzip',
+        ];
+
+        /** @var ResponseInterface $response */
+        $response = $this->invokeStreamHandlerCreateResponse($handler, $request, ['decode_content' => true], Psr7\Utils::streamFor(\gzencode('test')), $headers)->wait();
+
+        self::assertSame('test', (string) $response->getBody());
+        self::assertFalse($response->hasHeader('Content-Encoding'));
+        self::assertSame(['identity', 'gzip'], $response->getHeader('x-encoded-content-encoding'));
+    }
+
     public function testDoesNotForceGzipDecode(): void
     {
         Server::flush();
