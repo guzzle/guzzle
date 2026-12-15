@@ -103,8 +103,7 @@ final class ProxyOptions
      * (a path, query, or fragment) is rejected. Userinfo is not policed here
      * (the proxy handles its own credentials); host and port grammar are
      * delegated to Psr7\Rfc3986, where a zero port is accepted and left for the
-     * transport to handle as it did before. An IPvFuture literal is rejected as
-     * a host, as it is in a request URI.
+     * transport to handle as it did before. IPvFuture literals are rejected.
      */
     private static function isValidProxyAuthority(string $authority): bool
     {
