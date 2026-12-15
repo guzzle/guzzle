@@ -1017,13 +1017,15 @@ final class StreamHandler
 
         // The context timeout governs connecting and the header-phase packet
         // gaps: the idle timeout, tightened to the deadline when that is
-        // lower; -1 disables it so default_socket_timeout is never consulted.
+        // lower. It is always set so default_socket_timeout is never consulted.
         if ($timeout > 0 && ($idleTimeout <= 0 || $timeout < $idleTimeout)) {
             $context['http']['timeout'] = $timeout / 1000;
         } elseif ($idleTimeout > 0) {
             $context['http']['timeout'] = $idleTimeout / 1000;
         } else {
-            $context['http']['timeout'] = -1;
+            // With -1, PHP does not try the next address after a refused one,
+            // but PHP 8.3+ on Windows rejects a timeout as long as a year.
+            $context['http']['timeout'] = \PHP_OS_FAMILY === 'Windows' ? -1 : 31536000;
         }
 
         $streamErrorCodes = [];
