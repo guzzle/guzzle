@@ -1554,5 +1554,5 @@ Constant
 
 ```php
 // Force HTTP/1.0
-$request = $client->request('GET', '/get', ['version' => 1.0]);
+$response = $client->request('GET', '/get', ['version' => 1.0]);
 ```
