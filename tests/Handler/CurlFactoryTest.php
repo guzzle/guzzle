@@ -262,6 +262,69 @@ class CurlFactoryTest extends TestCase
         );
     }
 
+    public function testDeprecatesRawPathAsIsOnAffectedCurlVersion(): void
+    {
+        if (!\defined('CURLOPT_PATH_AS_IS')) {
+            self::markTestSkipped('CURLOPT_PATH_AS_IS is not available.');
+        }
+
+        $option = (int) \constant('CURLOPT_PATH_AS_IS');
+        $deprecation = null;
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '7.83.1', 'features' => 0]);
+        \set_error_handler(static function (int $severity, string $message) use (&$deprecation): bool {
+            $deprecation = $message;
+
+            return true;
+        }, \E_USER_DEPRECATED);
+
+        try {
+            $factory = new CurlFactory(3);
+            $easy = $factory->create(
+                new Psr7\Request('GET', Server::$url),
+                ['curl' => [$option => true]]
+            );
+            $factory->release($easy);
+        } finally {
+            \restore_error_handler();
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+
+        self::assertNotNull($deprecation, 'Expected a deprecation for raw CURLOPT_PATH_AS_IS on libcurl older than 7.84.0.');
+        self::assertStringContainsString('CURLOPT_PATH_AS_IS', $deprecation);
+        self::assertStringContainsString('on libcurl older than 7.84.0 is deprecated', $deprecation);
+        self::assertStringContainsString('guzzlehttp/guzzle 8.0 will reject this configuration', $deprecation);
+        self::assertTrue($_SERVER['_curl'][$option]);
+    }
+
+    public function testDoesNotDeprecateRawPathAsIsOnFixedCurlVersion(): void
+    {
+        if (!\defined('CURLOPT_PATH_AS_IS')) {
+            self::markTestSkipped('CURLOPT_PATH_AS_IS is not available.');
+        }
+
+        $deprecation = null;
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '7.84.0', 'features' => 0]);
+        \set_error_handler(static function (int $severity, string $message) use (&$deprecation): bool {
+            $deprecation = $message;
+
+            return true;
+        }, \E_USER_DEPRECATED);
+
+        try {
+            $factory = new CurlFactory(3);
+            $easy = $factory->create(
+                new Psr7\Request('GET', Server::$url),
+                ['curl' => [(int) \constant('CURLOPT_PATH_AS_IS') => true]]
+            );
+            $factory->release($easy);
+        } finally {
+            \restore_error_handler();
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
+
+        self::assertNull($deprecation);
+    }
+
     public function testPrereqFunctionIsInSupportedCurlOptionsAllowList(): void
     {
         if (!\defined('CURLOPT_PREREQFUNCTION')) {

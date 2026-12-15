@@ -317,6 +317,23 @@ class CurlVersionTest extends TestCase
         }
     }
 
+    public function testSupportsPathAsIsReplayUsesMinimumVersion(): void
+    {
+        $previous = self::setCurlVersionInfo(['version' => '7.83.1', 'features' => 0]);
+
+        try {
+            self::assertFalse(CurlVersion::supportsPathAsIsReplay());
+
+            self::setCurlVersionInfo(['version' => '7.84.0', 'features' => 0]);
+            self::assertTrue(CurlVersion::supportsPathAsIsReplay());
+
+            self::setCurlVersionInfo(false);
+            self::assertFalse(CurlVersion::supportsPathAsIsReplay());
+        } finally {
+            self::setCurlVersionInfo($previous);
+        }
+    }
+
     public function testSupportsSslOptionsReuseMatchingUsesMinimumVersion(): void
     {
         $previous = self::setCurlVersionInfo(['version' => '7.83.0', 'features' => 0]);

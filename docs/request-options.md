@@ -434,6 +434,7 @@ an option depending on the runtime. The allow-list is limited to the following
 - `CURLOPT_MAXAGE_CONN`
 - `CURLOPT_MAXCONNECTS`
 - `CURLOPT_MAXLIFETIME_CONN`
+- `CURLOPT_PATH_AS_IS`
 - `CURLOPT_PREREQFUNCTION`
 - `CURLOPT_PROXYHEADER`
 - `CURLOPT_PROXYUSERPWD`
@@ -458,6 +459,9 @@ $client->request('GET', '/', [
     ],
 ]);
 ```
+
+`CURLOPT_PATH_AS_IS` is deprecated only on libcurl older than 7.84.0, because
+libcurl 7.62.0 to 7.83.1 ignores it when it sends a request again by itself.
 
 `CURLOPT_SSL_OPTIONS` is deprecated only on libcurl older than 7.83.1, the first
 release that compares SSL options when deciding whether a connection or a TLS
