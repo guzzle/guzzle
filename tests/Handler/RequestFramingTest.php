@@ -185,10 +185,10 @@ class RequestFramingTest extends TestCase
 
     public function testAcceptsCaseVariantContentLengthWithSelectedLength(): void
     {
-        $framing = RequestFraming::analyze(self::requestKeepingHeaders(['Content-Length' => '3'], ['content-length' => ['3']]));
+        $framing = RequestFraming::analyze(self::requestKeepingHeaders(['Content-Length' => '3'], ['content-length' => [1 => '3']]));
 
         self::assertSame(3, $framing->contentLength);
-        self::assertSame(['Host' => ['example.com'], 'Content-Length' => ['3'], 'content-length' => ['3']], $framing->request->getHeaders());
+        self::assertSame(['Host' => ['example.com'], 'Content-Length' => ['3'], 'content-length' => [1 => '3']], $framing->request->getHeaders());
     }
 
     public function testRejectsUnknownSizeHttp10BodyWithoutContentLength(): void

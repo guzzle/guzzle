@@ -135,7 +135,7 @@ final class RequestFraming
                 throw new RequestException('Conflicting case-variant Transfer-Encoding request header', $request);
             }
 
-            if (Psr7\Utils::caselessEquals((string) $name, 'Content-Length') && $values !== $lengths) {
+            if (Psr7\Utils::caselessEquals((string) $name, 'Content-Length') && \array_values($values) !== $lengths) {
                 throw new RequestException('Conflicting case-variant Content-Length request header', $request);
             }
         }

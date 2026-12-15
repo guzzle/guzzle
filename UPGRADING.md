@@ -158,14 +158,14 @@ from all three, which also stopped a `Pool`; it is now the previous exception.
 
 #### Request Headers From Other PSR-7 Implementations
 
-The built-in cURL and stream handlers now reject a request from another PSR-7
-implementation whose header value contains a control character other than a tab,
-or which keeps a `Transfer-Encoding` header, or a `Content-Length` header with
-another value, under a name that differs only in case from the header Guzzle
-manages. Each fails with a `GuzzleHttp\Exception\RequestException` before
-anything is sent. Guzzle 8 sent the control characters other than carriage
-return, line feed and NUL and, on most paths, the extra header. Requests built
-with Guzzle PSR-7 are not affected.
+The built-in cURL and stream handlers no longer send a header value with a
+control character other than a tab; Guzzle 8 refused only a carriage return,
+line feed or NUL. They also reject a request that keeps a `Transfer-Encoding`
+header, or a `Content-Length` header with another value, under a name that
+differs only in case from the header Guzzle manages; Guzzle 8 sent that header
+or dropped it. Each new rejection is a `GuzzleHttp\Exception\RequestException`
+and comes before anything is sent. Only requests from another PSR-7
+implementation are affected.
 
 #### Sink Contents After Redirects
 
