@@ -1063,6 +1063,43 @@ class AuthMiddlewareTest extends TestCase
         self::assertSame('ok', (string) $sink);
     }
 
+    /**
+     * @dataProvider bodilessResponseProvider
+     */
+    public function testDigestLeavesUserSinkAloneForBodilessResponse(string $method, int $status): void
+    {
+        $sink = \tempnam(\sys_get_temp_dir(), 'guzzle-auth-sink');
+        self::assertIsString($sink);
+        \file_put_contents($sink, 'earlier');
+
+        try {
+            $mock = new MockHandler([
+                new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
+                new Response($status),
+            ]);
+            $client = new Client(['handler' => self::handlerWithAuth($mock)]);
+
+            $response = $client->request($method, 'http://example.com', [
+                'auth' => ['a', 'b', 'digest'],
+                'sink' => $sink,
+            ]);
+
+            self::assertSame($status, $response->getStatusCode());
+            self::assertSame('earlier', \file_get_contents($sink));
+        } finally {
+            \unlink($sink);
+        }
+    }
+
+    public static function bodilessResponseProvider(): iterable
+    {
+        yield 'HEAD 200' => ['HEAD', 200];
+        yield 'GET 101' => ['GET', 101];
+        yield 'GET 204' => ['GET', 204];
+        yield 'GET 304' => ['GET', 304];
+        yield 'CONNECT 200' => ['CONNECT', 200];
+    }
+
     public function testDigestPreemptiveRejectionDoesNotWriteChallengeBodyToUserSink(): void
     {
         $sink = Psr7\Utils::streamFor('');

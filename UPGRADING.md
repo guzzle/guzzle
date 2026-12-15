@@ -156,6 +156,16 @@ emptied for it. Guzzle 8 wrote that body to the sink. It remains available from
 the response passed to `on_redirect` and from the `ResponseException` thrown
 when the redirect is not followed.
 
+#### Sink Contents After No-Content Responses
+
+The cURL handlers, Digest authentication, and `MockHandler` now leave the `sink`
+alone for a response that cannot have a body (the response to a HEAD request, a
+101, 204, or 304 response, or a 2xx response to a CONNECT request), as the
+stream handler already did. Guzzle 8 created or emptied a string path sink for
+such a response and used the sink as the response body, which is now a separate
+stream; with the cURL handlers it holds the bytes that follow a 101. If you
+relied on the sink being created or emptied, create or empty it yourself.
+
 #### Cookie Default Path
 
 Cookies extracted from responses without a `Path` attribute, or with a bare

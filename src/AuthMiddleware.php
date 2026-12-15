@@ -8,6 +8,7 @@ use GuzzleHttp\Auth\DigestAuth;
 use GuzzleHttp\Auth\DigestChallenge;
 use GuzzleHttp\Exception\InvalidArgumentException;
 use GuzzleHttp\Exception\ResponseException;
+use GuzzleHttp\Handler\HeaderProcessor;
 use GuzzleHttp\Promise as P;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\HttpFactory;
@@ -731,6 +732,7 @@ final class AuthMiddleware
     ): ResponseInterface {
         if (!\array_key_exists('__guzzle_auth_original_sink', $options)
             || RedirectMiddleware::handlesResponse($options, $response->getStatusCode(), $response->getHeaders())
+            || !HeaderProcessor::responseCanHaveBody($request->getMethod(), $response->getStatusCode())
         ) {
             return $response;
         }

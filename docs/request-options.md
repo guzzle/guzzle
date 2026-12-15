@@ -2287,6 +2287,15 @@ it. That body is available from the response passed to `on_redirect` and from
 the `ResponseException` thrown when the redirect is not followed. It is held in
 a temporary stream, so a limit that the sink enforces does not apply to it.
 
+The built-in handlers leave the sink alone for a response that cannot have a
+body: the response to a HEAD request, a 101, 204, or 304 response, or a 2xx
+response to a CONNECT request. The sink is not opened, written to, or rewound
+for it, with or without Digest authentication, so a string path sink is neither
+created nor emptied, and the response body is a separate stream. With the cURL
+handlers that stream holds the bytes that follow a 101 and the body of a 2xx
+response to a CONNECT request, so a limit that the sink enforces does not apply
+to them.
+
 Digest authentication buffers each leg away from a configured sink and writes
 only the body of the response that ends the handshake to it, so neither a
 challenge body nor the body of a response that is retried during a leg reaches
@@ -2296,9 +2305,11 @@ configured sink.
 
 Every other response body is written to the sink, including one that the retry
 middleware retries. A resource or stream sink is not emptied between responses,
-so it can end up holding parts of several bodies. Pass a string path to have
-each body replace the file, or have the retry decider empty the sink before a
-retry that starts over:
+so it can end up holding parts of several bodies. A final response that cannot
+have a body empties nothing either, not even a string path sink, so after a
+retried `503` that ends in a `204` the sink still holds the body of the `503`.
+Pass a string path to have each body replace the file, or have the retry decider
+empty the sink before a retry that starts over:
 
 ```php
 use Psr\Http\Message\RequestInterface;

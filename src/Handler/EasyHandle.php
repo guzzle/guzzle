@@ -37,8 +37,9 @@ final class EasyHandle
     public StreamInterface $sink;
 
     /**
-     * @var StreamInterface|null Configured sink while the body of a redirect
-     *                           response is kept out of it
+     * @var StreamInterface|null Configured sink while a response that cannot
+     *                           have a body, or the body of a redirect
+     *                           response, is kept out of it
      */
     private ?StreamInterface $configuredSink = null;
 
@@ -235,6 +236,7 @@ final class EasyHandle
             return;
         }
 
+        $canHaveBody = HeaderProcessor::responseCanHaveBody($this->request->getMethod(), $status);
         $framingFailure = null;
         try {
             $declaredLength = HeaderProcessor::validateResponseFraming($this->request->getMethod(), $status, $headers);
@@ -261,7 +263,7 @@ final class EasyHandle
             $response = $response->withAddedHeader((string) $name, $value);
         }
 
-        if (RedirectMiddleware::handlesResponse($this->options, $status, $headers)) {
+        if (!$canHaveBody || RedirectMiddleware::handlesResponse($this->options, $status, $headers)) {
             $streamFactory = self::requireStreamFactory($this->options[RequestOptions::STREAM_FACTORY] ?? new HttpFactory());
             $this->configuredSink = $this->sink;
             $this->sink = $streamFactory->createStreamFromResource(Utils::tryFopen('php://temp', 'w+'));

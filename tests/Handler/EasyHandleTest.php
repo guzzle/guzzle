@@ -139,6 +139,48 @@ class EasyHandleTest extends TestCase
         self::assertSame($sink, $easy->response->getBody());
     }
 
+    public function testBodilessResponseIsKeptOutOfSink(): void
+    {
+        $responses = [
+            ['HEAD', 'HTTP/1.1 200 OK'],
+            ['GET', 'HTTP/1.1 101 Switching Protocols'],
+            ['GET', 'HTTP/1.1 204 No Content'],
+            ['GET', 'HTTP/1.1 304 Not Modified'],
+            ['CONNECT', 'HTTP/1.1 200 OK'],
+        ];
+
+        foreach ($responses as [$method, $statusLine]) {
+            $sink = Psr7\Utils::streamFor('');
+            $easy = self::createEasyHandle();
+            $easy->request = new Psr7\Request($method, 'http://example.com');
+            $easy->sink = $sink;
+            $easy->headers = [$statusLine];
+            $easy->createResponse();
+
+            self::assertNotNull($easy->response);
+            self::assertNotSame($sink, $easy->sink, $method.' '.$statusLine);
+            self::assertSame($easy->sink, $easy->response->getBody());
+        }
+    }
+
+    public function testBodilessResponseIsKeptOutOfSinkUntilNextResponse(): void
+    {
+        $sink = Psr7\Utils::streamFor('');
+        $easy = self::createEasyHandle();
+        $easy->sink = $sink;
+        $easy->headers = ['HTTP/1.1 101 Switching Protocols'];
+        $easy->createResponse();
+
+        self::assertNotSame($sink, $easy->sink);
+
+        $easy->headers = ['HTTP/2 200'];
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response);
+        self::assertSame($sink, $easy->sink);
+        self::assertSame($sink, $easy->response->getBody());
+    }
+
     public function testInvalidResponseFramingSkipsDecodedHeaderRewrites(): void
     {
         $easy = self::createEasyHandle();

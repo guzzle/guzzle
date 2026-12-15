@@ -170,6 +170,7 @@ final class MockHandler implements \Countable
                 if ($value !== null
                     && isset($options['sink'])
                     && !RedirectMiddleware::handlesResponse($options, $value->getStatusCode(), $value->getHeaders())
+                    && HeaderProcessor::responseCanHaveBody($request->getMethod(), $value->getStatusCode())
                 ) {
                     $contents = (string) $value->getBody();
                     $sink = $options['sink'];
