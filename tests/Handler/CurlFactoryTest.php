@@ -11617,6 +11617,37 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    /**
+     * @dataProvider curlHandlerProvider
+     */
+    public function testBodilessResponseLeavesStringSinkFileAloneThroughCurlHandlers(callable $handlerFactory): void
+    {
+        $handler = $handlerFactory();
+        $tmpfname = \tempnam(\sys_get_temp_dir(), 'nocontent');
+        self::assertIsString($tmpfname);
+
+        try {
+            foreach ([['HEAD', 200], ['GET', 101], ['GET', 204], ['GET', 304]] as [$method, $status]) {
+                Server::flush();
+                Server::enqueueRawBytes("HTTP/1.1 $status Status\r\nConnection: close\r\n\r\nignored");
+                \file_put_contents($tmpfname, 'earlier');
+
+                $response = $handler(new Psr7\Request($method, Server::$url), ['sink' => $tmpfname])->wait();
+
+                self::assertSame($status, $response->getStatusCode());
+                self::assertSame('', (string) $response->getBody());
+                self::assertSame('earlier', \file_get_contents($tmpfname), $method.' '.$status);
+            }
+        } finally {
+            Server::flush();
+
+            if (\method_exists($handler, 'close')) {
+                $handler->close();
+            }
+            \unlink($tmpfname);
+        }
+    }
+
     public function testSinkWritePsr7TimeoutRejectsAsRequestExceptionWithoutResponse(): void
     {
         $factory = new CurlFactory(3);

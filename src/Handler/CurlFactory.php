@@ -2909,6 +2909,11 @@ final class CurlFactory implements CurlFactoryInterface
         $conf[\CURLOPT_WRITEFUNCTION] = static function ($ch, string $write) use ($easy): int {
             $length = \strlen($write);
 
+            if ($easy->response !== null && !HeaderProcessor::responseCanHaveBody($easy->request->getMethod(), $easy->response->getStatusCode())) {
+                // libcurl delivers what follows a 101 or a 2xx response to CONNECT.
+                return $length;
+            }
+
             try {
                 $newResponseBodyBytes = TransferByteCounter::add(
                     $easy->responseBodyBytes,
