@@ -1023,8 +1023,7 @@ final class StreamHandler
         } elseif ($idleTimeout > 0) {
             $context['http']['timeout'] = $idleTimeout / 1000;
         } else {
-            // With -1, PHP does not try the next address after a refused one,
-            // but PHP 8.3+ on Windows rejects a timeout as long as a year.
+            // PHP only tries one address with -1, but Windows limits the value.
             $context['http']['timeout'] = \PHP_OS_FAMILY === 'Windows' ? -1 : 31536000;
         }
 
