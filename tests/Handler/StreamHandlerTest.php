@@ -4086,25 +4086,30 @@ class StreamHandlerTest extends TestCase
     public static function proxiedUriCredentialsProvider(): array
     {
         return [
-            'authorization header' => [['Authorization' => 'Bearer token'], 'http://www.example.com/', 'Bearer token'],
-            'no authorization header' => [[], 'http://user:pass@www.example.com/', 'Basic '.\base64_encode('user:pass')],
+            'authorization header' => [['Authorization' => 'Bearer token'], 'user:pass', 'Bearer token'],
+            'empty authorization header' => [['Authorization' => ''], 'user:pass', ''],
+            'no authorization header' => [[], 'user:pass', 'Basic '.\base64_encode('user:pass')],
+            'user only' => [[], 'user', 'Basic '.\base64_encode('user:')],
+            'plus sign and percent-encoded colon' => [[], 'us+er:pa%3Ass', 'Basic '.\base64_encode('us+er:pa:ss')],
         ];
     }
 
     /**
      * @dataProvider proxiedUriCredentialsProvider
      */
-    public function testProxiedStreamRequestSendsUriCredentialsOnlyWithoutAuthorizationHeader(array $headers, string $uri, string $authorization): void
+    public function testProxiedStreamRequestSendsUriCredentialsOnlyWithoutAuthorizationHeader(array $headers, string $userInfo, string $authorization): void
     {
         $this->queueRes();
         $handler = new StreamHandler();
-        $response = $handler(new Request('GET', 'http://user:pass@www.example.com/', $headers), [
+        $response = $handler(new Request('GET', 'http://'.$userInfo.'@www.example.com/', $headers), [
             RequestOptions::PROXY => 'http://proxyuser:proxypass@127.0.0.1:'.Server::$port,
             RequestOptions::STREAM => true,
         ])->wait();
 
-        self::assertSame($uri, $response->getBody()->getMetadata('uri'));
+        self::assertSame('http://www.example.com/', $response->getBody()->getMetadata('uri'));
         self::assertSame([$authorization], Server::received()[0]->getHeader('Authorization'));
+        // The test server keeps only the first one.
+        self::assertSame(1, \substr_count(\stream_context_get_options($response->getBody()->detach())['http']['header'], "\r\nAuthorization:"));
     }
 
     public static function selectedStreamProxyAuthorizationProvider(): array
