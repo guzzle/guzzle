@@ -137,4 +137,9 @@ namespace GuzzleHttp\Handler {
             return \curl_share_init_persistent($share_options);
         }
     }
+
+    function gethostbynamel(string $hostname)
+    {
+        return $_SERVER['gethostbynamel'][$hostname] ?? \gethostbynamel($hostname);
+    }
 }

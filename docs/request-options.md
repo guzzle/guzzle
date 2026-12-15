@@ -646,6 +646,7 @@ defined by the installed PHP cURL extension:
 - `CURLOPT_MAXAGE_CONN`
 - `CURLOPT_MAXCONNECTS`
 - `CURLOPT_MAXLIFETIME_CONN`
+- `CURLOPT_PATH_AS_IS`
 - `CURLOPT_PREREQFUNCTION`
 - `CURLOPT_PROXYHEADER`
 - `CURLOPT_PROXYUSERPWD`
@@ -688,6 +689,10 @@ response body is empty and its `Content-Length` and `Content-Encoding` headers
 are removed. An HTTP/1.x connection is not reused, because the upload on it can
 be unfinished. A raw `CURLOPT_HTTPAUTH` option keeps libcurl's replays, because
 answering a challenge needs them.
+
+`CURLOPT_PATH_AS_IS` requires libcurl 7.84.0 or newer, because libcurl 7.62.0 to
+7.83.1 ignores it when it replays a request; on older libcurl the request is
+rejected up front with a `RequestException`.
 
 Before PHP 8.6, a `CURLOPT_PREREQFUNCTION` callback that throws does not stop
 the request; return `CURL_PREREQFUNC_ABORT` to stop it.
@@ -811,10 +816,10 @@ This option can be used to control how content-encoded response bodies are
 handled. By default, `decode_content` is set to true, meaning a response is
 decoded when the handler supports its content coding. The cURL handlers decode
 every coding the installed libcurl supports and fail the request on any other.
-The stream handler decodes `gzip` and `deflate` and returns a response with any
-other coding as it was received. A decoded response has no `Content-Encoding`
-or `Content-Length` header; the original values are kept in the
-`x-encoded-content-encoding` and `x-encoded-content-length` headers.
+The stream handler decodes `gzip`, `x-gzip`, and `deflate` and returns a
+response with any other coding as it was received. A decoded response has no
+`Content-Encoding` or `Content-Length` header; the original values are kept in
+the `x-encoded-content-encoding` and `x-encoded-content-length` headers.
 
 When set to `false`, the body of a response is never decoded, meaning the bytes
 pass through the handler unchanged.
@@ -931,6 +936,9 @@ $client->request('GET', '/foo', ['force_ip_resolve' => 'v6']);
 ```
 
 Only the exact, case-sensitive values `v4` and `v6` are accepted.
+
+Without the `sockets` extension, the stream handler looks up IPv6 addresses in
+DNS only and ignores `v6` for a request through a proxy.
 
 > [!NOTE]
 > This setting must be supported by the HTTP handler used to send a request.
@@ -1511,15 +1519,16 @@ The function accepts the following positional arguments:
 With the built-in cURL handlers, returning a truthy value aborts the transfer
 and rejects the request promise with a `GuzzleHttp\Exception\ResponseException`
 when a response is available, or a `GuzzleHttp\Exception\RequestException`
-otherwise. If the callable throws, the built-in cURL handlers abort the transfer
-and reject the promise with the same response-aware classification while
-wrapping the thrown exception. If a built-in handler receives a progress byte
-count that cannot be represented as a PHP integer, the transfer is rejected
-before the callback is invoked. The built-in stream handler treats progress
-callbacks as notifications only and ignores return values. When a server sends
-two or more interim responses, the handler reports the expected download total
-of the second interim response, normally zero, and counts the header bytes of
-the responses after the second one as downloaded.
+otherwise. If the callable throws an exception before the promise settles, the
+built-in handlers abort the transfer and reject the promise with the same
+response-aware classification while wrapping the thrown exception. If a built-in
+handler receives a progress byte count that cannot be represented as a PHP
+integer, the transfer is rejected before the callback is invoked. The built-in
+stream handler treats progress callbacks as notifications only and ignores
+return values. When a server sends two or more interim responses, the handler
+reports the expected download total of the second interim response, normally
+zero, and counts the header bytes of the responses after the second one as
+downloaded.
 
 ```php
 // Send a GET request to /get?foo=bar
@@ -1708,20 +1717,22 @@ for "https" requests. It rejects any proxy URL whose scheme it cannot execute,
 throwing an `InvalidArgumentException` before the request is sent. That covers
 `https://`, SOCKS (`socks4://`, `socks4a://`, `socks5://`, `socks5h://`), and
 anything other than `http://` or a raw PHP transport such as `tcp://`, `ssl://`,
-or `tls://`. An "https" request through an SSL/TLS-family transport fails,
-because PHP cannot start a second TLS session inside the one open to the proxy.
-For an "http" request through such a transport those TLS request options, except
-`crypto_groups`, are used for the connection to the proxy instead, because PHP
-has one TLS configuration for a request; [`proxy_tls`](#proxy_tls) replaces
-`verify` there. The proxy's certificate is checked against the proxy's host
-name, which fails for an IPv6 literal. A recognized SSL/TLS-family transport
-that this PHP build's `stream_get_transports()` does not provide (for example
-`tls://` on a build without OpenSSL) is build-specific, so it throws a
-`RequestException` instead of the `InvalidArgumentException` used for a scheme
-invalid on every build. The stream handler now resolves proxies from the
-environment too (see below); the scheme rejections above apply identically to an
-environment-resolved proxy. An `http://` or scheme-less proxy given without an
-explicit port defaults to port 1080, libcurl's default HTTP proxy port.
+or `tls://`. Credentials in a raw transport URL are rejected the same way. An
+"https" request through an SSL/TLS-family transport is rejected with a
+`RequestException` before connecting, because PHP cannot start a second TLS
+session inside the one open to the proxy. For an "http" request through such a
+transport those TLS request options, except `crypto_groups`, are used for the
+connection to the proxy instead, because PHP has one TLS configuration for a
+request; [`proxy_tls`](#proxy_tls) replaces `verify` there. The proxy's
+certificate is checked against the proxy's host name, which fails for an IPv6
+literal. A recognized SSL/TLS-family transport that this PHP build's
+`stream_get_transports()` does not provide (for example `tls://` on a build
+without OpenSSL) is build-specific, so it throws a `RequestException` instead of
+the `InvalidArgumentException` used for a scheme invalid on every build. The
+stream handler now resolves proxies from the environment too (see below); the
+scheme rejections above apply identically to an environment-resolved proxy. An
+`http://` or scheme-less proxy given without an explicit port defaults to port
+1080, libcurl's default HTTP proxy port.
 
 > [!WARNING]
 > The stream handler sends a proxied "http" request with an origin-form request
@@ -2489,8 +2500,9 @@ Describes the SSL certificate verification behavior of a request.
 > - Set to `true` to enable SSL certificate verification and use the default CA
 >   bundle provided by operating system.
 > - Set to `false` to disable certificate verification (this is insecure!).
-> - Set to a string to provide the path to a CA bundle to enable verification
->   using a custom certificate.
+> - Set to a string to provide the path to a CA bundle, or to a directory of CA
+>   certificates named by their subject hash, to enable verification using a
+>   custom certificate.
 
 Types
 - bool

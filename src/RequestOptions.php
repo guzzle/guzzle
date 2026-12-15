@@ -389,13 +389,14 @@ final class RequestOptions
      * expected to be downloaded, the number of bytes downloaded so far, the
      * number of bytes expected to be uploaded, the number of bytes uploaded so
      * far. With the built-in cURL handlers, returning a truthy value aborts the
-     * transfer and throwing rejects the promise with a RequestException. The
-     * built-in stream handler ignores return values. When a server sends two or
-     * more interim responses, the handler reports the expected download total
-     * of the second interim response, normally zero, and counts the header
-     * bytes of the responses after the second one as downloaded. When this
-     * callback is supplied via GuzzleHttp\Pool's "options" configuration, the
-     * pool appends the request's iterable key as a fifth argument.
+     * transfer. With the built-in handlers, throwing an exception before the
+     * promise settles rejects it with a RequestException. The built-in stream
+     * handler ignores return values. When a server sends two or more interim
+     * responses, the handler reports the expected download total of the second
+     * interim response, normally zero, and counts the header bytes of the
+     * responses after the second one as downloaded. When this callback is
+     * supplied via GuzzleHttp\Pool's "options" configuration, the pool appends
+     * the request's iterable key as a fifth argument.
      */
     public const PROGRESS = 'progress';
 
@@ -518,7 +519,8 @@ final class RequestOptions
      * certificate verification using the system CA bundle when available
      * (the default). Set to false to disable certificate verification (this
      * is insecure!). Set to a string to provide the path to a CA bundle on
-     * disk to enable verification using a custom certificate.
+     * disk, or to a directory of CA certificates named by their subject hash,
+     * to enable verification using a custom certificate.
      */
     public const VERIFY = 'verify';
 
@@ -565,6 +567,9 @@ final class RequestOptions
     /**
      * force_ip_resolve: ("v4"|"v6") Set to "v4" to force IPv4 resolution or
      * "v6" to force IPv6 resolution when supported by the handler.
+     *
+     * Without the `sockets` extension, the stream handler looks up IPv6
+     * addresses in DNS only and ignores `v6` for a request through a proxy.
      */
     public const FORCE_IP_RESOLVE = 'force_ip_resolve';
 }

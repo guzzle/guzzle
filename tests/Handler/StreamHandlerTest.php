@@ -285,6 +285,7 @@ class StreamHandlerTest extends TestCase
             self::fail('An exception was not thrown');
         } catch (RequestException $e) {
             self::assertSame('Request header fields must not contain a carriage return, line feed or NUL byte.', $e->getMessage());
+            self::assertSame($request, $e->getRequest());
         }
 
         self::assertSame([], Server::received());
@@ -316,6 +317,7 @@ class StreamHandlerTest extends TestCase
             self::fail('An exception was not thrown');
         } catch (RequestException $e) {
             self::assertSame('Request header names must be valid HTTP tokens.', $e->getMessage());
+            self::assertSame($request, $e->getRequest());
         }
 
         self::assertSame([], Server::received());
@@ -332,19 +334,16 @@ class StreamHandlerTest extends TestCase
     /**
      * @dataProvider forceIpResolveIpLiteralProvider
      */
-    public function testResolveHostDoesNotResolveIpLiterals(string $host, string $forceIpResolve): void
+    public function testResolveAddressesDoesNotResolveIpLiterals(string $host, string $forceIpResolve): void
     {
-        $handler = new StreamHandler();
         $request = new Request('GET', 'http://'.$host.'/');
 
-        $method = new \ReflectionMethod(StreamHandler::class, 'resolveHost');
+        $method = new \ReflectionMethod(StreamHandler::class, 'resolveAddresses');
         if (\PHP_VERSION_ID < 80100) {
             $method->setAccessible(true);
         }
 
-        $uri = $method->invoke($handler, $request, ['force_ip_resolve' => $forceIpResolve]);
-
-        self::assertSame($host, $uri->getHost());
+        self::assertSame([], $method->invoke(null, $request, ['force_ip_resolve' => $forceIpResolve], $host));
     }
 
     public static function forceIpResolveIpLiteralProvider(): array
@@ -356,6 +355,8 @@ class StreamHandlerTest extends TestCase
             ['[2001:db8::1]', 'v6'],
             ['127.0.0.1', 'v4'],
             ['127.0.0.1', 'v6'],
+            ['127.1', 'v4'],
+            ['127.1', 'v6'],
         ];
     }
 
@@ -372,7 +373,7 @@ class StreamHandlerTest extends TestCase
             $method->setAccessible(true);
         }
 
-        $uri = $method->invoke($handler, $request, []);
+        $uri = $method->invoke($handler, $request);
 
         self::assertSame($expected, $uri->getHost());
     }
@@ -395,19 +396,111 @@ class StreamHandlerTest extends TestCase
         ];
     }
 
-    public function testResolveHostDoesNotLookUpFoldedNumericIpv4Hosts(): void
+    public function testForceIpResolveUsesTheSystemResolver(): void
     {
-        $handler = new StreamHandler();
-        $request = new Request('GET', 'http://127.1/');
+        Server::flush();
+        Server::enqueue([new Response(200)]);
 
-        $method = new \ReflectionMethod(StreamHandler::class, 'resolveHost');
-        if (\PHP_VERSION_ID < 80100) {
-            $method->setAccessible(true);
+        $handler = new StreamHandler();
+        $_SERVER['gethostbynamel'] = ['example.test' => ['127.0.0.1']];
+
+        try {
+            $response = $handler(new Request('GET', 'http://example.test:8126/'), ['force_ip_resolve' => 'v4'])->wait();
+        } finally {
+            unset($_SERVER['gethostbynamel']);
         }
 
-        $uri = $method->invoke($handler, $request, ['force_ip_resolve' => 'v4']);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('example.test:8126', Server::received()[0]->getHeaderLine('Host'));
+    }
 
-        self::assertSame('127.0.0.1', $uri->getHost());
+    public function testForceIpResolveReportsAnIpv6LookupFailure(): void
+    {
+        $handler = new StreamHandler();
+        // A label of more than 63 bytes cannot be put in a DNS query.
+        $host = \str_repeat('a', 64).'.test';
+
+        $this->expectException(ConnectException::class);
+        $this->expectExceptionMessage("Could not resolve IPv6 address for host '".$host."'");
+
+        $handler(new Request('GET', 'http://'.$host.'/'), ['force_ip_resolve' => 'v6'])->wait();
+    }
+
+    public function testForceIpResolveTriesEveryAddress(): void
+    {
+        if (\PHP_OS_FAMILY === 'Darwin') {
+            self::markTestSkipped('macOS does not answer on 127.0.0.2.');
+        }
+
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+
+        $handler = new StreamHandler();
+        $_SERVER['gethostbynamel'] = ['example.test' => ['127.0.0.2', '127.0.0.1']];
+
+        try {
+            $response = $handler(new Request('GET', 'http://example.test:8126/'), ['force_ip_resolve' => 'v4'])->wait();
+        } finally {
+            unset($_SERVER['gethostbynamel']);
+        }
+
+        self::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testForceIpResolveDoesNotTryTheNextAddressAfterSendingTheRequest(): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes('');
+
+        $handler = new StreamHandler();
+        $_SERVER['gethostbynamel'] = ['example.test' => ['127.0.0.1', '127.0.0.1']];
+
+        try {
+            $handler(new Request('GET', 'http://example.test:8126/'), ['force_ip_resolve' => 'v4'])->wait();
+            self::fail('Expected NetworkException');
+        } catch (NetworkException $e) {
+            self::assertCount(1, Server::received());
+        } finally {
+            unset($_SERVER['gethostbynamel']);
+        }
+    }
+
+    public function testForceIpResolveAppliesToTheProxy(): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+
+        $handler = new StreamHandler();
+        $_SERVER['gethostbynamel'] = ['proxy.example.test' => ['127.0.0.1'], 'example.test' => false];
+
+        try {
+            $response = $handler(new Request('GET', 'http://example.test/'), [
+                'proxy' => 'http://proxy.example.test:8126',
+                'force_ip_resolve' => 'v4',
+            ])->wait();
+        } finally {
+            unset($_SERVER['gethostbynamel']);
+        }
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('example.test', Server::received()[0]->getHeaderLine('Host'));
+    }
+
+    public function testForceIpResolveFailureReportsTheRequest(): void
+    {
+        $handler = new StreamHandler();
+        $request = new Request('GET', 'http://example.test/');
+        $_SERVER['gethostbynamel'] = ['example.test' => false];
+
+        try {
+            $handler($request, ['force_ip_resolve' => 'v4'])->wait();
+            self::fail('An exception was not thrown');
+        } catch (ConnectException $e) {
+            self::assertSame("Could not resolve IPv4 address for host 'example.test'", $e->getMessage());
+            self::assertSame($request, $e->getRequest());
+        } finally {
+            unset($_SERVER['gethostbynamel']);
+        }
     }
 
     /**
@@ -436,7 +529,8 @@ class StreamHandlerTest extends TestCase
             'two parts' => ['127.1', '127.0.0.1'],
             'one part' => ['2130706433', '127.0.0.1'],
             'name' => ['example.com', 'example.com'],
-            'ipv6 literal' => ['[::1]', '[::1]'],
+            'ipv6 literal' => ['[::1]', '::1'],
+            'ipvfuture literal' => ['[v1.example.com]', '[v1.example.com]'],
         ];
     }
 
@@ -695,6 +789,22 @@ class StreamHandlerTest extends TestCase
         // PHP 8.5 and older quote the URL, which must not supply a match.
         self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(http://getaddrinfo.example.test/getaddrinfo): Failed to open stream: HTTP request failed!'));
         self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(http://example.test/php_network_getaddresses:): Failed to open stream: HTTP request failed!'));
+    }
+
+    public function testClassifiesStreamAddressErrors(): void
+    {
+        self::assertTrue($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/): Failed to open stream: Connection refused; [file] StreamHandler.php; [line] 1'));
+        self::assertTrue($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/): Failed to open stream: No route to host; [file] StreamHandler.php; [line] 1'));
+        // A timeout ends PHP's own loop over the addresses of a name.
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/): Failed to open stream: Connection timed out; [file] StreamHandler.php; [line] 1'));
+        // A proxy or TLS failure follows a connection.
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(https://example.test/): Failed to open stream: Cannot connect to HTTPS server through proxy; [file] StreamHandler.php; [line] 1'));
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(): Failed to enable crypto; [file] StreamHandler.php; [line] 1; [message] fopen(https://127.0.0.2/): Failed to open stream: Connection refused; [file] StreamHandler.php; [line] 1'));
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(): Send of 4 bytes failed with errno=111 Connection refused; [file] StreamHandler.php; [line] 1; [message] fopen(http://127.0.0.2/): Failed to open stream: HTTP request failed!; [file] StreamHandler.php; [line] 1'));
+        // PHP 8.5 and older quote the URL, which must not supply a match.
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/open stream: Connection refused): Failed to open stream: HTTP request failed!; [file] StreamHandler.php; [line] 1'));
+        // Nor must the file path.
+        self::assertFalse($this->matchesStreamHandlerError('isAddressError', 'Error creating resource: [message] fopen(http://127.0.0.2/): Failed to open stream: HTTP request failed!; [file] /Host is down/StreamHandler.php; [line] 1'));
     }
 
     public function testClassifiesStreamSendErrors(): void
@@ -2453,6 +2563,8 @@ class StreamHandlerTest extends TestCase
     {
         yield 'upper gzip' => ['GZIP', \gzencode('test')];
         yield 'mixed gzip' => ['Gzip', \gzencode('test')];
+        yield 'lower x-gzip' => ['x-gzip', \gzencode('test')];
+        yield 'upper x-gzip' => ['X-GZIP', \gzencode('test')];
         yield 'upper deflate' => ['DEFLATE', \gzcompress('test')];
         yield 'upper raw deflate' => ['DEFLATE', \gzdeflate('test')];
     }
@@ -2480,7 +2592,7 @@ class StreamHandlerTest extends TestCase
 
     public static function undecodedContentCodingProvider(): iterable
     {
-        yield 'x-gzip' => ['x-gzip'];
+        yield 'br' => ['br'];
         yield 'list' => ['gzip, identity'];
     }
 
@@ -3197,6 +3309,7 @@ class StreamHandlerTest extends TestCase
         $request = new Request('GET', $uri);
         $context = ['ssl' => []];
         $params = [];
+        $wrapProgressFailures = true;
 
         $apply = new \ReflectionMethod(StreamHandler::class, 'applyHandlerOptions');
         $addDefault = new \ReflectionMethod(StreamHandler::class, 'addDefaultTlsMinimum');
@@ -3205,7 +3318,7 @@ class StreamHandlerTest extends TestCase
             $addDefault->setAccessible(true);
         }
 
-        $apply->invokeArgs($handler, [$request, &$context, $options, &$params]);
+        $apply->invokeArgs($handler, [$request, &$context, $options, &$params, &$wrapProgressFailures]);
         $addDefault->invokeArgs($handler, [$request, &$context]);
 
         return $context;
@@ -3539,6 +3652,20 @@ class StreamHandlerTest extends TestCase
 
             self::assertSame($proxy, $result['http']['proxy']);
         }
+
+        $context = [];
+        $result = $this->applyProxy('https://example.com', $context, 'tcp://127.0.0.1:8125');
+
+        self::assertSame('tcp://127.0.0.1:8125', $result['http']['proxy']);
+    }
+
+    public function testRejectsCredentialsInRawTransportProxy(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "tcp" proxy transport does not support credentials in the proxy URL.');
+
+        $context = [];
+        $this->applyProxy('http://example.com', $context, 'tcp://user:pass@proxy.example.com:8125');
     }
 
     public function testRejectsBuildUnavailableRawTransportProxyWithRequestException(): void
@@ -3552,6 +3679,15 @@ class StreamHandlerTest extends TestCase
 
         $context = [];
         $this->applyProxy('http://example.com', $context, 'tlsv1.9://proxy.example.com:443');
+    }
+
+    public function testRejectsHttpsRequestsThroughTlsTransportProxy(): void
+    {
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('HTTPS requests through the "tls" proxy transport are not supported by the stream handler.');
+
+        $context = [];
+        $this->applyProxy('https://example.com', $context, 'tls://127.0.0.1:8125');
     }
 
     public function testResolvesProxyFromEnvironmentWithoutProxyOption(): void
@@ -3619,6 +3755,22 @@ class StreamHandlerTest extends TestCase
         });
     }
 
+    public function testRejectsHttpsRequestsThroughEnvironmentTlsTransportProxy(): void
+    {
+        self::withProxyEnvironment(['HTTPS_PROXY' => 'tlsv1.2://127.0.0.1:1'], static function (): void {
+            $handler = new StreamHandler();
+            $request = new Request('GET', 'https://127.0.0.1:8125/');
+
+            try {
+                $handler($request, [])->wait();
+                self::fail('Expected RequestException');
+            } catch (RequestException $e) {
+                self::assertSame('HTTPS requests through the "tlsv1.2" proxy transport are not supported by the stream handler.', $e->getMessage());
+                self::assertSame($request, $e->getRequest());
+            }
+        });
+    }
+
     public function testAddsProxyAuthorizationHeaderForEnvironmentProxyCredentials(): void
     {
         self::skipIfWindows();
@@ -3653,6 +3805,8 @@ class StreamHandlerTest extends TestCase
         return [
             ['http://exa mple.com:3128'],               // space in host
             ['127.0.0.1:99999999'],                     // scheme-less, port out of range
+            ['user:pass@127.0.0.1:000008125'],          // in-range port of more than five characters
+            ['127.0.0.1:008125'],                       // the same without credentials
             [' https://proxy.example.com:3128'],        // leading space before the scheme
             ["\u{00A0}https://proxy.example.com:3128"], // leading non-breaking space
             ['socks5:127.0.0.1:1080'],                  // single-colon scheme-like, not an authority
@@ -3877,6 +4031,29 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testVerifiesTlsProxyAgainstTheProxyHostNameWithForceIpResolve(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+        $_SERVER['gethostbynamel'] = ['localhost.' => ['127.0.0.1']];
+
+        try {
+            // The certificate names 127.0.0.1 only, and PHP drops the root dot.
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage("did not match expected CN=`localhost'");
+
+            (new StreamHandler())(new Request('GET', 'http://example.invalid/'), [
+                RequestOptions::PROXY => 'tls://'.\str_replace('127.0.0.1', 'localhost.', $address),
+                RequestOptions::FORCE_IP_RESOLVE => 'v4',
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => $certificate,
+            ])->wait();
+        } finally {
+            unset($_SERVER['gethostbynamel']);
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
     public function testProxyTlsReplacesVerifyForTlsProxy(): void
     {
         $this->skipIfTlsHttpServerIsUnavailable();
@@ -3887,8 +4064,9 @@ class StreamHandlerTest extends TestCase
             $request = new Request('GET', 'http://example.com/');
             $options = [RequestOptions::PROXY => 'tls://'.$address, RequestOptions::TIMEOUT => 10];
 
-            $response = $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => $certificate]])->wait();
+            $response = $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => $certificate], RequestOptions::STREAM => true, RequestOptions::VERIFY => __DIR__])->wait();
             self::assertSame('ok', (string) $response->getBody());
+            self::assertArrayNotHasKey('capath', \stream_context_get_options($response->getBody()->detach())['ssl']);
 
             $this->expectException(ConnectException::class);
             $this->expectExceptionMessage('certificate verify failed');
@@ -4067,6 +4245,43 @@ class StreamHandlerTest extends TestCase
         $res = $this->getSendResult(['verify' => true]);
         $opts = \stream_context_get_options($res->getBody()->detach());
         self::assertArrayNotHasKey('cafile', $opts['ssl']);
+    }
+
+    public function testCanSetVerifyToDir(): void
+    {
+        $res = $this->getSendResult(['verify' => __DIR__]);
+        $opts = \stream_context_get_options($res->getBody()->detach());
+        self::assertSame(__DIR__, $opts['ssl']['capath']);
+        self::assertArrayNotHasKey('cafile', $opts['ssl']);
+    }
+
+    public function testVerifiesAgainstCaDirectory(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
+
+        // OpenSSL finds a CA in a directory by the hash of its subject name.
+        $directory = $certificate.'.d';
+        $hashed = $directory.'/'.\openssl_x509_parse((string) \file_get_contents($certificate))['hash'].'.0';
+
+        try {
+            \mkdir($directory);
+            \copy($certificate, $hashed);
+
+            $handler = new StreamHandler();
+            $request = new Request('GET', "https://$address/");
+
+            $response = $handler($request, ['verify' => $directory, 'timeout' => 10])->wait();
+            self::assertSame('ok', (string) $response->getBody());
+
+            $this->expectException(ConnectException::class);
+            $this->expectExceptionMessage('certificate verify failed');
+            $handler($request, ['verify' => __DIR__, 'timeout' => 10])->wait();
+        } finally {
+            @\unlink($hashed);
+            @\rmdir($directory);
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
     }
 
     public function testEnsuresVerifyOptionIsValid(): void
@@ -4608,6 +4823,13 @@ class StreamHandlerTest extends TestCase
         self::assertStringContainsString('<GET http://127.0.0.1:8126/> [PROGRESS]', $contents);
     }
 
+    public function testDebugAttributeIgnoresEmptyValue(): void
+    {
+        $res = $this->getSendResult(['debug' => 0]);
+        $params = \stream_context_get_params($res->getBody()->detach());
+        self::assertArrayNotHasKey('notification', $params);
+    }
+
     public function testDebugAttributeWritesStreamInfoToBuffer(): void
     {
         $called = false;
@@ -4684,21 +4906,147 @@ class StreamHandlerTest extends TestCase
         self::assertSame('hi there', (string) $response->getBody());
     }
 
-    public function testPreservesTransferExceptionThrownByProgressCallback(): void
+    /**
+     * @dataProvider progressExceptionProvider
+     */
+    public function testProgressExceptionRejectsWithRequestException(\Exception $previous): void
     {
         $this->queueRes();
         $handler = new StreamHandler();
-        $nested = new ConnectException('Aborted by the progress callback', new Request('GET', 'http://nested.example'));
+        $request = new Request('GET', Server::$url);
+        $gotStats = null;
+
+        try {
+            $handler($request, [
+                'progress' => static function () use ($previous): void {
+                    throw $previous;
+                },
+                'on_stats' => static function (TransferStats $stats) use (&$gotStats): void {
+                    $gotStats = $stats;
+                },
+            ])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('An error was encountered during the progress event', $e->getMessage());
+            self::assertSame($previous, $e->getPrevious());
+            self::assertSame($request, $e->getRequest());
+            self::assertNotInstanceOf(ResponseException::class, $e);
+            self::assertInstanceOf(TransferStats::class, $gotStats);
+            self::assertSame($e, $gotStats->getHandlerErrorData());
+        }
+    }
+
+    /**
+     * @dataProvider progressExceptionProvider
+     */
+    public function testProgressExceptionRejectsWithResponseExceptionAfterHeaders(\Exception $previous): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(200, [], \str_repeat('a', 65536)),
+        ]);
+        $handler = new StreamHandler();
+        $headersReceived = false;
+        $gotStats = null;
 
         try {
             $handler(new Request('GET', Server::$url), [
-                'progress' => static function () use ($nested): void {
-                    throw $nested;
+                'on_headers' => static function () use (&$headersReceived): void {
+                    $headersReceived = true;
+                },
+                'progress' => static function () use (&$headersReceived, $previous): void {
+                    if ($headersReceived) {
+                        throw $previous;
+                    }
+                },
+                'on_stats' => static function (TransferStats $stats) use (&$gotStats): void {
+                    $gotStats = $stats;
                 },
             ])->wait();
-            self::fail('Expected ConnectException');
-        } catch (ConnectException $e) {
-            self::assertSame($nested, $e);
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertSame('An error was encountered during the progress event', $e->getMessage());
+            self::assertSame($previous, $e->getPrevious());
+            self::assertSame(200, $e->getResponse()->getStatusCode());
+            self::assertNotInstanceOf(ResponseTransferException::class, $e);
+            self::assertInstanceOf(TransferStats::class, $gotStats);
+            self::assertSame($e, $gotStats->getHandlerErrorData());
+        }
+    }
+
+    public static function progressExceptionProvider(): iterable
+    {
+        yield 'exception' => [new \RuntimeException('progress failed')];
+        yield 'invalid argument' => [new \InvalidArgumentException('progress failed')];
+        yield 'transfer exception' => [new ConnectException('progress failed', new Request('GET', 'http://nested.example'))];
+    }
+
+    public function testProgressErrorPropagates(): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $previous = new \Error('progress bug');
+
+        try {
+            $handler(new Request('GET', Server::$url), [
+                'progress' => static function () use ($previous): void {
+                    throw $previous;
+                },
+            ]);
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
+        }
+    }
+
+    public function testProgressExceptionRejectsStreamedRequest(): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $previous = new \RuntimeException('progress failed');
+
+        try {
+            $handler(new Request('GET', Server::$url), [
+                'stream' => true,
+                'progress' => static function () use ($previous): void {
+                    throw $previous;
+                },
+            ])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('An error was encountered during the progress event', $e->getMessage());
+            self::assertSame($previous, $e->getPrevious());
+        }
+    }
+
+    public function testProgressExceptionFailsStreamedBodyRead(): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(200, [], \str_repeat('a', 65536)),
+        ]);
+        $handler = new StreamHandler();
+        $thrown = new \RuntimeException('progress failed');
+        $headersReceived = false;
+
+        $response = $handler(new Request('GET', Server::$url), [
+            'stream' => true,
+            'on_headers' => static function () use (&$headersReceived): void {
+                $headersReceived = true;
+            },
+            'progress' => static function () use (&$headersReceived, $thrown): void {
+                if ($headersReceived) {
+                    throw $thrown;
+                }
+            },
+        ])->wait();
+
+        try {
+            Psr7\Utils::copyToString($response->getBody());
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Unable to read from stream', $e->getMessage());
+            self::assertSame($thrown, $e->getPrevious());
         }
     }
 
@@ -5940,6 +6288,7 @@ class StreamHandlerTest extends TestCase
     public static function pathTlsRequestOptionProvider(): iterable
     {
         yield 'verify path' => ['cafile', ['verify' => __FILE__]];
+        yield 'verify directory' => ['capath', ['verify' => __DIR__]];
         yield 'cert path' => ['local_cert', ['cert' => __FILE__]];
         yield 'ssl key path' => ['local_pk', ['ssl_key' => __FILE__]];
     }
@@ -5967,36 +6316,19 @@ class StreamHandlerTest extends TestCase
 
         $handler = new StreamHandler(['transport_sharing' => TransportSharing::HANDLER_REQUIRE]);
         $request = new Request('GET', 'https://example.com/');
+        $context = [
+            'http' => ['proxy' => 'ssl://127.0.0.1:1'],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false],
+        ];
 
         try {
-            $handler($request, ['proxy' => 'ssl://127.0.0.1:1'])->wait();
+            $this->invokeTlsSessionResumption($handler, $request, $context);
             self::fail('Expected RequestException');
         } catch (RequestException $e) {
             self::assertStringContainsString('the proxy uses a TLS stream transport', $e->getMessage());
             self::assertSame($request->getMethod(), $e->getRequest()->getMethod());
             self::assertSame((string) $request->getUri(), (string) $e->getRequest()->getUri());
         }
-    }
-
-    public function testStreamHandlerRequiredTransportSharingRejectsTlsProxyFromEnvironment(): void
-    {
-        if (!StreamTlsSessionCache::isSupported()) {
-            self::markTestSkipped('This test requires PHP 8.6+ with the OpenSSL session API.');
-        }
-
-        self::withProxyEnvironment(['HTTPS_PROXY' => 'ssl://127.0.0.1:1'], static function (): void {
-            $handler = new StreamHandler(['transport_sharing' => TransportSharing::HANDLER_REQUIRE]);
-            $request = new Request('GET', 'https://example.com/');
-
-            try {
-                $handler($request, [])->wait();
-                self::fail('Expected RequestException');
-            } catch (RequestException $e) {
-                self::assertStringContainsString('the proxy uses a TLS stream transport', $e->getMessage());
-                self::assertSame($request->getMethod(), $e->getRequest()->getMethod());
-                self::assertSame((string) $request->getUri(), (string) $e->getRequest()->getUri());
-            }
-        });
     }
 
     public function testStreamHandlerPreferredTransportSharingSkipsInvalidPeerFingerprint(): void
@@ -7798,6 +8130,10 @@ class StreamHandlerTest extends TestCase
             ],
             'raw transport unchanged' => [
                 'ssl://proxy.example.com:8125',
+                ['proxy' => 'ssl://proxy.example.com:8125', 'auth' => null],
+            ],
+            'uppercase raw transport' => [
+                'SSL://proxy.example.com:8125',
                 ['proxy' => 'ssl://proxy.example.com:8125', 'auth' => null],
             ],
             'scheme-less host without port defaults to 1080' => [

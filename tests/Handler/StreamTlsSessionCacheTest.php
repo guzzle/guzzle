@@ -54,7 +54,7 @@ class StreamTlsSessionCacheTest extends TestCase
 
     public function testPeerKeyCanonicalizesIpv6Hosts(): void
     {
-        $ssl = ['peer_name' => '[2001:db8::1]'];
+        $ssl = ['peer_name' => '2001:db8::1'];
 
         self::assertSame(
             StreamTlsSessionCache::peerKey('[2001:0DB8:0:0:0:0:0:1]', 443, $ssl),
@@ -65,16 +65,16 @@ class StreamTlsSessionCacheTest extends TestCase
     public function testPeerKeyCanonicalizesIpv6PeerNames(): void
     {
         self::assertSame(
-            StreamTlsSessionCache::peerKey('[2001:db8::1]', 443, ['peer_name' => '[2001:0DB8:0:0:0:0:0:1]']),
-            StreamTlsSessionCache::peerKey('[2001:db8::1]', 443, ['peer_name' => '[2001:db8::1]'])
+            StreamTlsSessionCache::peerKey('[2001:db8::1]', 443, ['peer_name' => '2001:0DB8:0:0:0:0:0:1']),
+            StreamTlsSessionCache::peerKey('[2001:db8::1]', 443, ['peer_name' => '2001:db8::1'])
         );
     }
 
     public function testPeerKeyCanonicalizesIpv6HostAndPeerNameTogether(): void
     {
         self::assertSame(
-            StreamTlsSessionCache::peerKey('[2001:0DB8:0:0:0:0:0:1]', 443, ['peer_name' => '[2001:0DB8:0:0:0:0:0:1]']),
-            StreamTlsSessionCache::peerKey('[2001:db8::1]', 443, ['peer_name' => '[2001:db8::1]'])
+            StreamTlsSessionCache::peerKey('[2001:0DB8:0:0:0:0:0:1]', 443, ['peer_name' => '2001:0DB8:0:0:0:0:0:1']),
+            StreamTlsSessionCache::peerKey('[2001:db8::1]', 443, ['peer_name' => '2001:db8::1'])
         );
     }
 
@@ -108,7 +108,7 @@ class StreamTlsSessionCacheTest extends TestCase
     }
 
     /**
-     * @dataProvider invalidHostProvider
+     * @dataProvider invalidPeerNameProvider
      */
     public function testPeerKeyRejectsInvalidPeerNames(string $host): void
     {
@@ -120,11 +120,18 @@ class StreamTlsSessionCacheTest extends TestCase
 
     public static function invalidHostProvider(): iterable
     {
+        yield from self::invalidPeerNameProvider();
+
+        // An IPv6 peer name has no brackets, so this row is host-only.
+        yield 'unbracketed ipv6 literal' => ['2001:db8::1'];
+    }
+
+    public static function invalidPeerNameProvider(): iterable
+    {
         yield 'zone-bearing ipv6 literal' => ['[fe80::1%25eth0]'];
         yield 'invalid bracketed literal' => ['[not-an-ip]'];
         yield 'missing closing bracket' => ['[2001:db8::1'];
         yield 'missing opening bracket' => ['2001:db8::1]'];
-        yield 'unbracketed ipv6 literal' => ['2001:db8::1'];
         yield 'embedded whitespace' => ['exa mple.com'];
     }
 

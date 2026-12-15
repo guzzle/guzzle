@@ -775,6 +775,18 @@ final class AuthMiddleware
         }
 
         try {
+            // A transfer that fails before a body byte leaves the sink
+            // untouched.
+            $body = $reason->getResponse()->getBody();
+            if (!$body->isReadable() || $body->getSize() === 0) {
+                /** @var PromiseInterface<ResponseInterface, mixed> */
+                return P\Create::rejectionFor($reason);
+            }
+        } catch (\Exception $e) {
+            // Fall through to the copy.
+        }
+
+        try {
             $response = self::restoreOriginalSink($reason->getRequest(), $reason->getResponse(), $options);
 
             /** @var PromiseInterface<ResponseInterface, mixed> */

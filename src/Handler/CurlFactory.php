@@ -303,6 +303,7 @@ final class CurlFactory implements CurlFactoryInterface
         $this->rejectPersistentRequireConnectionReuseConflicts($options);
         self::rejectUnsupportedCurlOptions($options);
         self::rejectConflictingCurlOptions($options);
+        self::assertPathAsIsSupported($request, $options);
 
         $framing = RequestFraming::analyze($request, $request->getMethod() !== 'HEAD');
         $request = $framing->request;
@@ -637,6 +638,23 @@ final class CurlFactory implements CurlFactoryInterface
         }
     }
 
+    private static function assertPathAsIsSupported(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array $options
+    ): void {
+        if (
+            \defined('CURLOPT_PATH_AS_IS')
+            && isset($options['curl'])
+            && \is_array($options['curl'])
+            && \array_key_exists((int) \constant('CURLOPT_PATH_AS_IS'), $options['curl'])
+            && !CurlVersion::supportsPathAsIsReplay()
+        ) {
+            throw new RequestException('The CURLOPT_PATH_AS_IS cURL option requires libcurl 7.84.0 or newer.', $request);
+        }
+    }
+
     /**
      * @param array<int|string, mixed> $conf
      */
@@ -882,6 +900,7 @@ final class CurlFactory implements CurlFactoryInterface
         self::addSupportedCurlOption($options, 'CURLOPT_MAXCONNECTS');
         self::addSupportedCurlOption($options, 'CURLOPT_MAXLIFETIME_CONN');
         self::addSupportedCurlOption($options, 'CURLOPT_HTTPPROXYTUNNEL');
+        self::addSupportedCurlOption($options, 'CURLOPT_PATH_AS_IS');
         self::addSupportedCurlOption($options, 'CURLOPT_PREREQFUNCTION');
         self::addSupportedCurlOption($options, 'CURLOPT_PROXYHEADER');
         self::addSupportedCurlOption($options, 'CURLOPT_PROXYUSERPWD');
