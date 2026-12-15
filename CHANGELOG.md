@@ -8,6 +8,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 ### Changed
 
 - Remove deprecation for the raw cURL `CURLOPT_PATH_AS_IS` option on libcurl 7.84.0 or newer
+- Adjusted `guzzlehttp/psr7` version constraint to `^2.13.8`
 
 
 ## 7.18.0 - 2026-12-10
