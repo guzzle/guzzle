@@ -162,9 +162,9 @@ The cURL handlers, Digest authentication, and `MockHandler` now leave the `sink`
 alone for a response that cannot have a body (the response to a HEAD request, a
 101, 204, or 304 response, or a 2xx response to a CONNECT request), as the
 stream handler already did. Guzzle 8 created or emptied a string path sink for
-such a response and used the sink as the response body, which is now a separate
-stream; with the cURL handlers it holds the bytes that follow a 101. If you
-relied on the sink being created or emptied, create or empty it yourself.
+such a response. If you relied on the sink being created or emptied, create or
+empty it yourself. The cURL handlers now discard the bytes that follow a 101 or
+a 2xx response to a CONNECT request, which Guzzle 8 returned.
 
 #### Cookie Default Path
 

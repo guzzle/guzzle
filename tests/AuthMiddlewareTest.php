@@ -1075,7 +1075,7 @@ class AuthMiddlewareTest extends TestCase
         try {
             $mock = new MockHandler([
                 new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
-                new Response($status),
+                new Response($status, [], 'ignored'),
             ]);
             $client = new Client(['handler' => self::handlerWithAuth($mock)]);
 

@@ -11627,9 +11627,9 @@ class CurlFactoryTest extends TestCase
         self::assertIsString($tmpfname);
 
         try {
-            foreach ([['HEAD', 200], ['GET', 204], ['GET', 304]] as [$method, $status]) {
+            foreach ([['HEAD', 200], ['GET', 101], ['GET', 204], ['GET', 304]] as [$method, $status]) {
                 Server::flush();
-                Server::enqueue([new Psr7\Response($status, ['Content-Length' => '8'], '')]);
+                Server::enqueueRawBytes("HTTP/1.1 $status Status\r\n\r\nignored");
                 \file_put_contents($tmpfname, 'earlier');
 
                 $response = $handler(new Psr7\Request($method, Server::$url), ['sink' => $tmpfname])->wait();

@@ -2291,10 +2291,8 @@ The built-in handlers leave the sink alone for a response that cannot have a
 body: the response to a HEAD request, a 101, 204, or 304 response, or a 2xx
 response to a CONNECT request. The sink is not opened, written to, or rewound
 for it, with or without Digest authentication, so a string path sink is neither
-created nor emptied, and the response body is a separate stream. With the cURL
-handlers that stream holds the bytes that follow a 101 and the body of a 2xx
-response to a CONNECT request, so a limit that the sink enforces does not apply
-to them.
+created nor emptied, and the response body is a separate stream. The cURL and
+stream handlers discard any bytes that follow such a response.
 
 Digest authentication buffers each leg away from a configured sink and writes
 only the body of the response that ends the handshake to it, so neither a

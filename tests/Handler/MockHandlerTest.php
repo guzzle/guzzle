@@ -108,7 +108,7 @@ class MockHandlerTest extends TestCase
 
         try {
             foreach ([['HEAD', 200], ['GET', 101], ['GET', 204], ['GET', 304], ['CONNECT', 200]] as [$method, $status]) {
-                $mock = new MockHandler([new Response($status)]);
+                $mock = new MockHandler([new Response($status, [], 'ignored')]);
                 $mock(new Request($method, '/'), ['sink' => $filename])->wait();
 
                 self::assertStringEqualsFile($filename, 'earlier', $method.' '.$status);
