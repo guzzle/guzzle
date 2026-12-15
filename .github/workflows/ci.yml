@@ -118,9 +118,13 @@ jobs:
         with:
           node-version: '22.x'
 
-      - name: Set up Node and Bash on Alpine
+      - name: Set up Git
+        if: ${{ !contains(matrix.image, 'alpine') }}
+        run: apt-get update && apt-get install -y --no-install-recommends git
+
+      - name: Set up Node, Git and Bash on Alpine
         if: ${{ contains(matrix.image, 'alpine') }}
-        run: apk add --no-cache bash nodejs
+        run: apk add --no-cache bash git nodejs
 
       - name: Checkout code
         uses: actions/checkout@v6
