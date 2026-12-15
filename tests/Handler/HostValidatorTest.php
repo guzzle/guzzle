@@ -50,6 +50,12 @@ class HostValidatorTest extends TestCase
         yield 'space' => ['evil test'];
     }
 
+    public static function multipleHostHeaderValuesProvider(): iterable
+    {
+        yield 'two values' => [['a.example', 'b.example']];
+        yield 'two equal values' => [['a.example', 'a.example']];
+    }
+
     public static function percentEncodedUriHostProvider(): iterable
     {
         yield 'encoded soft hyphen' => ['e%C2%ADvil.test'];
@@ -81,6 +87,13 @@ class HostValidatorTest extends TestCase
         yield 'bracketed name' => ['[evil.test]', 'must be a valid RFC 3986 host'];
         yield 'bracketed non-address' => ['[not:an:ip]', 'must be a valid RFC 3986 host'];
         yield 'uppercase hexadecimal root dot' => ['0X7F000001.', 'must not be written as one to four decimal, octal or hexadecimal parts'];
+    }
+
+    public static function ipvFutureHostProvider(): iterable
+    {
+        yield 'name' => ['[v1.example]'];
+        yield 'colons' => ['[v1.fe80::1]'];
+        yield 'hexadecimal version' => ['[vff.example]'];
     }
 
     public static function inconsistentForeignUriProvider(): iterable
@@ -144,6 +157,7 @@ class HostValidatorTest extends TestCase
         yield 'ipv4' => ['127.0.0.1'];
         yield 'ipv6' => ['[::1]'];
         yield 'noncanonical ipv6' => ['[0:0:0:0:0:0:0:1]'];
+        yield 'ipv4-mapped ipv6' => ['[::ffff:127.0.0.1]'];
         yield 'uppercase' => ['EXAMPLE.COM'];
         yield 'shortened numeric' => ['127.1'];
         yield 'integer numeric' => ['2130706433'];
@@ -210,6 +224,19 @@ class HostValidatorTest extends TestCase
     }
 
     /**
+     * @dataProvider multipleHostHeaderValuesProvider
+     */
+    public function testRejectsMoreThanOneHostHeaderValue(array $values): void
+    {
+        $request = (new Request('GET', 'http://example.com/'))->withHeader('Host', $values);
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('must not have more than one Host header value');
+
+        HostValidator::assertRequestHost($request);
+    }
+
+    /**
      * @dataProvider percentEncodedUriHostProvider
      */
     public function testRejectsAPercentEncodedUriHost(string $host): void
@@ -229,6 +256,19 @@ class HostValidatorTest extends TestCase
         $this->expectExceptionMessage($expected);
 
         HostValidator::assertRequestHost($this->foreignHostRequest($host));
+    }
+
+    /**
+     * @dataProvider ipvFutureHostProvider
+     */
+    public function testRejectsAnIpvFutureUriHost(string $host): void
+    {
+        $request = new Request('GET', (new Uri('http://placeholder.test/'))->withHost($host));
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('must not be an IPvFuture literal');
+
+        HostValidator::assertRequestHost($request);
     }
 
     /**
@@ -333,17 +373,6 @@ class HostValidatorTest extends TestCase
         HostValidator::assertRequestHost($request);
 
         self::assertSame('other.example', $request->getHeaderLine('Host'));
-    }
-
-    public function testAcceptsMultipleAsciiHostHeaderValues(): void
-    {
-        $request = (new Request('GET', 'http://example.com/'))
-            ->withHeader('Host', 'a.example')
-            ->withAddedHeader('Host', 'b.example');
-
-        HostValidator::assertRequestHost($request);
-
-        self::assertSame(['a.example', 'b.example'], $request->getHeader('Host'));
     }
 
     public function testAcceptsAnEmptyUriHost(): void

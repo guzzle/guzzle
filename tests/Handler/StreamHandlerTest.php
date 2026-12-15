@@ -530,7 +530,6 @@ class StreamHandlerTest extends TestCase
             'one part' => ['2130706433', '127.0.0.1'],
             'name' => ['example.com', 'example.com'],
             'ipv6 literal' => ['[::1]', '::1'],
-            'ipvfuture literal' => ['[v1.example.com]', '[v1.example.com]'],
         ];
     }
 
@@ -3826,6 +3825,7 @@ class StreamHandlerTest extends TestCase
     {
         return [
             ['http://exa mple.com:3128'],               // space in host
+            ['tcp://[v1.proxy.test]:8080'],             // ipvfuture host
             ['127.0.0.1:99999999'],                     // scheme-less, port out of range
             ['user:pass@127.0.0.1:000008125'],          // in-range port of more than five characters
             ['127.0.0.1:008125'],                       // the same without credentials

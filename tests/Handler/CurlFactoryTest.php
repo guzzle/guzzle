@@ -2230,6 +2230,7 @@ class CurlFactoryTest extends TestCase
     {
         return [
             ['http://exa mple.com:3128'],          // space in host
+            ['http://[v1.proxy.test]:8080'],       // ipvfuture host
             ['http://user:se@other.example:8080@proxy.example.com:3128'], // another host after the first at sign
             ['http://.'],                          // dot host
             ['http://user:secret@.:3128'],         // dot host with a port
