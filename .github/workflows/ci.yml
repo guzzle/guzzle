@@ -99,7 +99,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        image: ['php:7.4-cli', 'php:8.4-cli', 'php:8.6-cli-alpine3.24']
+        image: ['php:8.0-cli-bullseye', 'php:8.4-cli', 'php:8.6-cli-alpine3.24']
 
     steps:
       - name: Set up PHP
