@@ -4259,6 +4259,17 @@ class StreamHandlerTest extends TestCase
         $this->getSendResult(['cert' => '/does/not/exist']);
     }
 
+    public function testDoesNotClassifyMissingSslKeyByItsPath(): void
+    {
+        try {
+            $this->getSendResult(['ssl_key' => '/does/not/exist/Connection refused']);
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('SSL private key not found: /does/not/exist/Connection refused', $e->getMessage());
+            self::assertInstanceOf(\RuntimeException::class, $e->getPrevious());
+        }
+    }
+
     public function testUsesSystemDefaultBundle(): void
     {
         $res = $this->getSendResult(['verify' => true]);

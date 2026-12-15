@@ -282,8 +282,7 @@ final class StreamHandler
             }
 
             if (!$e instanceof TransferException) {
-                $message = $e->getMessage();
-                $e = self::createStreamFailureException($message, $request, $e, []);
+                $e = new RequestException($e->getMessage(), $request, 0, $e);
             }
             $this->invokeStats($options, $request, $startTime, null, $e);
 
