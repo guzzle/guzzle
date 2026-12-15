@@ -4215,7 +4215,22 @@ class StreamHandlerTest extends TestCase
     {
         $res = $this->getSendResult(['stream' => true, 'read_timeout' => 0]);
         $opts = \stream_context_get_options($res->getBody()->detach());
-        self::assertEquals(-1, $opts['http']['timeout']);
+        self::assertEquals(\PHP_OS_FAMILY === 'Windows' ? -1 : 31536000, $opts['http']['timeout']);
+    }
+
+    public function testTriesTheNextAddressAfterARefusedOneWhenTheReadTimeoutIsZero(): void
+    {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('PHP does not try the next address with the timeout used on Windows.');
+        }
+
+        // "localhost" usually resolves to ::1 first, where the server does not listen.
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $request = new Request('GET', \str_replace('127.0.0.1', 'localhost', Server::$url));
+        $response = $handler($request, ['read_timeout' => 0])->wait();
+
+        self::assertSame(200, $response->getStatusCode());
     }
 
     /**

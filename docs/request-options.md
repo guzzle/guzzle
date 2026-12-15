@@ -2632,13 +2632,13 @@ Constant
 
 ```php
 // Force HTTP/1.0
-$request = $client->request('GET', '/get', ['version' => 1.0]);
+$response = $client->request('GET', '/get', ['version' => 1.0]);
 
 // Attempt HTTP/2 with the cURL handler
-$request = $client->request('GET', 'https://example.com', ['version' => 2.0]);
+$response = $client->request('GET', 'https://example.com', ['version' => 2.0]);
 
 // Attempt HTTP/3 with the cURL handler
-$request = $client->request('GET', 'https://example.com', ['version' => 3.1]);
+$response = $client->request('GET', 'https://example.com', ['version' => 3.1]);
 ```
 
 Guzzle defaults to HTTP/1.1. Set `version` when you want a request to use or
