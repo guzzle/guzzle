@@ -3755,6 +3755,8 @@ class StreamHandlerTest extends TestCase
         return [
             ['http://exa mple.com:3128'],               // space in host
             ['127.0.0.1:99999999'],                     // scheme-less, port out of range
+            ['user:pass@127.0.0.1:000008125'],          // in-range port of more than five characters
+            ['127.0.0.1:008125'],                       // the same without credentials
             [' https://proxy.example.com:3128'],        // leading space before the scheme
             ["\u{00A0}https://proxy.example.com:3128"], // leading non-breaking space
             ['socks5:127.0.0.1:1080'],                  // single-colon scheme-like, not an authority
