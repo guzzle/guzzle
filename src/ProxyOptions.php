@@ -103,7 +103,8 @@ final class ProxyOptions
      * (a path, query, or fragment) is rejected. Userinfo is not policed here
      * (the proxy handles its own credentials); host and port grammar are
      * delegated to Psr7\Rfc3986, where a zero port is accepted and left for the
-     * transport to handle as it did before.
+     * transport to handle as it did before. An IPvFuture literal is rejected as
+     * a host, as it is in a request URI.
      */
     private static function isValidProxyAuthority(string $authority): bool
     {
@@ -130,7 +131,7 @@ final class ProxyOptions
         $port = null;
         if (\str_starts_with($authority, '[')) {
             $parts = \explode(']', $authority, 2);
-            if (\count($parts) !== 2) {
+            if (\count($parts) !== 2 || !\filter_var(\substr($parts[0], 1), \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6)) {
                 return false;
             }
 

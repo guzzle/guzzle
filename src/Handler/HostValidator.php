@@ -26,10 +26,11 @@ final class HostValidator
      *
      * A handler reparses the URI but sends the Host header as given. The URI
      * host must therefore be printable ASCII, free of percent escapes, a valid
-     * RFC 3986 host, and not numeric-looking parts followed by trailing dots.
-     * The string form of the URI must be free of control characters and name
-     * the scheme, host, and port that its components report. Every Host header
-     * value must be printable ASCII.
+     * RFC 3986 host other than an IPvFuture literal, and not numeric-looking
+     * parts followed by trailing dots. The string form of the URI must be free
+     * of control characters and name the scheme, host, and port that its
+     * components report. There must be at most one Host header value, and it
+     * must be printable ASCII.
      *
      * @throws RequestException
      */
@@ -42,7 +43,20 @@ final class HostValidator
         self::assertUriHost($uri->getHost(), $request);
         self::assertUriString($uri, $request);
 
-        foreach ($request->getHeader('Host') as $value) {
+        // A handler sends the fields of getHeaders(), which can hold names that
+        // differ only in case.
+        $values = [];
+        foreach ($request->getHeaders() as $name => $list) {
+            if (Psr7\Utils::caselessEquals((string) $name, 'Host')) {
+                $values = \array_merge($values, $list);
+            }
+        }
+
+        if (\count($values) > 1) {
+            throw new RequestException('The request must not have more than one Host header value, because a handler sends either each of them or only the first, and an intermediary or an origin server can then read an authority that differs from the one the request names.', $request);
+        }
+
+        foreach ($values as $value) {
             self::assertPrintableAscii((string) $value, 'The request Host header "%s" must contain only printable ASCII characters, because an intermediary or an origin server can otherwise read it as an authority that differs from the one the request names. An internationalized host name has an A-label form that this rule accepts.', $request);
         }
     }
@@ -68,6 +82,12 @@ final class HostValidator
         // rejects invalid third-party UriInterface values.
         if (!Psr7\Rfc3986::isValidHost($host)) {
             throw new RequestException(\sprintf('The request URI host "%s" must be a valid RFC 3986 host, because a handler reparses the URI and can then connect to a host that differs from the one the request names.', self::escape($host)), $request);
+        }
+
+        // No IPvFuture version is defined, and PHP's stream transport resolves
+        // the text between the brackets as a name.
+        if (\str_starts_with($host, '[') && !\filter_var(\substr($host, 1, -1), \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6)) {
+            throw new RequestException(\sprintf('The request URI host "%s" must not be an IPvFuture literal, because a handler can resolve the text between its brackets as a name and then connect to a host that differs from the one the request names.', self::escape($host)), $request);
         }
 
         // libcurl 8.21.0 drops a trailing dot from inet_aton-style numeric
