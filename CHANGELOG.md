@@ -35,6 +35,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Raise the minimum libcurl version to 7.52.1
 - Reject promises instead of throwing from the built-in handlers
 - Stop offering an `\Error` or an invalid option to retry deciders
+- Stop wrapping an `\Error` from a callback, stream, or factory
 
 ### Removed
 

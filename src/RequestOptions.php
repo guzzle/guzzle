@@ -333,8 +333,8 @@ final class RequestOptions
      * respectively. Built-in handlers do not invoke it for interim
      * informational responses such as 100 Continue or 103 Early Hints, or for
      * the 101 that answers libcurl's own upgrade of an HTTP/2 request over
-     * http://. If it throws, the request promise is rejected with a
-     * GuzzleHttp\Exception\ResponseException (a RequestException subtype)
+     * http://. If it throws an exception, the request promise is rejected with
+     * a GuzzleHttp\Exception\ResponseException (a RequestException subtype)
      * wrapping the thrown exception. When this callback is supplied via
      * GuzzleHttp\Pool's "options" configuration, the pool appends the request's
      * iterable key as a third argument.
@@ -368,8 +368,8 @@ final class RequestOptions
      * field values, the response, and the request. The array is empty when the
      * response carried no trailer fields, and trailer field names are
      * lowercased and grouped case-insensitively while values keep their wire
-     * order. The callable is never invoked for failed transfers. If it throws,
-     * the request promise is rejected with a
+     * order. The callable is never invoked for failed transfers. If it throws
+     * an exception, the request promise is rejected with a
      * GuzzleHttp\Exception\ResponseException (a RequestException subtype)
      * wrapping the thrown exception. Only the built-in cURL handlers invoke
      * on_trailers; the built-in stream handler rejects the option because it

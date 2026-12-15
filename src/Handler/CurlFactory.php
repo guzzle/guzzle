@@ -1204,16 +1204,19 @@ final class CurlFactory implements CurlFactoryInterface
             try {
                 $onTrailers(self::headersFromTrailerLines($easy->trailers), $response, $easy->request);
             } catch (\Throwable $e) {
-                $reason = new ResponseException(
-                    'An error was encountered during the on_trailers event',
-                    $easy->request,
-                    $response,
-                    $e
-                );
+                $reason = match (true) {
+                    $e instanceof \Error => $e,
+                    default => new ResponseException(
+                        'An error was encountered during the on_trailers event',
+                        $easy->request,
+                        $response,
+                        $e
+                    ),
+                };
 
                 if ($onStats !== null && $stats !== null) {
-                    // Report the ResponseException rather than errno 0 to match
-                    // the response finalization stats above.
+                    // Report the failure rather than errno 0 to match the
+                    // response finalization stats above.
                     $onStats(new TransferStats(
                         $easy->request,
                         $response,
@@ -1483,12 +1486,15 @@ final class CurlFactory implements CurlFactoryInterface
         if ($easy->createResponseException) {
             /** @var PromiseInterface<ResponseInterface, mixed> */
             return P\Create::rejectionFor(
-                new RequestException(
-                    'An error was encountered while creating the response',
-                    $easy->request,
-                    0,
-                    $easy->createResponseException
-                )
+                match (true) {
+                    $easy->createResponseException instanceof \Error => $easy->createResponseException,
+                    default => new RequestException(
+                        'An error was encountered while creating the response',
+                        $easy->request,
+                        0,
+                        $easy->createResponseException
+                    ),
+                }
             );
         }
 
@@ -1497,8 +1503,6 @@ final class CurlFactory implements CurlFactoryInterface
             return P\Create::rejectionFor($easy->responseHeaderException);
         }
 
-        // If an exception was encountered during the onHeaders event, then
-        // return a rejected promise that wraps that exception.
         if ($easy->onHeadersException) {
             return self::createRequestOrResponseRejection(
                 $easy,
@@ -1642,6 +1646,11 @@ final class CurlFactory implements CurlFactoryInterface
         #[\SensitiveParameter]
         ?\Throwable $previous = null
     ): PromiseInterface {
+        if ($previous instanceof \Error) {
+            /** @var PromiseInterface<ResponseInterface, mixed> */
+            return P\Create::rejectionFor($previous);
+        }
+
         if ($easy->response !== null) {
             /** @var PromiseInterface<ResponseInterface, mixed> */
             return P\Create::rejectionFor(

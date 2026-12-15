@@ -652,7 +652,7 @@ final class StreamHandler
                     $response = $response->withBody($streamFactory->createStream(''));
                 }
 
-                $reason = new ResponseException('An error was encountered during the on_headers event', $request, $response, $e);
+                $reason = $e instanceof \Error ? $e : new ResponseException('An error was encountered during the on_headers event', $request, $response, $e);
                 $this->invokeStats($options, $request, $startTime, $response, $reason);
 
                 /** @var PromiseInterface<ResponseInterface, mixed> */
@@ -709,12 +709,15 @@ final class StreamHandler
         #[\SensitiveParameter]
         \Throwable $previous
     ): PromiseInterface {
-        $reason = new RequestException(
-            'An error was encountered while creating the response',
-            $request,
-            0,
-            $previous
-        );
+        $reason = match (true) {
+            $previous instanceof \Error => $previous,
+            default => new RequestException(
+                'An error was encountered while creating the response',
+                $request,
+                0,
+                $previous
+            ),
+        };
 
         $this->invokeStats($options, $request, $startTime, null, $reason);
 

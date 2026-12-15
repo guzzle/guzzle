@@ -271,6 +271,12 @@ what `on_stats` throws after a request that succeeded, such as the
 sends the succeeded request again. The retry middleware does not ask its decider
 about an `\Error` or a `GuzzleHttp\Exception\InvalidArgumentException`.
 
+An `\Error` from an `on_headers`, `on_trailers`, or `progress` callback, a
+`sink`, a request body, or a `response_factory` is now the rejection reason
+itself; Guzzle 8 wrapped most of these in a `RequestException`. Accept any
+`\Throwable` in a rejection callback: one typed to `\Exception` or to a Guzzle
+exception now fails with a `\TypeError`, which also stops a `Pool`.
+
 The stream handler no longer invokes `on_stats` for a request that fails before
 its transfer starts, such as one with an unsupported URI scheme.
 
