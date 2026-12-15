@@ -23,6 +23,8 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Keep `Content-Encoding` and `Content-Length` on HEAD, 204, and 304 responses
 - Reject IPvFuture literals as request URI and `proxy` URL hosts
 - Reject requests with more than one `Host` header value
+- Reject control characters in request header values
+- Reject conflicting case-variant request framing headers
 
 ### Removed
 

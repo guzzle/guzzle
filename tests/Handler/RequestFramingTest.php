@@ -17,6 +17,7 @@ class RequestFramingTest extends TestCase
     public static function acceptedFramingProvider(): iterable
     {
         yield 'known GET body' => ['GET', [], '1.1', '3'];
+        yield 'numeric header name' => ['PUT', ['0' => 'zero'], '1.1', '3'];
         yield 'equivalent content lengths' => [
             'PUT',
             ['Content-Length' => ['0003', '3']],
@@ -126,6 +127,68 @@ class RequestFramingTest extends TestCase
             self::assertEquals($request, $e->getRequest());
             self::assertStringContainsString($message, $e->getMessage());
         }
+    }
+
+    public static function caseVariantFramingHeaderProvider(): iterable
+    {
+        yield 'transfer encoding beside transfer encoding' => [
+            ['Transfer-Encoding' => 'chunked'],
+            ['transfer-encoding' => ['chunked']],
+            'Conflicting case-variant Transfer-Encoding request header',
+        ];
+        yield 'transfer encoding beside content length' => [
+            ['Content-Length' => '3'],
+            ['TRANSFER-ENCODING' => ['chunked']],
+            'Conflicting case-variant Transfer-Encoding request header',
+        ];
+        yield 'another content length' => [
+            ['Content-Length' => '3'],
+            ['CONTENT-LENGTH' => ['2']],
+            'Conflicting case-variant Content-Length request header',
+        ];
+        yield 'same content length written differently' => [
+            ['Content-Length' => '3'],
+            ['content-length' => ['03']],
+            'Conflicting case-variant Content-Length request header',
+        ];
+        yield 'same content length twice' => [
+            ['Content-Length' => '3'],
+            ['content-length' => ['3', '3']],
+            'Conflicting case-variant Content-Length request header',
+        ];
+        yield 'empty content length alone' => [
+            [],
+            ['content-length' => ['']],
+            'Conflicting case-variant Content-Length request header',
+        ];
+    }
+
+    /**
+     * @dataProvider caseVariantFramingHeaderProvider
+     *
+     * @param array<string, string>   $headers
+     * @param array<string, string[]> $kept
+     */
+    public function testRejectsConflictingCaseVariantFramingHeaders(array $headers, array $kept, string $message): void
+    {
+        $request = self::requestKeepingHeaders($headers, $kept);
+
+        foreach ([true, false] as $sendBody) {
+            try {
+                RequestFraming::analyze($request, $sendBody);
+                self::fail('Expected RequestException');
+            } catch (RequestException $e) {
+                self::assertSame($message, $e->getMessage());
+            }
+        }
+    }
+
+    public function testAcceptsCaseVariantContentLengthWithSelectedLength(): void
+    {
+        $framing = RequestFraming::analyze(self::requestKeepingHeaders(['Content-Length' => '3'], ['content-length' => ['3']]));
+
+        self::assertSame(3, $framing->contentLength);
+        self::assertSame(['Host' => ['example.com'], 'Content-Length' => ['3'], 'content-length' => ['3']], $framing->request->getHeaders());
     }
 
     public function testRejectsUnknownSizeHttp10BodyWithoutContentLength(): void
@@ -432,6 +495,30 @@ class RequestFramingTest extends TestCase
         ));
 
         self::assertSame('', $framing->materialize());
+    }
+
+    /**
+     * @param array<string, string>   $headers
+     * @param array<string, string[]> $kept
+     */
+    private static function requestKeepingHeaders(array $headers, array $kept): Psr7\Request
+    {
+        return new class($headers, $kept) extends Psr7\Request {
+            /** @var array<string, string[]> */
+            private $kept;
+
+            public function __construct(array $headers, array $kept)
+            {
+                parent::__construct('PUT', 'https://example.com', $headers, 'abc');
+
+                $this->kept = $kept;
+            }
+
+            public function getHeaders(): array
+            {
+                return parent::getHeaders() + $this->kept;
+            }
+        };
     }
 
     public function testCannotBeSerialized(): void

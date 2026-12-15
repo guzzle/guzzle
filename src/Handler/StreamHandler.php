@@ -1704,6 +1704,10 @@ final class StreamHandler
                     throw new RequestException('Request header names must be valid HTTP tokens.', $request);
                 }
 
+                if (1 !== \preg_match('/^[\x09\x20-\x7E\x80-\xFF]*$/D', $val)) {
+                    throw new RequestException('Request header values must not contain a control character other than a tab.', $request);
+                }
+
                 $headers .= "$name: $val\r\n";
             }
         }

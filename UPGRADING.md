@@ -156,6 +156,17 @@ rejected promise, and `send()` and `sendRequest()` throw it. Where Guzzle PSR-7
 3.x rejected the URI as well, Guzzle 8 threw its `\InvalidArgumentException`
 from all three, which also stopped a `Pool`; it is now the previous exception.
 
+#### Request Headers From Other PSR-7 Implementations
+
+The built-in cURL and stream handlers now reject a request from another PSR-7
+implementation whose header value contains a control character other than a tab,
+or which keeps a `Transfer-Encoding` header, or a `Content-Length` header with
+another value, under a name that differs only in case from the header Guzzle
+manages. Each fails with a `GuzzleHttp\Exception\RequestException` before
+anything is sent. Guzzle 8 sent the control characters other than carriage
+return, line feed and NUL and, on most paths, the extra header. Requests built
+with Guzzle PSR-7 are not affected.
+
 #### Sink Contents After Redirects
 
 While `allow_redirects` is enabled, the built-in handlers now keep the body of a

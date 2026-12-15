@@ -723,6 +723,49 @@ class CurlFactoryTest extends TestCase
     }
 
     /**
+     * @dataProvider headerValueWithControlCharacterProvider
+     */
+    public function testRejectsAHeaderValueWithAControlCharacterFromACustomRequest(string $value): void
+    {
+        $factory = new CurlFactory(3);
+
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessage('Request header values must not contain a control character other than a tab.');
+
+        $factory->create(self::requestWithUnvalidatedHeader('X-Foo', $value), []);
+    }
+
+    public static function headerValueWithControlCharacterProvider(): iterable
+    {
+        yield 'start of heading at the start' => ["\x01bar"];
+        yield 'backspace' => ["bar\x08baz"];
+        yield 'vertical tab alone' => ["\x0B"];
+        yield 'form feed' => ["bar\x0Cbaz"];
+        yield 'shift out' => ["bar\x0Ebaz"];
+        yield 'unit separator' => ["bar\x1Fbaz"];
+        yield 'delete at the end' => ["bar\x7F"];
+    }
+
+    public function testSendsAHeaderValueWithEveryAllowedCharacterFromACustomRequest(): void
+    {
+        $factory = new CurlFactory(3);
+        $value = "bar\t".\implode('', \array_map('chr', \array_merge(\range(0x20, 0x7E), \range(0x80, 0xFF))));
+
+        $factory->create(self::requestWithUnvalidatedHeader('X-Foo', $value), []);
+
+        self::assertContains('X-Foo: '.$value, $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
+    }
+
+    public function testSendsAnEmptyHeaderValueFromACustomRequest(): void
+    {
+        $factory = new CurlFactory(3);
+
+        $factory->create(self::requestWithUnvalidatedHeader('X-Foo', ''), []);
+
+        self::assertContains('X-Foo;', $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
+    }
+
+    /**
      * @dataProvider headerFieldWithLineBreakProvider
      */
     public function testRejectsAHeaderFieldWithALineBreakFromACustomRequestAsACurlHeaderEntry(string $name, string $value): void
@@ -739,6 +782,7 @@ class CurlFactoryTest extends TestCase
     {
         yield 'name with crlf' => ["X-Foo\r\nX-Injected", 'bar'];
         yield 'invalid name and value with crlf' => ['X-Other: value; X-Rest', "bar\r\nX-Injected: value"];
+        yield 'value with line feed and vertical tab' => ['X-Foo', "bar\n\x0Bbaz"];
     }
 
     public function testAppliesConfiguredCurlShareHandle(): void
@@ -3332,6 +3376,54 @@ class CurlFactoryTest extends TestCase
             $request,
             ['proxy' => 'http://proxy.example.com:8080']
         );
+    }
+
+    /**
+     * @dataProvider managedProxyAuthorizationValueWithNulOrControlCharacterProvider
+     */
+    public function testRejectsManagedProxyAuthorizationValueWithNulOrControlCharacterFromCustomRequest(string $value, string $message): void
+    {
+        $factory = new CurlFactory(3);
+
+        try {
+            $factory->create(self::requestWithUnvalidatedProxyAuthorization($value), []);
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            // The value is a credential, so the message must not repeat it.
+            self::assertSame($message, $e->getMessage());
+        }
+    }
+
+    public static function managedProxyAuthorizationValueWithNulOrControlCharacterProvider(): iterable
+    {
+        $nul = 'Request header fields must not contain a NUL byte.';
+        $controlCharacter = 'Request header values must not contain a control character other than a tab.';
+
+        yield 'nul' => ["Basic dXNlcjpw\0YXNz", $nul];
+        yield 'nul and line feed' => ["Basic dXNlcjpw\0\nYXNz", $nul];
+        yield 'start of heading at the start' => ["\x01Basic dXNlcjpwYXNz", $controlCharacter];
+        yield 'backspace' => ["Basic dXNlcjpw\x08YXNz", $controlCharacter];
+        yield 'vertical tab alone' => ["\x0B", $controlCharacter];
+        yield 'form feed' => ["Basic dXNlcjpw\x0CYXNz", $controlCharacter];
+        yield 'shift out' => ["Basic dXNlcjpw\x0EYXNz", $controlCharacter];
+        yield 'unit separator' => ["Basic dXNlcjpw\x1FYXNz", $controlCharacter];
+        yield 'delete at the end' => ["Basic dXNlcjpwYXNz\x7F", $controlCharacter];
+    }
+
+    public function testKeepsManagedProxyAuthorizationValueWithEveryAllowedCharacterFromCustomRequest(): void
+    {
+        self::requireProxyHeaderSeparationConstants();
+        $proxyHeaderOption = self::proxyHeaderOption();
+        $value = "Basic\t".\implode('', \array_map('chr', \array_merge(\range(0x20, 0x7E), \range(0x80, 0xFF))));
+
+        self::createRequestOnFactory(
+            new CurlFactory(3),
+            '7.37.0',
+            self::requestWithUnvalidatedProxyAuthorization($value),
+            []
+        );
+
+        self::assertSame(['Proxy-Authorization: '.$value], $_SERVER['_curl'][$proxyHeaderOption]);
     }
 
     public function testRejectsRawCurlSocksProxyTypeWithProxyUrl(): void
@@ -6340,13 +6432,13 @@ class CurlFactoryTest extends TestCase
         $request = new class('PUT', Server::$url, ['Content-Length' => '3'], 'foo') extends Psr7\Request {
             public function getHeaders(): array
             {
-                return parent::getHeaders() + ['CONTENT-LENGTH' => ['1']];
+                return parent::getHeaders() + ['CONTENT-LENGTH' => ['3']];
             }
         };
 
         $factory->create($request, []);
 
-        self::assertNotContains('CONTENT-LENGTH: 1', $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
+        self::assertNotContains('CONTENT-LENGTH: 3', $_SERVER['_curl'][\CURLOPT_HTTPHEADER]);
     }
 
     public function testSendsPostWithNoBodyOrDefaultContentType(): void
@@ -12573,6 +12665,30 @@ class CurlFactoryTest extends TestCase
             public function getHeaders(): array
             {
                 return parent::getHeaders() + $this->unvalidatedHeaders;
+            }
+        };
+    }
+
+    private static function requestWithUnvalidatedProxyAuthorization(string $value): RequestInterface
+    {
+        return new class($value) extends Psr7\Request {
+            /** @var string */
+            private $unvalidatedProxyAuthorization;
+
+            public function __construct(string $value)
+            {
+                parent::__construct('GET', Server::$url);
+
+                $this->unvalidatedProxyAuthorization = $value;
+            }
+
+            public function getHeader($header): array
+            {
+                if ($header === 'Proxy-Authorization') {
+                    return [$this->unvalidatedProxyAuthorization];
+                }
+
+                return parent::getHeader($header);
             }
         };
     }

@@ -2166,6 +2166,16 @@ final class CurlFactory implements CurlFactoryInterface
         $headers = [];
 
         foreach ($request->getHeader('Proxy-Authorization') as $value) {
+            $value = (string) $value;
+            if (\strpos($value, "\0") !== false) {
+                throw new RequestException('Request header fields must not contain a NUL byte.', $request);
+            }
+
+            // A value with a line break keeps the exception normalizeCurlHeaderOptions() throws.
+            if (\strpbrk($value, "\r\n") === false && 1 !== \preg_match('/^[\x09\x20-\x7E\x80-\xFF]*$/D', $value)) {
+                throw new RequestException('Request header values must not contain a control character other than a tab.', $request);
+            }
+
             $headers[] = $value === ''
                 ? 'Proxy-Authorization;'
                 : 'Proxy-Authorization: '.$value;
@@ -2773,6 +2783,10 @@ final class CurlFactory implements CurlFactoryInterface
                 // A field with a line break keeps the exception normalizeCurlHeaderOptions() throws.
                 if (\strpbrk("$name$value", "\r\n") === false && 1 !== \preg_match('/^[a-zA-Z0-9\'`#$%&*+.^_|~!-]+$/D', (string) $name)) {
                     throw new RequestException('Request header names must be valid HTTP tokens.', $easy->request);
+                }
+
+                if (\strpbrk("$name$value", "\r\n") === false && 1 !== \preg_match('/^[\x09\x20-\x7E\x80-\xFF]*$/D', $value)) {
+                    throw new RequestException('Request header values must not contain a control character other than a tab.', $easy->request);
                 }
 
                 if ($value === '') {

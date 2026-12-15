@@ -332,6 +332,66 @@ class StreamHandlerTest extends TestCase
     }
 
     /**
+     * @dataProvider headerValueWithControlCharacterProvider
+     */
+    public function testDoesNotTransferAHeaderValueWithAControlCharacterFromACustomRequest(string $value): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+
+        $handler = new StreamHandler();
+        $request = self::requestWithUnvalidatedHeader('X-Foo', $value);
+
+        try {
+            $handler($request, [])->wait();
+            self::fail('An exception was not thrown');
+        } catch (RequestException $e) {
+            self::assertSame('Request header values must not contain a control character other than a tab.', $e->getMessage());
+            self::assertSame($request, $e->getRequest());
+        }
+
+        self::assertSame([], Server::received());
+    }
+
+    public static function headerValueWithControlCharacterProvider(): iterable
+    {
+        yield 'start of heading at the start' => ["\x01bar"];
+        yield 'backspace' => ["bar\x08baz"];
+        yield 'vertical tab alone' => ["\x0B"];
+        yield 'form feed' => ["bar\x0Cbaz"];
+        yield 'shift out' => ["bar\x0Ebaz"];
+        yield 'unit separator' => ["bar\x1Fbaz"];
+        yield 'delete at the end' => ["bar\x7F"];
+    }
+
+    public function testSendsAHeaderValueWithEveryAllowedCharacterFromACustomRequest(): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+
+        $handler = new StreamHandler();
+        $value = "bar\t".\implode('', \array_map('chr', \array_merge(\range(0x20, 0x7E), \range(0x80, 0xFF))));
+
+        $response = $handler(self::requestWithUnvalidatedHeader('X-Foo', $value), ['stream' => true])->wait();
+        $opts = \stream_context_get_options($response->getBody()->detach());
+
+        self::assertStringContainsString("X-Foo: $value\r\n", $opts['http']['header']);
+    }
+
+    public function testSendsAnEmptyHeaderValueFromACustomRequest(): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+
+        $handler = new StreamHandler();
+
+        $response = $handler(self::requestWithUnvalidatedHeader('X-Foo', ''), ['stream' => true])->wait();
+        $opts = \stream_context_get_options($response->getBody()->detach());
+
+        self::assertStringContainsString("X-Foo: \r\n", $opts['http']['header']);
+    }
+
+    /**
      * @dataProvider forceIpResolveIpLiteralProvider
      */
     public function testResolveAddressesDoesNotResolveIpLiterals(string $host, string $forceIpResolve): void

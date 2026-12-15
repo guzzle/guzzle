@@ -72,7 +72,7 @@ final class RequestFraming
         }
 
         if (!$sendBody) {
-            return new self($request->withoutHeader('Transfer-Encoding'), null, $contentLength);
+            return new self(self::withSelectedFraming($request, $contentLength), null, $contentLength);
         }
 
         $transferEncoding = $request->getHeader('Transfer-Encoding');
@@ -110,7 +110,37 @@ final class RequestFraming
             $request = $request->withHeader('Content-Length', (string) $bodySize);
         }
 
-        return new self($request->withoutHeader('Transfer-Encoding'), $bodySize, $contentLength);
+        return new self(self::withSelectedFraming($request, $contentLength), $bodySize, $contentLength);
+    }
+
+    /**
+     * Removes Transfer-Encoding and rejects any conflicting framing header
+     * left: a request can keep header names that differ only in case apart, and
+     * a handler sends every one of them.
+     *
+     * @throws RequestException when a Transfer-Encoding header is left or a
+     *                          Content-Length header differs from the selected
+     *                          length
+     */
+    private static function withSelectedFraming(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        ?int $contentLength
+    ): RequestInterface {
+        $request = $request->withoutHeader('Transfer-Encoding');
+        $lengths = $contentLength === null ? [] : [(string) $contentLength];
+
+        foreach ($request->getHeaders() as $name => $values) {
+            if (Psr7\Utils::caselessEquals((string) $name, 'Transfer-Encoding')) {
+                throw new RequestException('Conflicting case-variant Transfer-Encoding request header', $request);
+            }
+
+            if (Psr7\Utils::caselessEquals((string) $name, 'Content-Length') && $values !== $lengths) {
+                throw new RequestException('Conflicting case-variant Content-Length request header', $request);
+            }
+        }
+
+        return $request;
     }
 
     /**
