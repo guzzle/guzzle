@@ -5,6 +5,10 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 ## 9.0.0 - Upcoming
 
+### Added
+
+- Add `TlsException` for TLS failures that are certain to repeat
+
 ### Changed
 
 - Adjusted `guzzlehttp/promises` version constraint to `^4.0`
@@ -23,6 +27,10 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Keep `Content-Encoding` and `Content-Length` on HEAD, 204, and 304 responses
 - Reject IPvFuture literals as request URI and `proxy` URL hosts
 - Reject requests with more than one `Host` header value
+- Classify certificate verification failures as `TlsException`
+- Classify refused TLS handshakes as `TlsException`
+- Classify TLS files and cipher lists the TLS library refuses as `TlsException`
+- Classify an unsupported libcurl as `RequestException`, not `ConnectException`
 
 ### Removed
 

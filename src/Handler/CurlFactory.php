@@ -13,6 +13,7 @@ use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Exception\ResponseTimeoutException;
 use GuzzleHttp\Exception\ResponseTransferException;
+use GuzzleHttp\Exception\TlsException;
 use GuzzleHttp\Multiplexing;
 use GuzzleHttp\NonSerializableTrait;
 use GuzzleHttp\Promise as P;
@@ -69,15 +70,30 @@ final class CurlFactory implements CurlFactoryInterface
         6 => true,   // CURLE_COULDNT_RESOLVE_HOST
         7 => true,   // CURLE_COULDNT_CONNECT
         35 => true,  // CURLE_SSL_CONNECT_ERROR
-        51 => true,  // CURLE_PEER_FAILED_VERIFICATION before libcurl 7.62.0
-        60 => true,  // CURLE_SSL_CACERT / modern CURLE_PEER_FAILED_VERIFICATION
-        83 => true,  // CURLE_SSL_ISSUER_ERROR
-        90 => true,  // CURLE_SSL_PINNEDPUBKEYNOTMATCH
         91 => true,  // CURLE_SSL_INVALIDCERTSTATUS
         96 => true,  // CURLE_QUIC_CONNECT_ERROR
         97 => true,  // CURLE_PROXY
-        98 => true,  // CURLE_SSL_CLIENTCERT
         101 => true, // CURLE_ECH_REQUIRED
+    ];
+
+    // TLS setup that the TLS library refuses.
+    private const CURL_TLS_SETUP_ERRORS = [
+        53 => true, // CURLE_SSL_ENGINE_NOTFOUND
+        54 => true, // CURLE_SSL_ENGINE_SETFAILED
+        58 => true, // CURLE_SSL_CERTPROBLEM
+        59 => true, // CURLE_SSL_CIPHER
+        66 => true, // CURLE_SSL_ENGINE_INITFAILED
+        77 => true, // CURLE_SSL_CACERT_BADFILE
+        82 => true, // CURLE_SSL_CRL_BADFILE
+    ];
+
+    // A peer that fails verification or demands a client certificate.
+    private const CURL_TLS_PEER_ERRORS = [
+        51 => true, // CURLE_PEER_FAILED_VERIFICATION before libcurl 7.62.0
+        60 => true, // CURLE_SSL_CACERT / modern CURLE_PEER_FAILED_VERIFICATION
+        83 => true, // CURLE_SSL_ISSUER_ERROR
+        90 => true, // CURLE_SSL_PINNEDPUBKEYNOTMATCH
+        98 => true, // CURLE_SSL_CLIENTCERT
     ];
 
     private const CURL_NETWORK_ERRORS = [
@@ -1601,6 +1617,8 @@ final class CurlFactory implements CurlFactoryInterface
             $error = self::isResponseTransferError($easy->errno)
                 ? new ResponseTransferException($message, $easy->request, $easy->response, $previous)
                 : new ResponseException($message, $easy->request, $easy->response, $previous);
+        } elseif (self::isTlsError($easy->errno, $ctx['error'] ?? '')) {
+            $error = new TlsException($message, $easy->request, 0, $previous);
         } elseif (self::isConnectionError($easy->errno)) {
             $error = new ConnectException($message, $easy->request, $previous);
         } elseif (self::isNetworkError($easy->errno) || ($easy->errno === 0 && $easy->responseBodyBytes === 0 && ($ctx['header_size'] ?? 0) > 0)) {
@@ -1643,6 +1661,19 @@ final class CurlFactory implements CurlFactoryInterface
         return isset(self::CURL_CONNECTION_ERRORS[$errno]);
     }
 
+    private static function isTlsError(int $errno, string $error): bool
+    {
+        if (isset(self::CURL_TLS_SETUP_ERRORS[$errno]) || isset(self::CURL_TLS_PEER_ERRORS[$errno])) {
+            return true;
+        }
+
+        // Before OpenSSL's line libcurl 8.11.0 and newer say "TLS connect
+        // error", and 7.87.0 to 8.10 name the library and its version.
+        return $errno === \CURLE_SSL_CONNECT_ERROR
+            && \preg_match('/^(?:TLS connect error: |[^ ]+: )?(error:.+)/', $error, $matches) === 1
+            && OpenSslError::isRepeating($matches[1]);
+    }
+
     private static function isNetworkError(int $errno): bool
     {
         return isset(self::CURL_NETWORK_ERRORS[$errno]);
@@ -1652,6 +1683,7 @@ final class CurlFactory implements CurlFactoryInterface
     {
         return self::isConnectionError($errno)
             || self::isNetworkError($errno)
+            || isset(self::CURL_TLS_PEER_ERRORS[$errno])
             || isset(self::CURL_RESPONSE_TRANSFER_ERRORS[$errno]);
     }
 

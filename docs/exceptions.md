@@ -17,13 +17,14 @@ every Guzzle transfer failure.
     │   │   └── ConnectTimeoutException
     │   └── NetworkTimeoutException
     └── RequestException (implements RequestExceptionInterface)
-        └── ResponseException
-            ├── BadResponseException
-            │   ├── ClientException
-            │   └── ServerException
-            ├── ResponseTransferException
-            │   └── ResponseTimeoutException
-            └── TooManyRedirectsException
+        ├── ResponseException
+        │   ├── BadResponseException
+        │   │   ├── ClientException
+        │   │   └── ServerException
+        │   ├── ResponseTransferException
+        │   │   └── ResponseTimeoutException
+        │   └── TooManyRedirectsException
+        └── TlsException
 ```
 
 If a network problem prevents Guzzle from receiving a response, it throws
@@ -31,6 +32,19 @@ If a network problem prevents Guzzle from receiving a response, it throws
 or moving bytes over the network. When the handler can determine a more specific
 failure, Guzzle uses a more specific subtype such as `ConnectException`,
 `ConnectTimeoutException`, or `NetworkTimeoutException`.
+
+Whether a retry can help separates `ConnectException` from `TlsException`:
+
+| Failure | Class | Retry? |
+| --- | --- | --- |
+| A name that does not resolve, a refused or unreachable address, a TLS handshake that is cut | `ConnectException` | It may help, or the handler cannot tell |
+| A certificate, key, CA file or cipher list that the TLS library refuses, a server certificate that fails verification, a TLS handshake that either side rejects | `TlsException` | No, until the configuration or that server changes |
+| A rejected TLS handshake that the handler cannot recognize, as with libcurl built on a TLS library outside the OpenSSL family, or a cipher list that the TLS library refuses in the stream handler unless PHP reports it | `ConnectException` | It may not help |
+
+A `TlsException` about the server's certificate or handshake reports only the
+server that answered; behind a load balancer whose members differ, another
+attempt can reach a different server. A TLS failure after the handshake, as when
+a TLS 1.3 server demands a client certificate, is a `NetworkException`.
 
 If Guzzle has parsed response headers into a response object, later failures use
 `ResponseException`. This is the only branch that exposes `getResponse()`.
@@ -52,10 +66,11 @@ All `TransferException` instances expose `getRequest()`. If a non-network
 request failure occurs before Guzzle has a response object, it throws
 `RequestException`. This includes invalid or handler-unsupported HTTP protocol
 versions, malformed response data that cannot be parsed into a PSR-7 response,
-and no-response transfers aborted by application code. `RequestException` does
-not expose `getResponse()`. When handling these cases separately, catch
-no-response transport failures first, response-aware failures second, and other
-request failures last.
+no-response transfers aborted by application code, and, as `TlsException`,
+connections that TLS refuses. `RequestException` does not expose
+`getResponse()`. When handling these cases separately, catch no-response
+transport failures first, response-aware failures second, and other request
+failures last.
 
 ```php
 use GuzzleHttp\Exception\NetworkException;

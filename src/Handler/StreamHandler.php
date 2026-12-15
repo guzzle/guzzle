@@ -13,6 +13,7 @@ use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Exception\ResponseTimeoutException;
 use GuzzleHttp\Exception\ResponseTransferException;
+use GuzzleHttp\Exception\TlsException;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\HostIdentity;
 use GuzzleHttp\Multiplexing;
@@ -86,6 +87,22 @@ final class StreamHandler
         'SSL: Handshake timed out',
         'did not properly respond after a period of time',
     ];
+
+    // PHP's words, with "Failed to enable crypto", for a TLS file the library
+    // refuses and for a peer that fails verification.
+    private const TLS_ERRORS = [
+        'Unable to set local cert chain file',
+        'Unable to set private key file',
+        'failed loading cafile stream',
+        'no valid certs found cafile stream',
+        'peer certificate',
+        'Could not verify peer',
+        'peer_fingerprint ',
+    ];
+
+    // PHP's frame for OpenSSL's error lines, its line break as the message
+    // escapes it.
+    private const OPENSSL_ERRORS_FRAME = 'OpenSSL Error messages:\x0A';
 
     private const NETWORK_ERRORS = [
         'HTTP request failed!',
@@ -313,6 +330,30 @@ final class StreamHandler
         return false;
     }
 
+    private static function isTlsError(string $message): bool
+    {
+        // Only PHP's messages are read, not the file path that follows each.
+        $warnings = '';
+        foreach (\explode('[message] ', $message) as $warning) {
+            $warnings .= (string) \strstr($warning, '; [file] ', true);
+        }
+
+        // An alert that arrives after the handshake fails the request instead.
+        if (!Psr7\Utils::caselessContains($warnings, 'Failed to enable crypto')) {
+            return false;
+        }
+
+        foreach (self::TLS_ERRORS as $tlsError) {
+            if (Psr7\Utils::caselessContains($warnings, $tlsError)) {
+                return true;
+            }
+        }
+
+        $line = \strstr($warnings, self::OPENSSL_ERRORS_FRAME);
+
+        return $line !== false && OpenSslError::isRepeating(\substr($line, \strlen(self::OPENSSL_ERRORS_FRAME)));
+    }
+
     private static function isConnectionError(string $message): bool
     {
         foreach (self::CONNECTION_ERRORS as $connectionError) {
@@ -388,6 +429,10 @@ final class StreamHandler
 
         if (self::isConnectTimeoutError($message)) {
             return new ConnectTimeoutException($message, $request, $previous);
+        }
+
+        if (self::isTlsError($message)) {
+            return new TlsException($message, $request, 0, $previous);
         }
 
         if (self::hasStreamErrorCode($streamErrorCodes, self::STRUCTURED_CONNECTION_ERROR_CODES) || self::isConnectionError($message)) {

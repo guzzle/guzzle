@@ -15,6 +15,7 @@ use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Exception\ResponseTimeoutException;
 use GuzzleHttp\Exception\ResponseTransferException;
+use GuzzleHttp\Exception\TlsException;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Handler;
 use GuzzleHttp\Handler\CurlFactory;
@@ -7434,14 +7435,9 @@ class CurlFactoryTest extends TestCase
         yield 'resolve host' => [6];
         yield 'connect' => [7];
         yield 'ssl connect' => [35];
-        yield 'old peer verification' => [51];
-        yield 'ssl cacert / peer verification' => [60];
-        yield 'ssl issuer' => [83];
-        yield 'ssl pinned public key mismatch' => [90];
         yield 'ssl invalid cert status' => [91];
         yield 'quic connect' => [96];
         yield 'proxy handshake' => [97];
-        yield 'ssl client cert' => [98];
         yield 'ech required' => [101];
     }
 
@@ -7469,6 +7465,92 @@ class CurlFactoryTest extends TestCase
         } catch (ConnectException $e) {
             self::assertSame($request, $e->getRequest());
         }
+    }
+
+    public static function curlTlsSetupErrorProvider(): iterable
+    {
+        yield 'ssl engine not found' => [53];
+        yield 'ssl engine set failed' => [54];
+        yield 'ssl cert problem' => [58];
+        yield 'ssl cipher' => [59];
+        yield 'ssl engine init failed' => [66];
+        yield 'ssl cacert bad file' => [77];
+        yield 'ssl crl bad file' => [82];
+    }
+
+    public static function curlTlsPeerErrorProvider(): iterable
+    {
+        yield 'old peer verification' => [51];
+        yield 'ssl cacert / peer verification' => [60];
+        yield 'ssl issuer' => [83];
+        yield 'ssl pinned public key mismatch' => [90];
+        yield 'ssl client cert' => [98];
+    }
+
+    public static function curlTlsErrorProvider(): iterable
+    {
+        yield from self::curlTlsSetupErrorProvider();
+        yield from self::curlTlsPeerErrorProvider();
+    }
+
+    /**
+     * @dataProvider curlTlsErrorProvider
+     */
+    public function testCreatesTlsExceptionForTlsErrors(int $errno): void
+    {
+        $factory = new CurlFactory(1);
+        $request = new Psr7\Request('GET', Server::$url);
+        $easy = $factory->create($request, []);
+        $easy->errno = $errno;
+        $response = CurlFactory::finish(
+            static function (): void {
+            },
+            $easy,
+            $factory
+        );
+
+        try {
+            $response->wait();
+            self::fail('Expected TlsException');
+        } catch (TlsException $e) {
+            self::assertSame($request, $e->getRequest());
+        }
+    }
+
+    /**
+     * @dataProvider curlSslConnectErrorProvider
+     */
+    public function testClassifiesSslConnectErrorsByOpenSslErrorLine(int $errno, string $error, string $expected): void
+    {
+        $factory = new CurlFactory(1);
+        $request = new Psr7\Request('GET', Server::$url);
+        $easy = $factory->create($request, []);
+        $easy->errno = $errno;
+        $easy->response = null;
+        $promise = $this->createCurlRejection($easy, ['errno' => $errno, 'error' => $error]);
+
+        try {
+            $promise->wait();
+            self::fail('Expected TransferException');
+        } catch (TransferException $e) {
+            self::assertSame($expected, \get_class($e));
+            self::assertSame($request, $e->getRequest());
+        }
+    }
+
+    public static function curlSslConnectErrorProvider(): iterable
+    {
+        // libcurl up to 7.86 quotes OpenSSL's line alone.
+        yield 'refused, libcurl 7.74.0 with OpenSSL 1.1.1' => [35, 'error:14094410:SSL routines:ssl3_read_bytes:sslv3 alert handshake failure', TlsException::class];
+        // libcurl 7.87.0 to 8.10 name the library and its version first.
+        yield 'refused, libcurl 8.5.0 with OpenSSL 3.0' => [35, 'OpenSSL/3.0.13: error:0A000410:SSL routines::sslv3 alert handshake failure', TlsException::class];
+        yield 'refused, BoringSSL without a version' => [35, 'BoringSSL: error:10000410:SSL routines:OPENSSL_internal:SSLV3_ALERT_HANDSHAKE_FAILURE', TlsException::class];
+        // libcurl 8.11.0 and newer say "TLS connect error" first.
+        yield 'refused, libcurl 8.14.1 with OpenSSL 3.5' => [35, 'TLS connect error: error:0A000410:SSL routines::ssl/tls alert handshake failure', TlsException::class];
+
+        yield 'unexpected eof, libcurl 8.14.1' => [35, 'TLS connect error: error:0A000126:SSL routines::unexpected eof while reading', ConnectException::class];
+        yield 'GnuTLS quoting the cipher list it was given' => [35, 'Error -50 setting GnuTLS priority: error:0A000410:SSL routines::x', ConnectException::class];
+        yield 'the line under another error number' => [7, 'error:0A000410:SSL routines::ssl/tls alert handshake failure', ConnectException::class];
     }
 
     public static function curlNetworkErrorWithoutResponseProvider(): iterable
@@ -7654,6 +7736,14 @@ class CurlFactoryTest extends TestCase
      * @dataProvider curlConnectionErrorProvider
      */
     public function testConnectionErrorsWithResponseCreateResponseTransferExceptions(int $errno): void
+    {
+        $this->assertCurlErrorWithResponseCreatesResponseTransferException($errno);
+    }
+
+    /**
+     * @dataProvider curlTlsPeerErrorProvider
+     */
+    public function testTlsPeerErrorsWithResponseCreateResponseTransferExceptions(int $errno): void
     {
         $this->assertCurlErrorWithResponseCreatesResponseTransferException($errno);
     }
@@ -8037,6 +8127,7 @@ class CurlFactoryTest extends TestCase
     public static function localCurlErrorWithResponseProvider(): iterable
     {
         yield 'file size exceeded' => [63];
+        yield from self::curlTlsSetupErrorProvider();
     }
 
     public function testCallbackAbortWithResponseStaysResponseException(): void

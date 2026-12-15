@@ -15,6 +15,7 @@ use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Exception\ResponseTimeoutException;
 use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Exception\ServerException;
+use GuzzleHttp\Exception\TlsException;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Handler\Clock;
 use GuzzleHttp\Handler\StreamHandler;
@@ -770,6 +771,41 @@ class StreamHandlerTest extends TestCase
         self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(): SSL: Handshake timed out'));
     }
 
+    public function testClassifiesStreamTlsErrors(): void
+    {
+        $file = '; [file] StreamHandler.php; [line] 1';
+        $failed = '[message] fopen(): Failed to enable crypto'.$file.'; [message] fopen(https://example.test/): Failed to open stream: operation failed'.$file;
+        $open = $file.'; '.$failed;
+        $openssl = 'Error creating resource: [message] fopen(): SSL operation failed with code 1. OpenSSL Error messages:\x0A';
+
+        // PHP's own words, the same from PHP 8.0 to 8.6 but for the quotes.
+        self::assertTrue($this->matchesStreamHandlerError('isTlsError', "Error creating resource: [message] fopen(): Unable to set local cert chain file `/tmp/cert.pem'; Check that your cafile/capath settings include details of your certificate and its issuer".$open));
+        self::assertTrue($this->matchesStreamHandlerError('isTlsError', "Error creating resource: [message] fopen(): Unable to set private key file `/tmp/key.pem'".$open));
+        self::assertTrue($this->matchesStreamHandlerError('isTlsError', "Error creating resource: [message] failed loading cafile stream: `/tmp/ca.pem'".$open));
+        self::assertTrue($this->matchesStreamHandlerError('isTlsError', "Error creating resource: [message] fopen(): no valid certs found cafile stream: '/tmp/ca.pem'".$open));
+        self::assertTrue($this->matchesStreamHandlerError('isTlsError', "Error creating resource: [message] fopen(): Peer certificate subjectAltName did not match expected name `other.test'".$open));
+        self::assertTrue($this->matchesStreamHandlerError('isTlsError', 'Error creating resource: [message] fopen(): Could not verify peer: code:18 self-signed certificate'.$open));
+        self::assertTrue($this->matchesStreamHandlerError('isTlsError', 'Error creating resource: [message] fopen(): peer_fingerprint match failure'.$open));
+        // PHP 8.6 says so for a fingerprint that is neither an md5 nor a sha1 hash.
+        self::assertTrue($this->matchesStreamHandlerError('isTlsError', "Error creating resource: [message] fopen(): peer_fingerprint length doesn't match a md5 or sha1 hash".$open));
+
+        // OpenSSL's line, as PHP frames it.
+        self::assertTrue($this->matchesStreamHandlerError('isTlsError', $openssl.'error:0A000410:SSL routines::ssl/tls alert handshake failure'.$open));
+
+        // An alert that does not say the offer was refused.
+        self::assertFalse($this->matchesStreamHandlerError('isTlsError', $openssl.'error:0A000438:SSL routines::tlsv1 alert internal error'.$open));
+        // A warning that does not fail the open may precede any failure.
+        self::assertFalse($this->matchesStreamHandlerError('isTlsError', 'Error creating resource: [message] fopen(): Private key does not match certificate!'.$file.'; [message] fopen(): SSL: Connection reset by peer'.$open));
+        // A path PHP quotes must not supply OpenSSL's line.
+        self::assertFalse($this->matchesStreamHandlerError('isTlsError', "Error creating resource: [message] fopen(): Unable to get real path of certificate file `/tmp/error:0A000410:SSL routines::x'".$open));
+        // Nor may the path of the handler's file, which follows each message: a
+        // cut handshake, then an alert that arrives after the handshake.
+        $path = '/srv/Failed to enable crypto/peer certificate/OpenSSL Error messages:\x0Aerror:0A000410:SSL routines::x/StreamHandler.php';
+        self::assertFalse($this->matchesStreamHandlerError('isTlsError', \str_replace('StreamHandler.php', $path, 'Error creating resource: '.$failed)));
+        $sent = $openssl.'error:0A00045C:SSL routines::tlsv13 alert certificate required'.$file.'; [message] fopen(https://example.test/): Failed to open stream: HTTP request failed!'.$file;
+        self::assertFalse($this->matchesStreamHandlerError('isTlsError', \str_replace('StreamHandler.php', $path, $sent)));
+    }
+
     public function testClassifiesStreamConnectionErrors(): void
     {
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'php_network_getaddresses: getaddrinfo for example.test failed'));
@@ -866,12 +902,26 @@ class StreamHandlerTest extends TestCase
         self::assertNotInstanceOf(NetworkTimeoutException::class, $e);
     }
 
-    public function testClassifiesStructuredStreamCertificatePolicyErrorAsConnectionError(): void
+    public function testClassifiesStructuredStreamCertificatePolicyErrorAsTlsError(): void
     {
         $e = $this->createStreamFailureException(
-            'Could not get peer certificate; Failed to enable crypto',
+            'Error creating resource: [message] fopen(): Could not get peer certificate; [file] StreamHandler.php; [line] 1; [message] fopen(): Failed to enable crypto; [file] StreamHandler.php; [line] 1',
             ['NetworkRecvFailed', 'ProtocolError']
         );
+
+        self::assertInstanceOf(TlsException::class, $e);
+    }
+
+    public function testTimeoutMessageTakesPrecedenceOverTlsError(): void
+    {
+        $e = $this->createStreamFailureException('Error creating resource: [message] fopen(): SSL: Handshake timed out; [file] StreamHandler.php; [line] 1; [message] fopen(): Could not get peer certificate; [file] StreamHandler.php; [line] 1; [message] fopen(): Failed to enable crypto; [file] StreamHandler.php; [line] 1', []);
+
+        self::assertInstanceOf(ConnectTimeoutException::class, $e);
+    }
+
+    public function testClassifiesCutTlsHandshakeAsConnectionError(): void
+    {
+        $e = $this->createStreamFailureException('Error creating resource: [message] fopen(): SSL: Connection reset by peer; [file] StreamHandler.php; [line] 1; [message] fopen(): Failed to enable crypto; [file] StreamHandler.php; [line] 1', []);
 
         self::assertInstanceOf(ConnectException::class, $e);
         self::assertNotInstanceOf(ConnectTimeoutException::class, $e);
@@ -4040,7 +4090,7 @@ class StreamHandlerTest extends TestCase
             self::assertSame('ok', (string) $response->getBody());
 
             // The certificate names 127.0.0.1 only.
-            $this->expectException(ConnectException::class);
+            $this->expectException(TlsException::class);
             $this->expectExceptionMessage("did not match expected CN=`localhost'");
 
             $handler(new Request('GET', 'http://example.com/'), [
@@ -4061,7 +4111,7 @@ class StreamHandlerTest extends TestCase
 
         try {
             // The certificate names 127.0.0.1 only, and PHP drops the root dot.
-            $this->expectException(ConnectException::class);
+            $this->expectException(TlsException::class);
             $this->expectExceptionMessage("did not match expected CN=`localhost'");
 
             (new StreamHandler())(new Request('GET', 'http://example.invalid/'), [
@@ -4090,7 +4140,7 @@ class StreamHandlerTest extends TestCase
             self::assertSame('ok', (string) $response->getBody());
             self::assertArrayNotHasKey('capath', \stream_context_get_options($response->getBody()->detach())['ssl']);
 
-            $this->expectException(ConnectException::class);
+            $this->expectException(TlsException::class);
             $this->expectExceptionMessage('certificate verify failed');
             $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => true], RequestOptions::VERIFY => $certificate])->wait();
         } finally {
@@ -4112,12 +4162,42 @@ class StreamHandlerTest extends TestCase
             self::assertSame('ok', (string) $response->getBody());
             self::assertTrue(\stream_context_get_options($response->getBody()->detach())['ssl']['verify_peer_name']);
 
-            $this->expectException(ConnectException::class);
+            $this->expectException(TlsException::class);
             $this->expectExceptionMessage('certificate verify failed');
             $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => true]])->wait();
         } finally {
             $this->stopTlsHttpServer($process, $pipes, $certificate);
         }
+    }
+
+    /**
+     * @dataProvider repeatingTlsFailureProvider
+     */
+    public function testReportsTlsFailuresThatRepeatAsTlsException(?string $mode, array $options, string $message): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer($mode);
+
+        try {
+            $handler = new StreamHandler();
+            $request = new Request('GET', "https://$address/");
+            $working = [RequestOptions::TIMEOUT => 10, RequestOptions::VERIFY => $certificate];
+
+            $response = $handler($request, $working)->wait();
+            self::assertSame('ok', (string) $response->getBody());
+
+            $this->expectException(TlsException::class);
+            $this->expectExceptionMessage($message);
+            $handler($request, $options + $working)->wait();
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
+    public static function repeatingTlsFailureProvider(): iterable
+    {
+        yield 'client certificate that is not one' => [null, [RequestOptions::CERT => __FILE__], 'Unable to set local cert chain file'];
+        yield 'no common TLS version' => ['tls1.2', [RequestOptions::CRYPTO_METHOD => \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT], 'alert protocol version'];
     }
 
     public function testProxyTlsLeavesVerifyAloneWithoutTlsProxy(): void
@@ -4327,7 +4407,7 @@ class StreamHandlerTest extends TestCase
             $response = $handler($request, ['verify' => $directory, 'timeout' => 10])->wait();
             self::assertSame('ok', (string) $response->getBody());
 
-            $this->expectException(ConnectException::class);
+            $this->expectException(TlsException::class);
             $this->expectExceptionMessage('certificate verify failed');
             $handler($request, ['verify' => __DIR__, 'timeout' => 10])->wait();
         } finally {
@@ -6765,7 +6845,7 @@ class StreamHandlerTest extends TestCase
             try {
                 $handler($failedRequest, $failedOptions)->wait();
                 self::fail('Expected peer fingerprint verification to fail.');
-            } catch (ConnectException $e) {
+            } catch (TlsException $e) {
                 self::assertSame($failedRequest, $e->getRequest());
                 self::assertStringContainsString('peer_fingerprint match failure', $e->getMessage());
             }
