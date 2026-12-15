@@ -113,6 +113,11 @@ final class CurlVersion
     // always passed (curl #22265).
     public const SHARED_POOL_CONNECTION_CAP_VERSION = '8.22.0';
 
+    // curl 7.84.0 started keeping CURLOPT_PATH_AS_IS when libcurl replays a
+    // request (curl commit 07058f6); 7.62.0 to 7.83.1 replay it with the dot
+    // segments removed.
+    private const PATH_AS_IS_REPLAY_VERSION = '7.84.0';
+
     // curl 7.83.1 started comparing CURLOPT_SSL_OPTIONS when matching
     // connections and TLS sessions for reuse (CVE-2022-27782); older libcurl
     // can reuse either across requests with different SSL options.
@@ -363,6 +368,14 @@ final class CurlVersion
         // opaque share safeguards fail closed.
         return null === $version
             || version_compare($version, self::SHARE_CONNECTION_CACHE_VERSION, '>=');
+    }
+
+    public static function supportsPathAsIsReplay(): bool
+    {
+        $version = self::get();
+
+        return null !== $version
+            && version_compare($version, self::PATH_AS_IS_REPLAY_VERSION, '>=');
     }
 
     public static function supportsSslOptionsReuseMatching(): bool

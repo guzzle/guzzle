@@ -402,6 +402,50 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testAllowsPathAsIsCurlOptionOnFixedCurlVersion(): void
+    {
+        if (!\defined('CURLOPT_PATH_AS_IS')) {
+            self::markTestSkipped('CURLOPT_PATH_AS_IS is not available.');
+        }
+
+        $option = (int) \constant('CURLOPT_PATH_AS_IS');
+
+        $factory = new CurlFactory(1);
+        $easy = self::createOnFactory($factory, '7.84.0', Server::$url, [
+            'curl' => [
+                $option => true,
+            ],
+        ]);
+
+        try {
+            self::assertTrue($_SERVER['_curl'][$option]);
+        } finally {
+            $factory->release($easy);
+        }
+    }
+
+    public function testRejectsPathAsIsCurlOptionOnAffectedCurlVersion(): void
+    {
+        if (!\defined('CURLOPT_PATH_AS_IS')) {
+            self::markTestSkipped('CURLOPT_PATH_AS_IS is not available.');
+        }
+
+        $body = new Psr7\NoSeekStream(Psr7\Utils::streamFor('abc'));
+
+        try {
+            self::createRequestOnFactory(new CurlFactory(1), '7.83.1', new Psr7\Request('PUT', Server::$url, [], $body), [
+                'curl' => [
+                    (int) \constant('CURLOPT_PATH_AS_IS') => true,
+                ],
+            ]);
+
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('The CURLOPT_PATH_AS_IS cURL option requires libcurl 7.84.0 or newer.', $e->getMessage());
+            self::assertSame(0, $body->tell());
+        }
+    }
+
     public function testAllowsPrereqFunctionCurlOption(): void
     {
         if (!\defined('CURLOPT_PREREQFUNCTION')) {
