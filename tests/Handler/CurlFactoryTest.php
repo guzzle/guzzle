@@ -510,14 +510,22 @@ class CurlFactoryTest extends TestCase
 
     public function testRejectsSslOptionsCurlOptionOnAffectedCurlVersion(): void
     {
-        $this->expectException(RequestException::class);
-        $this->expectExceptionMessage('The CURLOPT_SSL_OPTIONS cURL option requires libcurl 7.83.1 or newer.');
+        $body = new Psr7\NoSeekStream(Psr7\Utils::streamFor('abc'));
+        $request = new Psr7\Request('PUT', Server::$url, [], $body);
 
-        self::createOnFactory(new CurlFactory(1), '7.83.0', Server::$url, [
-            'curl' => [
-                \CURLOPT_SSL_OPTIONS => \CURLSSLOPT_ALLOW_BEAST,
-            ],
-        ]);
+        try {
+            self::createRequestOnFactory(new CurlFactory(1), '7.83.0', $request, [
+                'curl' => [
+                    \CURLOPT_SSL_OPTIONS => \CURLSSLOPT_ALLOW_BEAST,
+                ],
+            ]);
+
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('The CURLOPT_SSL_OPTIONS cURL option requires libcurl 7.83.1 or newer.', $e->getMessage());
+            self::assertSame($request, $e->getRequest());
+            self::assertSame(0, $body->tell());
+        }
     }
 
     public function testRejectsCurlProxyHeaderEntriesContainingNewlines(): void
@@ -4324,7 +4332,7 @@ class CurlFactoryTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('The CURLSSLOPT_EARLYDATA bit of the CURLOPT_SSL_OPTIONS cURL option cannot be combined with the "crypto_groups" request option.');
 
-        $f->create(new Psr7\Request('GET', 'https://example.com'), [
+        self::createOnFactory($f, '7.83.1', 'https://example.com', [
             'crypto_groups' => ['X25519MLKEM768'],
             'curl' => [\CURLOPT_SSL_OPTIONS => $sslOptions],
         ]);
