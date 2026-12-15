@@ -243,7 +243,7 @@ class HostValidatorTest extends TestCase
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage('must not have more than one Host header value');
 
-        HostValidator::assertRequestHost($this->foreignUriRequest('http://example.com/', 'http', 'example.com', null, ['host' => ['other.example'], 'Host' => ['example.com']]));
+        HostValidator::assertRequestHost($this->foreignUriRequest('http://example.com/', 'http', 'example.com', null, ['host' => ['value' => 'other.example'], 'Host' => ['value' => 'example.com']]));
     }
 
     public function testRejectsANonPrintableAsciiForeignHostHeaderWithALowercaseName(): void
