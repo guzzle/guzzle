@@ -819,7 +819,9 @@ every coding the installed libcurl supports and fail the request on any other.
 The stream handler decodes `gzip`, `x-gzip`, and `deflate` and returns a
 response with any other coding as it was received. A decoded response has no
 `Content-Encoding` or `Content-Length` header; the original values are kept in
-the `x-encoded-content-encoding` and `x-encoded-content-length` headers.
+the `x-encoded-content-encoding` and `x-encoded-content-length` headers. A
+response that cannot have a body, such as a response to a `HEAD` request or a
+`204` or `304` response, is not decoded and keeps both headers.
 
 When set to `false`, the body of a response is never decoded, meaning the bytes
 pass through the handler unchanged.

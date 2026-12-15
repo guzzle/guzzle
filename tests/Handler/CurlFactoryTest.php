@@ -5082,11 +5082,11 @@ class CurlFactoryTest extends TestCase
         $sent = Server::received()[0];
         self::assertEquals('gzip', $sent->getHeaderLine('Accept-Encoding'));
 
-        // Verify that the content-length matches the encoded size.
-        self::assertTrue(
-            !$response->hasHeader('content-length')
-            || $response->getHeaderLine('content-length') == \strlen(\gzencode('test'))
-        );
+        // Nothing is decoded, so the headers stay as they were received.
+        self::assertSame('gzip', $response->getHeaderLine('Content-Encoding'));
+        self::assertSame((string) \strlen(\gzencode('test')), $response->getHeaderLine('Content-Length'));
+        self::assertFalse($response->hasHeader('x-encoded-content-encoding'));
+        self::assertFalse($response->hasHeader('x-encoded-content-length'));
     }
 
     public function testDoesNotForceDecode(): void

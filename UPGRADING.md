@@ -204,6 +204,23 @@ and Guzzle sends a `Content-Length` as before.
 $body = \GuzzleHttp\Psr7\Utils::streamFor($resource, ['size' => $size]);
 ```
 
+#### Transfer-Encoding and No-Content Response Headers
+
+The cURL handlers now remove the `Transfer-Encoding` header from a response
+whose chunked body libcurl has decoded, as the stream handler already does.
+Guzzle 8 returned it with the decoded body. To learn whether the length of a
+body is known, check for `Content-Length`.
+
+A response that cannot have a body (the response to a HEAD request, a 101, 204,
+or 304 response, or a 2xx response to a CONNECT request) now keeps its
+`Content-Encoding`, `Content-Length`, and `Transfer-Encoding` headers as
+received. Guzzle 8 moved the first two to `x-encoded-content-encoding` and
+`x-encoded-content-length` when `decode_content` was enabled, and its stream
+handler removed `chunked` from the third. A HEAD or 304 response now describes
+the encoded form, which the matching GET response, still decoded, does not have:
+read the encoded length from `Content-Length`, and leave these headers out when
+you copy a 304 response onto a stored decoded response.
+
 #### Removed Utils Helper APIs
 
 The deprecated `Utils::defaultUserAgent()`, `Utils::headersFromLines()`,

@@ -19,6 +19,8 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop sending cookies without a `Path` attribute outside their default path
 - Send request bodies from pipes and sockets in full instead of empty or cut short
 - Leave the `sink` untouched for responses that cannot have a body
+- Remove `Transfer-Encoding` from decoded chunked cURL handler responses
+- Keep `Content-Encoding` and `Content-Length` on HEAD, 204, and 304 responses
 
 ### Removed
 

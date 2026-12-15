@@ -483,8 +483,6 @@ final class StreamHandler
 
         if ($chunked) {
             HeaderProcessor::removeHeader('Transfer-Encoding', $headers);
-        } elseif (!$canHaveBody) {
-            $headers = self::removeChunkedTransferCoding($headers);
         }
 
         $streamFactory = self::requireStreamFactory($options[RequestOptions::STREAM_FACTORY] ?? new Psr7\HttpFactory());
@@ -512,7 +510,7 @@ final class StreamHandler
         }
 
         $encodedBody = null;
-        if ($framingFailure === null) {
+        if ($framingFailure === null && $canHaveBody) {
             [$stream, $headers, $encodedBody] = self::checkDecode($options, $headers, $stream, $declaredLength);
         }
 
@@ -729,38 +727,6 @@ final class StreamHandler
         }
 
         return $factory;
-    }
-
-    /**
-     * Removes Transfer-Encoding values that start with chunked from a response
-     * that cannot have a body, as PHP's HTTP wrapper did.
-     *
-     * @param array<string, string[]> $headers
-     *
-     * @return array<string, string[]>
-     */
-    private static function removeChunkedTransferCoding(array $headers): array
-    {
-        foreach ($headers as $name => $values) {
-            if (!Psr7\Utils::caselessEquals((string) $name, 'Transfer-Encoding')) {
-                continue;
-            }
-
-            $remaining = [];
-            foreach ($values as $value) {
-                if (!Psr7\Utils::caselessEquals(\substr($value, 0, 7), 'chunked')) {
-                    $remaining[] = $value;
-                }
-            }
-
-            if ($remaining === []) {
-                unset($headers[$name]);
-            } else {
-                $headers[$name] = $remaining;
-            }
-        }
-
-        return $headers;
     }
 
     /**
