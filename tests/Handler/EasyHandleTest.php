@@ -245,6 +245,19 @@ class EasyHandleTest extends TestCase
         self::assertSame('chunked', $easy->response->getHeaderLine('Transfer-Encoding'));
     }
 
+    public function testIdentityBeforeChunkedKeepsTransferEncoding(): void
+    {
+        $easy = self::createEasyHandle();
+        $easy->sink = Psr7\Utils::streamFor('');
+        $easy->headers = ['HTTP/1.1 200 OK', 'Transfer-Encoding: identity, chunked'];
+
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response);
+        self::assertNull($easy->responseHeaderException);
+        self::assertSame('identity, chunked', $easy->response->getHeaderLine('Transfer-Encoding'));
+    }
+
     public function testBodilessResponseKeepsCodingHeaders(): void
     {
         $responses = [
@@ -264,6 +277,7 @@ class EasyHandleTest extends TestCase
             $easy->createResponse();
 
             self::assertNotNull($easy->response);
+            self::assertNull($easy->responseHeaderException);
             self::assertSame('gzip', $easy->response->getHeaderLine('Content-Encoding'), $method.' '.$statusLine);
             self::assertSame('7', $easy->response->getHeaderLine('Content-Length'));
             self::assertSame('chunked', $easy->response->getHeaderLine('Transfer-Encoding'));

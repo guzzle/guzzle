@@ -536,7 +536,7 @@ class CurlHandlerTest extends TestCase
         Server::flush();
         Server::enqueueRawBytes("HTTP/1.1 200 OK\r\n{$transferEncodingHeaders}\r\n\r\n{$wireBody}");
         $handler = new CurlHandler();
-        $response = $handler(new Request('GET', Server::$url), [])->wait();
+        $response = $handler(new Request('GET', Server::$url), ['decode_content' => true])->wait();
 
         self::assertSame($expectedHeader, $response->getHeaderLine('Transfer-Encoding'));
         self::assertSame($expectedBody, (string) $response->getBody());
@@ -546,7 +546,6 @@ class CurlHandlerTest extends TestCase
     {
         $chunked = "3\r\nabc\r\n0\r\n\r\n";
         yield 'mixed case chunked' => ['Transfer-Encoding: ChUnKeD', $chunked, 'abc', ''];
-        yield 'identity before chunked' => ['Transfer-Encoding: identity, chunked', $chunked, 'abc', ''];
         yield 'split identity and chunked in two casings' => ["Transfer-Encoding: identity\r\ntransfer-encoding: chunked", $chunked, 'abc', ''];
         yield 'identity only' => ['Transfer-Encoding: identity', 'abc', 'abc', 'identity'];
     }
