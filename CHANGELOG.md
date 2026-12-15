@@ -27,6 +27,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Report the caller's request on stream handler rejections
 - Allow the raw cURL `CURLOPT_PATH_AS_IS` option on libcurl 7.84.0 or newer
 - Check the libcurl version for `CURLOPT_SSL_OPTIONS` before reading the body
+- Adjusted `guzzlehttp/psr7` version constraint to `^3.6.2`
 
 ### Fixed
 
