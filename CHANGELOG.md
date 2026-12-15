@@ -31,7 +31,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Removed `Utils::headersFromLines()`, `Utils::normalizeHeaderKeys()`, `Utils::debugResource()`, and `Utils::normalizeProtocols()`
 
 
-## 8.8.0 - Upcoming
+## 8.8.0 - 2026-12-15
 
 ### Added
 
@@ -55,12 +55,15 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Report the caller's request on stream handler rejections
 - Allow the raw cURL `CURLOPT_PATH_AS_IS` option on libcurl 7.84.0 or newer
 - Check the libcurl version for `CURLOPT_SSL_OPTIONS` before reading the body
+- Adjusted `guzzlehttp/psr7` version constraint to `^3.6.2`
 
 ### Fixed
 
 - Trim trailing whitespace from stream handler reason phrases
 - Reject a port of more than five characters in a stream handler HTTP proxy URL
 - Stop the stream handler mistaking a missing TLS file path for a network error
+- Keep URI credentials out of the request line on the stream handler
+- Send a plus sign in URI credentials unchanged on the stream handler
 
 
 ## 8.7.1 - 2026-12-15

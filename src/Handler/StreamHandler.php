@@ -1031,12 +1031,8 @@ final class StreamHandler
 
         $commitTlsSessions = $this->applyTlsSessionResumption($request, $context, $customSslContext);
 
-        $uri = $this->resolveHost($request);
-
-        // PHP before 7.4.4 can miss the header and add the URI credentials too.
-        if ($request->getHeader('Authorization') !== []) {
-            $uri = $uri->withUserInfo('');
-        }
+        // With "request_fulluri" PHP sends the URI as it is given.
+        $uri = $this->resolveHost($request)->withUserInfo('');
 
         // PHP connects to the proxy when there is one.
         $matched = \preg_match('~^(.+://)(\[.+\]|[^:/]+)(.*)$~D', $context['http']['proxy'] ?? '', $match);
@@ -1707,6 +1703,12 @@ final class StreamHandler
 
                 $headers .= "$name: $val\r\n";
             }
+        }
+
+        $userInfo = $request->getUri()->getUserInfo();
+        if ($userInfo !== '' && !$request->hasHeader('Authorization')) {
+            $credentials = \strpos($userInfo, ':') === false ? $userInfo.':' : $userInfo;
+            $headers .= 'Authorization: Basic '.\base64_encode(\rawurldecode($credentials))."\r\n";
         }
 
         // HTTP/1.1 streams using the PHP stream wrapper require a
