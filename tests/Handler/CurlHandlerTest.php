@@ -529,6 +529,28 @@ class CurlHandlerTest extends TestCase
     }
 
     /**
+     * @dataProvider acceptedTransferEncodingProvider
+     */
+    public function testAcceptsResponseTransferEncodings(string $transferEncodingHeaders, string $wireBody, string $expectedBody, string $expectedHeader): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes("HTTP/1.1 200 OK\r\n{$transferEncodingHeaders}\r\n\r\n{$wireBody}");
+        $handler = new CurlHandler();
+        $response = $handler(new Request('GET', Server::$url), ['decode_content' => true])->wait();
+
+        self::assertSame($expectedHeader, $response->getHeaderLine('Transfer-Encoding'));
+        self::assertSame($expectedBody, (string) $response->getBody());
+    }
+
+    public static function acceptedTransferEncodingProvider(): iterable
+    {
+        $chunked = "3\r\nabc\r\n0\r\n\r\n";
+        yield 'mixed case chunked' => ['Transfer-Encoding: ChUnKeD', $chunked, 'abc', ''];
+        yield 'split identity and chunked in two casings' => ["Transfer-Encoding: identity\r\ntransfer-encoding: chunked", $chunked, 'abc', ''];
+        yield 'identity only' => ['Transfer-Encoding: identity', 'abc', 'abc', 'identity'];
+    }
+
+    /**
      * @dataProvider unsupportedTransferEncodingProvider
      */
     public function testRejectsUnsupportedResponseTransferEncodings(string $transferEncoding, string $expectedMessage): void

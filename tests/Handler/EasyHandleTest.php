@@ -245,6 +245,46 @@ class EasyHandleTest extends TestCase
         self::assertSame('chunked', $easy->response->getHeaderLine('Transfer-Encoding'));
     }
 
+    public function testIdentityBeforeChunkedKeepsTransferEncoding(): void
+    {
+        $easy = self::createEasyHandle();
+        $easy->sink = Psr7\Utils::streamFor('');
+        $easy->headers = ['HTTP/1.1 200 OK', 'Transfer-Encoding: identity, chunked'];
+
+        $easy->createResponse();
+
+        self::assertNotNull($easy->response);
+        self::assertNull($easy->responseHeaderException);
+        self::assertSame('identity, chunked', $easy->response->getHeaderLine('Transfer-Encoding'));
+    }
+
+    public function testBodilessResponseKeepsCodingHeaders(): void
+    {
+        $responses = [
+            ['HEAD', 'HTTP/1.1 200 OK'],
+            ['GET', 'HTTP/1.1 101 Switching Protocols'],
+            ['GET', 'HTTP/1.1 204 No Content'],
+            ['GET', 'HTTP/1.1 304 Not Modified'],
+            ['CONNECT', 'HTTP/1.1 200 OK'],
+        ];
+
+        foreach ($responses as [$method, $statusLine]) {
+            $easy = self::createEasyHandle();
+            $easy->request = new Psr7\Request($method, 'http://example.com');
+            $easy->sink = Psr7\Utils::streamFor('');
+            $easy->headers = [$statusLine, 'Content-Encoding: gzip', 'Content-Length: 7', 'Transfer-Encoding: chunked'];
+            $easy->options = ['decode_content' => true];
+            $easy->createResponse();
+
+            self::assertNotNull($easy->response);
+            self::assertNull($easy->responseHeaderException);
+            self::assertSame('gzip', $easy->response->getHeaderLine('Content-Encoding'), $method.' '.$statusLine);
+            self::assertSame('7', $easy->response->getHeaderLine('Content-Length'));
+            self::assertSame('chunked', $easy->response->getHeaderLine('Transfer-Encoding'));
+            self::assertFalse($easy->response->hasHeader('x-encoded-content-encoding'));
+        }
+    }
+
     public function testDecodedContentLengthIsOmittedWhenSinkHasContent(): void
     {
         $easy = self::createEasyHandle();

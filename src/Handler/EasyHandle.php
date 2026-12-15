@@ -245,8 +245,14 @@ final class EasyHandle
             $framingFailure = $e;
         }
 
+        // libcurl removes the chunked transfer coding from the body, but 8.1.0
+        // to 8.13.0 only where it is the first coding on a line.
+        if ($framingFailure === null && $canHaveBody && \preg_grep('/^Transfer-Encod[Ii]ng:[ \t,]*chunked/i', $this->headers)) {
+            HeaderProcessor::removeHeader('Transfer-Encoding', $headers);
+        }
+
         $decodeContent = $this->options['decode_content'] ?? false;
-        if ($framingFailure === null && $decodeContent !== false && isset($normalizedKeys['content-encoding'])) {
+        if ($framingFailure === null && $canHaveBody && $decodeContent !== false && isset($normalizedKeys['content-encoding'])) {
             $headers['x-encoded-content-encoding'] = HeaderProcessor::removeHeader('Content-Encoding', $headers);
             $encodedContentLength = HeaderProcessor::removeHeader('Content-Length', $headers);
             if ($encodedContentLength !== []) {

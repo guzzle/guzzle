@@ -2297,7 +2297,7 @@ class StreamHandlerTest extends TestCase
      *
      * @param string[] $headers
      */
-    public function testNoContentResponseSkipsDrainAndClosesSourceUnread(string $method, array $headers, string $sourceBytes, int $status, string $contentLength): void
+    public function testNoContentResponseSkipsDrainAndClosesSourceUnread(string $method, array $headers, string $sourceBytes, int $status, string $contentLength, string $transferEncoding): void
     {
         $handler = new StreamHandler();
         $request = new Request($method, Server::$url);
@@ -2315,11 +2315,11 @@ class StreamHandlerTest extends TestCase
             },
         ]);
 
-        $response = $this->invokeStreamHandlerCreateResponse($handler, $request, [], $source, $headers)->wait();
+        $response = $this->invokeStreamHandlerCreateResponse($handler, $request, ['decode_content' => true], $source, $headers)->wait();
 
         self::assertSame($status, $response->getStatusCode());
         self::assertSame($contentLength, $response->getHeaderLine('Content-Length'));
-        self::assertFalse($response->hasHeader('Transfer-Encoding'));
+        self::assertSame($transferEncoding, $response->getHeaderLine('Transfer-Encoding'));
         self::assertSame('', (string) $response->getBody());
         self::assertFalse($read);
         self::assertTrue($closed);
@@ -2328,14 +2328,14 @@ class StreamHandlerTest extends TestCase
     public static function noContentReadProvider(): array
     {
         return [
-            'HEAD 200, rogue body' => ['HEAD', ['HTTP/1.1 200 OK', 'Content-Length: 9'], 'roguebody', 200, '9'],
-            'GET 100' => ['GET', ['HTTP/1.1 100 Continue'], 'roguebody', 100, ''],
-            'GET 101' => ['GET', ['HTTP/1.1 101 Switching Protocols'], 'roguebody', 101, ''],
-            'GET 204' => ['GET', ['HTTP/1.1 204 No Content', 'Content-Length: 8'], 'roguebody', 204, '8'],
-            'GET 304' => ['GET', ['HTTP/1.1 304 Not Modified', 'Content-Length: 8'], 'roguebody', 304, '8'],
-            'CONNECT 200' => ['CONNECT', ['HTTP/1.1 200 OK', 'Content-Length: 3'], 'roguebody', 200, '3'],
-            'GET 204, chunked, rogue bytes' => ['GET', ['HTTP/1.1 204 No Content', 'Transfer-Encoding: chunked'], "0\r\n\r\nrogue", 204, ''],
-            'GET 204, chunked then another coding' => ['GET', ['HTTP/1.1 204 No Content', 'Transfer-Encoding: chunked, gzip'], 'roguebody', 204, ''],
+            'HEAD 200, rogue body' => ['HEAD', ['HTTP/1.1 200 OK', 'Content-Encoding: gzip', 'Content-Length: 9', 'Transfer-Encoding: chunked'], 'roguebody', 200, '9', 'chunked'],
+            'GET 100' => ['GET', ['HTTP/1.1 100 Continue'], 'roguebody', 100, '', ''],
+            'GET 101' => ['GET', ['HTTP/1.1 101 Switching Protocols', 'Content-Encoding: gzip', 'Content-Length: 4', 'Transfer-Encoding: chunked'], 'roguebody', 101, '4', 'chunked'],
+            'GET 204' => ['GET', ['HTTP/1.1 204 No Content', 'Content-Encoding: gzip', 'Content-Length: 8'], 'roguebody', 204, '8', ''],
+            'GET 304' => ['GET', ['HTTP/1.1 304 Not Modified', 'Content-Encoding: gzip', 'Content-Length: 8', 'Transfer-Encoding: chunked'], 'roguebody', 304, '8', 'chunked'],
+            'CONNECT 200' => ['CONNECT', ['HTTP/1.1 200 OK', 'Content-Encoding: gzip', 'Content-Length: 3', 'Transfer-Encoding: chunked'], 'roguebody', 200, '3', 'chunked'],
+            'GET 204, chunked, rogue bytes' => ['GET', ['HTTP/1.1 204 No Content', 'Transfer-Encoding: chunked'], "0\r\n\r\nrogue", 204, '', 'chunked'],
+            'GET 204, chunked then another coding' => ['GET', ['HTTP/1.1 204 No Content', 'Transfer-Encoding: chunked, gzip'], 'roguebody', 204, '', 'chunked, gzip'],
         ];
     }
 
@@ -2955,8 +2955,11 @@ class StreamHandlerTest extends TestCase
         $request = new Request('HEAD', Server::$url);
         $response = $handler($request, ['decode_content' => true])->wait();
 
-        // Verify that the content-length is removed after decoding.
-        self::assertTrue(!$response->hasHeader('content-length') || $response->getHeaderLine('content-length') == \strlen($content));
+        // Nothing is decoded, so the headers stay as they were received.
+        self::assertSame('gzip', $response->getHeaderLine('Content-Encoding'));
+        self::assertSame((string) \strlen($content), $response->getHeaderLine('Content-Length'));
+        self::assertFalse($response->hasHeader('x-encoded-content-encoding'));
+        self::assertFalse($response->hasHeader('x-encoded-content-length'));
     }
 
     public function testReportsOriginalSizeAndContentEncodingAfterDecoding(): void
