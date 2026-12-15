@@ -169,6 +169,13 @@ that catches or retries on `ConnectException`, `NetworkException`, or PSR-18's
 handle them. A handshake that is cut short, or a refusal that the handler cannot
 recognize, is still a `ConnectException`.
 
+#### Missing TLS Files With the Stream Handler
+
+A `verify`, `cert`, or `ssl_key` path that does not exist, the `verify` path of
+`proxy_tls` included, now fails with
+`GuzzleHttp\Exception\InvalidArgumentException` on the stream handler, as on the
+cURL handlers, and no longer with `RequestException`. Correct the path.
+
 #### Sink Contents After Redirects
 
 While `allow_redirects` is enabled, the built-in handlers now keep the body of a
