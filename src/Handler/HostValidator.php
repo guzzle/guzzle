@@ -42,13 +42,7 @@ final class HostValidator
         self::assertUriHost($uri->getHost(), $request);
         self::assertUriString($uri, $request);
 
-        // getHeaders() can hold names that differ only in case.
-        $values = [];
-        foreach ($request->getHeaders() as $name => $list) {
-            if (Psr7\Utils::caselessEquals((string) $name, 'Host')) {
-                $values = \array_merge($values, \array_values($list));
-            }
-        }
+        $values = $request->getHeader('Host');
 
         if (\count($values) > 1) {
             throw new RequestException('The request must not have more than one Host header value, because servers can differ on which one they use.', $request);

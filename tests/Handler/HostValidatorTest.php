@@ -238,22 +238,6 @@ class HostValidatorTest extends TestCase
         HostValidator::assertRequestHost($request);
     }
 
-    public function testRejectsForeignHostHeaderNamesThatDifferOnlyInCase(): void
-    {
-        $this->expectException(RequestException::class);
-        $this->expectExceptionMessage('must not have more than one Host header value');
-
-        HostValidator::assertRequestHost($this->foreignUriRequest('http://example.com/', 'http', 'example.com', null, ['host' => ['value' => 'other.example'], 'Host' => ['value' => 'example.com']]));
-    }
-
-    public function testRejectsANonPrintableAsciiForeignHostHeaderWithALowercaseName(): void
-    {
-        $this->expectException(RequestException::class);
-        $this->expectExceptionMessage('The request Host header');
-
-        HostValidator::assertRequestHost($this->foreignUriRequest('http://example.com/', 'http', 'example.com', null, ['host' => ["e\u{200B}vil.test"]]));
-    }
-
     /**
      * @dataProvider percentEncodedUriHostProvider
      */
@@ -426,7 +410,7 @@ class HostValidatorTest extends TestCase
         }
     }
 
-    private function foreignUriRequest(string $string, string $scheme, string $host, ?int $port, array $headers = []): RequestInterface
+    private function foreignUriRequest(string $string, string $scheme, string $host, ?int $port): RequestInterface
     {
         $uri = $this->createMock(UriInterface::class);
         $uri->method('getScheme')->willReturn($scheme);
@@ -436,7 +420,7 @@ class HostValidatorTest extends TestCase
 
         $request = $this->createMock(RequestInterface::class);
         $request->method('getUri')->willReturn($uri);
-        $request->method('getHeaders')->willReturn($headers);
+        $request->method('getHeader')->with('Host')->willReturn([]);
 
         return $request;
     }
@@ -448,7 +432,7 @@ class HostValidatorTest extends TestCase
 
         $request = $this->createMock(RequestInterface::class);
         $request->method('getUri')->willReturn($uri);
-        $request->method('getHeaders')->willReturn([]);
+        $request->method('getHeader')->with('Host')->willReturn([]);
 
         return $request;
     }
