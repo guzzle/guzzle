@@ -25,6 +25,9 @@ jobs:
           coverage: none
           extensions: mbstring, intl
 
+      - name: Show cURL version
+        run: php --ri curl
+
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
@@ -64,6 +67,9 @@ jobs:
           coverage: none
           extensions: mbstring, intl
 
+      - name: Show cURL version
+        run: php --ri curl
+
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
@@ -71,6 +77,50 @@ jobs:
 
       - name: Setup Problem Matchers for PHPUnit
         run: echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
+
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Download dependencies
+        run: composer update --no-interaction --no-progress
+
+      - name: Start test servers
+        shell: bash
+        run: ./vendor/bin/http_test_server &
+
+      - name: Run tests
+        run: ./vendor/bin/phpunit
+
+  build-containers:
+    name: Build in containers
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        image: ['php:7.4-cli', 'php:8.4-cli', 'php:8.6-cli-alpine3.24']
+
+    steps:
+      - name: Set up PHP
+        run: |
+          curl -sSfL -o /usr/local/bin/install-php-extensions https://github.com/mlocati/docker-php-extension-installer/releases/download/2.13.4/install-php-extensions
+          chmod +x /usr/local/bin/install-php-extensions
+          install-php-extensions mbstring intl @composer
+          echo 'error_reporting=E_ALL' > "$PHP_INI_DIR/conf.d/error-reporting.ini"
+
+      - name: Show cURL version
+        run: php --ri curl
+
+      - name: Set up Node
+        if: ${{ !contains(matrix.image, 'alpine') }}
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22.x'
+
+      - name: Set up Node and Bash on Alpine
+        if: ${{ contains(matrix.image, 'alpine') }}
+        run: apk add --no-cache bash nodejs
 
       - name: Checkout code
         uses: actions/checkout@v6
@@ -102,6 +152,9 @@ jobs:
           ini-values: error_reporting=E_ALL
           coverage: none
           extensions: mbstring, intl
+
+      - name: Show cURL version
+        run: php --ri curl
 
       - name: Set up Node
         uses: actions/setup-node@v6
