@@ -80,7 +80,7 @@ Queued callables receive the `Psr\Http\Message\RequestInterface` and request
 options array passed to the mock handler. They may return a
 `Psr\Http\Message\ResponseInterface`, a
 `GuzzleHttp\Promise\PromiseInterface<Psr\Http\Message\ResponseInterface, mixed>`,
-or a throwable rejection reason.
+or a throwable rejection reason, which they may also throw.
 
 The `on_headers` request option is invoked when a queued response or fulfilled
 response promise is available. It is not invoked for queued throwables or

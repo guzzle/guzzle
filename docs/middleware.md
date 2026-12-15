@@ -346,6 +346,10 @@ $client = new Client(['handler' => $stack]);
 $response = $client->request('GET', 'https://example.com');
 ```
 
+The decider is not asked about an `\Error` or a
+`GuzzleHttp\Exception\InvalidArgumentException`: a bug or an invalid option
+fails every time, so the middleware passes such a rejection on.
+
 The retry middleware keeps track of the current retry count in the `retries`
 request option. The option is initialized to `0` before the first attempt and
 incremented before each retry. You can read this option in custom middleware or

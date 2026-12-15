@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GuzzleHttp;
 
+use GuzzleHttp\Exception\InvalidArgumentException;
 use GuzzleHttp\Promise as P;
 use GuzzleHttp\Promise\PromiseInterface;
 use Psr\Http\Message\RequestInterface;
@@ -12,6 +13,10 @@ use Psr\Http\Message\ResponseInterface;
 /**
  * Middleware that retries requests based on the boolean result of
  * invoking the provided "decider" function.
+ *
+ * The decider is not asked about an \Error or a
+ * GuzzleHttp\Exception\InvalidArgumentException: a bug or an invalid option
+ * fails every time, so the middleware passes such a rejection on.
  *
  * @final
  */
@@ -104,7 +109,7 @@ class RetryMiddleware
             #[\SensitiveParameter]
             mixed $reason
         ) use ($req, $options): PromiseInterface {
-            if (!($this->decider)(
+            if ($reason instanceof \Error || $reason instanceof InvalidArgumentException || !($this->decider)(
                 $options['retries'],
                 $req,
                 null,

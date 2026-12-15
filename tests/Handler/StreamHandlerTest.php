@@ -109,7 +109,7 @@ class StreamHandlerTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Enabling the "stream" request option on a stream handler configured with the "max_host_connections" or "max_total_connections" option is not supported because streamed connections cannot be capped.');
 
-        $handler(new Request('GET', 'http://localhost/'), ['stream' => true]);
+        $handler(new Request('GET', 'http://localhost/'), ['stream' => true])->wait();
     }
 
     public function testRejectsOnTrailersRequestOption(): void
@@ -122,7 +122,7 @@ class StreamHandlerTest extends TestCase
         $handler(new Request('GET', 'http://localhost/'), [
             'on_trailers' => static function (): void {
             },
-        ]);
+        ])->wait();
     }
 
     public static function connectionCapOptionProvider(): iterable
@@ -191,7 +191,7 @@ class StreamHandlerTest extends TestCase
         $request = self::requestWithProtocolVersion('');
 
         try {
-            $handler($request, []);
+            $handler($request, [])->wait();
             self::fail('Expected request exception.');
         } catch (RequestException $e) {
             self::assertSame($request, $e->getRequest());
@@ -206,7 +206,7 @@ class StreamHandlerTest extends TestCase
         $request = self::requestWithProtocolVersion('HTTP/1.1');
 
         try {
-            $handler($request, []);
+            $handler($request, [])->wait();
             self::fail('Expected request exception.');
         } catch (RequestException $e) {
             self::assertSame($request, $e->getRequest());
@@ -224,7 +224,7 @@ class StreamHandlerTest extends TestCase
         $request = self::requestWithMethod($method);
 
         try {
-            $handler($request, []);
+            $handler($request, [])->wait();
             self::fail('Expected request exception.');
         } catch (RequestException $e) {
             self::assertSame($request, $e->getRequest());
@@ -268,7 +268,7 @@ class StreamHandlerTest extends TestCase
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage('Invalid Content-Length request header');
 
-        $handler($request, []);
+        $handler($request, [])->wait();
     }
 
     /**
@@ -492,14 +492,22 @@ class StreamHandlerTest extends TestCase
     {
         $handler = new StreamHandler();
         $request = new Request('GET', 'http://example.test/');
+        $stats = null;
         $_SERVER['gethostbynamel'] = ['example.test' => false];
 
         try {
-            $handler($request, ['force_ip_resolve' => 'v4'])->wait();
+            $handler($request, [
+                'force_ip_resolve' => 'v4',
+                'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                    $stats = $transferStats;
+                },
+            ])->wait();
             self::fail('An exception was not thrown');
         } catch (ConnectException $e) {
             self::assertSame("Could not resolve IPv4 address for host 'example.test'", $e->getMessage());
             self::assertSame($request, $e->getRequest());
+            self::assertInstanceOf(TransferStats::class, $stats);
+            self::assertSame($e, $stats->getHandlerErrorData());
         } finally {
             unset($_SERVER['gethostbynamel']);
         }
@@ -562,7 +570,7 @@ class StreamHandlerTest extends TestCase
                 'on_stats' => static function () use (&$called): void {
                     $called = true;
                 },
-            ]);
+            ])->wait();
 
             self::fail('Expected RequestException');
         } catch (RequestException $e) {
@@ -593,7 +601,7 @@ class StreamHandlerTest extends TestCase
                 'on_stats' => static function () use (&$called): void {
                     $called = true;
                 },
-            ]);
+            ])->wait();
 
             self::fail('Expected RequestException');
         } catch (RequestException $e) {
@@ -620,7 +628,7 @@ class StreamHandlerTest extends TestCase
         $request = new Request('PUT', Server::$url, [], $body);
 
         try {
-            $handler($request, []);
+            $handler($request, [])->wait();
 
             self::fail('Expected RequestException');
         } catch (RequestException $e) {
@@ -640,7 +648,7 @@ class StreamHandlerTest extends TestCase
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage('Invalid Content-Length request header');
 
-        $handler($request, []);
+        $handler($request, [])->wait();
     }
 
     public function testAddsErrorToResponse(): void
@@ -981,22 +989,17 @@ class StreamHandlerTest extends TestCase
             },
         ]);
         $request = new Request('PUT', Server::$url, [], $body);
-        $stats = null;
-        $statsCalls = 0;
-        $exception = null;
-        $exceptionRequest = null;
+        $called = false;
 
         try {
             $handler($request, [
-                'on_stats' => static function (TransferStats $transferStats) use (&$stats, &$statsCalls): void {
-                    $stats = $transferStats;
-                    ++$statsCalls;
+                'on_stats' => static function () use (&$called): void {
+                    $called = true;
                 },
             ])->wait();
 
             self::fail('Expected RequestException');
         } catch (RequestException $e) {
-            $exception = $e;
             $exceptionRequest = $e->getRequest();
             self::assertSame($request->getMethod(), $exceptionRequest->getMethod());
             self::assertSame((string) $request->getUri(), (string) $exceptionRequest->getUri());
@@ -1007,12 +1010,7 @@ class StreamHandlerTest extends TestCase
             self::assertNotInstanceOf(ResponseException::class, $e);
         }
 
-        self::assertInstanceOf(TransferStats::class, $stats);
-        self::assertSame(1, $statsCalls);
-        self::assertFalse($stats->hasResponse());
-        self::assertSame($exceptionRequest->getMethod(), $stats->getRequest()->getMethod());
-        self::assertSame((string) $exceptionRequest->getUri(), (string) $stats->getRequest()->getUri());
-        self::assertSame($exception, $stats->getHandlerErrorData());
+        self::assertFalse($called);
     }
 
     public function testRequestBodyReadFailureUsesFallbackMessageWhenMessageEmpty(): void
@@ -1097,7 +1095,7 @@ class StreamHandlerTest extends TestCase
         $request = new Request('GET', 'https://example.com', [], null, '3.0');
 
         try {
-            $handler($request, []);
+            $handler($request, [])->wait();
             self::fail('Expected request exception.');
         } catch (RequestException $e) {
             self::assertSame($request, $e->getRequest());
@@ -1114,7 +1112,7 @@ class StreamHandlerTest extends TestCase
         $request = new Request('GET', 'https://example.com', [], null, '2.0');
 
         try {
-            $handler($request, ['multiplex' => $multiplex]);
+            $handler($request, ['multiplex' => $multiplex])->wait();
             self::fail('Expected request exception.');
         } catch (RequestException $e) {
             self::assertSame($request, $e->getRequest());
@@ -1140,7 +1138,7 @@ class StreamHandlerTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('The "multiplex" option must be null or a GuzzleHttp\\Multiplexing::* constant');
 
-        $handler(new Request('GET', Server::$url), ['multiplex' => $value]);
+        $handler(new Request('GET', Server::$url), ['multiplex' => $value])->wait();
     }
 
     public static function invalidMultiplexProvider(): iterable
@@ -1181,7 +1179,7 @@ class StreamHandlerTest extends TestCase
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage('HTTP/2 is not supported by the stream handler.');
 
-        $handler(new Request('GET', Server::$url, [], null, '2'), ['multiplex' => Multiplexing::NONE]);
+        $handler(new Request('GET', Server::$url, [], null, '2'), ['multiplex' => Multiplexing::NONE])->wait();
     }
 
     /**
@@ -1206,11 +1204,12 @@ class StreamHandlerTest extends TestCase
     public function testRejectsNonCallableOnStats(): void
     {
         $handler = new StreamHandler();
+        $promise = $handler(new Request('GET', 'http://example.com'), ['on_stats' => false]);
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('on_stats must be callable');
 
-        $handler(new Request('GET', 'http://example.com'), ['on_stats' => false]);
+        $promise->wait();
     }
 
     public function testStreamAttributeKeepsStreamOpen(): void
@@ -1703,6 +1702,56 @@ class StreamHandlerTest extends TestCase
         }
 
         self::assertFalse(\is_resource($transport));
+    }
+
+    public function testClosesTransportWhenStreamFactoryFails(): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $factoryFailure = new \Error('factory bug');
+        $transport = null;
+        $factory = $this->createMock(StreamFactoryInterface::class);
+        $factory->method('createStreamFromResource')->willReturnCallback(
+            static function ($resource) use (&$transport, $factoryFailure): StreamInterface {
+                $transport = $resource;
+
+                throw $factoryFailure;
+            }
+        );
+
+        try {
+            $handler(new Request('GET', Server::$url), [RequestOptions::STREAM_FACTORY => $factory])->wait();
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($factoryFailure, $e);
+        }
+
+        self::assertNotNull($transport);
+        self::assertFalse(\is_resource($transport));
+    }
+
+    public function testClosesTransportWhenOnStatsFailsForStreamedResponse(): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $failure = new \RuntimeException('stats failure');
+        $body = null;
+
+        try {
+            $handler(new Request('GET', Server::$url), [
+                'stream' => true,
+                'on_stats' => static function (TransferStats $stats) use (&$body, $failure): void {
+                    $body = $stats->getResponse()->getBody();
+
+                    throw $failure;
+                },
+            ])->wait();
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame($failure, $e);
+        }
+
+        self::assertFalse(\is_resource($body->detach()));
     }
 
     public function testAttemptsSourceCloseWhenResponseFactoryFails(): void
@@ -4922,7 +4971,7 @@ class StreamHandlerTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid cert request option');
-        $handler(new Request('GET', 'http://example.com'), ['cert' => $cert]);
+        $handler(new Request('GET', 'http://example.com'), ['cert' => $cert])->wait();
     }
 
     public static function invalidCertOptionProvider(): array
@@ -4947,7 +4996,7 @@ class StreamHandlerTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid ssl_key request option');
-        $handler(new Request('GET', 'http://example.com'), ['ssl_key' => $sslKey]);
+        $handler(new Request('GET', 'http://example.com'), ['ssl_key' => $sslKey])->wait();
     }
 
     public static function invalidSslKeyOptionProvider(): array
@@ -5136,17 +5185,24 @@ class StreamHandlerTest extends TestCase
         $this->queueRes();
         $handler = new StreamHandler();
         $previous = new \Error('progress bug');
+        $stats = null;
 
         try {
             $handler(new Request('GET', Server::$url), [
                 'progress' => static function () use ($previous): void {
                     throw $previous;
                 },
-            ]);
+                'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                    $stats = $transferStats;
+                },
+            ])->wait();
             self::fail('Expected Error');
         } catch (\Error $e) {
             self::assertSame($previous, $e);
         }
+
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertSame($previous, $stats->getHandlerErrorData());
     }
 
     public function testProgressExceptionRejectsStreamedRequest(): void
@@ -5474,7 +5530,7 @@ class StreamHandlerTest extends TestCase
         $this->expectExceptionMessage('An unknown-size HTTP/1.0 request body requires Content-Length');
 
         try {
-            $handler(new Request('PUT', Server::$url, [], $body, '1.0'), []);
+            $handler(new Request('PUT', Server::$url, [], $body, '1.0'), [])->wait();
         } finally {
             self::assertSame([], Server::received());
         }
@@ -5542,7 +5598,7 @@ class StreamHandlerTest extends TestCase
         $handler = new StreamHandler();
 
         $this->expectException(\InvalidArgumentException::class);
-        $handler($req, ['on_headers' => 'error!']);
+        $handler($req, ['on_headers' => 'error!'])->wait();
     }
 
     public function testEnsuresProgressIsCallable(): void
@@ -5552,7 +5608,7 @@ class StreamHandlerTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('progress client option must be callable');
-        $handler($req, ['progress' => 'error!']);
+        $handler($req, ['progress' => 'error!'])->wait();
     }
 
     public function testRejectsPromiseWhenOnHeadersFails(): void
@@ -5769,6 +5825,7 @@ class StreamHandlerTest extends TestCase
         $handler = new StreamHandler();
         $request = new Request('GET', Server::$url);
         $previous = new \Error('sink bug');
+        $stats = null;
         $sink = FnStream::decorate(Psr7\Utils::streamFor(), [
             'write' => static function (string $data) use ($previous): int {
                 throw $previous;
@@ -5776,11 +5833,20 @@ class StreamHandlerTest extends TestCase
         ]);
 
         try {
-            $handler($request, ['sink' => $sink]);
+            $handler($request, [
+                'sink' => $sink,
+                'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                    $stats = $transferStats;
+                },
+            ])->wait();
             self::fail('Expected Error');
         } catch (\Error $e) {
             self::assertSame($previous, $e);
         }
+
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertTrue($stats->hasResponse());
+        self::assertSame($previous, $stats->getHandlerErrorData());
     }
 
     public function testThrowsResponseTransferExceptionWhenResponseBodyReadFails(): void
@@ -5845,7 +5911,7 @@ class StreamHandlerTest extends TestCase
         ];
 
         try {
-            $this->invokeStreamHandlerCreateResponse($handler, $request, [], $source, $headers);
+            $this->invokeStreamHandlerCreateResponse($handler, $request, [], $source, $headers)->wait();
             self::fail('Expected Error');
         } catch (\Error $e) {
             self::assertSame($previous, $e);
@@ -6014,7 +6080,7 @@ class StreamHandlerTest extends TestCase
         ]);
 
         try {
-            $handler($request, ['sink' => $sink]);
+            $handler($request, ['sink' => $sink])->wait();
             self::fail('Expected Error');
         } catch (\Error $e) {
             self::assertSame($previous, $e);
@@ -6181,7 +6247,7 @@ class StreamHandlerTest extends TestCase
 
                     throw $previous;
                 },
-            ]);
+            ])->wait();
 
             self::fail('Expected RuntimeException');
         } catch (\RuntimeException $e) {
@@ -6210,7 +6276,7 @@ class StreamHandlerTest extends TestCase
 
                     throw $previous;
                 },
-            ]);
+            ])->wait();
 
             self::fail('Expected RuntimeException');
         } catch (\RuntimeException $e) {
@@ -6307,7 +6373,7 @@ class StreamHandlerTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('transport_sharing');
 
-        $handler(new Request('GET', Server::$url), []);
+        $handler(new Request('GET', Server::$url), [])->wait();
     }
 
     public function testStreamHandlerRequiredTransportSharingDependsOnSessionSupport(): void
@@ -6323,7 +6389,7 @@ class StreamHandlerTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('transport_sharing');
 
-        $handler(new Request('GET', Server::$url), []);
+        $handler(new Request('GET', Server::$url), [])->wait();
     }
 
     public function testStreamHandlerRequiredTransportSharingRequiresHttps(): void
@@ -6334,34 +6400,24 @@ class StreamHandlerTest extends TestCase
 
         $handler = new StreamHandler(['transport_sharing' => TransportSharing::HANDLER_REQUIRE]);
         $request = new Request('GET', Server::$url);
-        $stats = null;
-        $statsCalls = 0;
-        $exception = null;
-        $exceptionRequest = null;
+        $called = false;
 
         try {
             $handler($request, [
-                'on_stats' => static function (TransferStats $transferStats) use (&$stats, &$statsCalls): void {
-                    $stats = $transferStats;
-                    ++$statsCalls;
+                'on_stats' => static function () use (&$called): void {
+                    $called = true;
                 },
             ])->wait();
 
             self::fail('Expected RequestException');
         } catch (RequestException $e) {
-            $exception = $e;
             $exceptionRequest = $e->getRequest();
             self::assertStringContainsString('HTTPS', $e->getMessage());
             self::assertSame($request->getMethod(), $exceptionRequest->getMethod());
             self::assertSame((string) $request->getUri(), (string) $exceptionRequest->getUri());
         }
 
-        self::assertInstanceOf(TransferStats::class, $stats);
-        self::assertSame(1, $statsCalls);
-        self::assertFalse($stats->hasResponse());
-        self::assertSame($exceptionRequest->getMethod(), $stats->getRequest()->getMethod());
-        self::assertSame((string) $exceptionRequest->getUri(), (string) $stats->getRequest()->getUri());
-        self::assertSame($exception, $stats->getHandlerErrorData());
+        self::assertFalse($called);
     }
 
     public function testStreamHandlerRequiredTransportSharingRejectsHttpRedirect(): void
@@ -6408,7 +6464,7 @@ class StreamHandlerTest extends TestCase
             'stream_context' => [
                 'ssl' => $sslContext,
             ],
-        ]);
+        ])->wait();
     }
 
     public static function freshHandshakeSslContextProvider(): iterable
@@ -6432,7 +6488,7 @@ class StreamHandlerTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage(\sprintf('SSL context option "%s"', $expectedContextOption));
 
-        $handler(new Request('GET', 'https://example.com/'), $options);
+        $handler(new Request('GET', 'https://example.com/'), $options)->wait();
     }
 
     public static function pathTlsRequestOptionProvider(): iterable
@@ -6940,7 +6996,7 @@ class StreamHandlerTest extends TestCase
 
         $handler(new Request('GET', Server::$url), [
             'curl' => [\CURLOPT_LOW_SPEED_LIMIT => 10],
-        ]);
+        ])->wait();
     }
 
     public function testStreamHandlerDoesNotRejectDigestAuthOption(): void
@@ -6968,7 +7024,7 @@ class StreamHandlerTest extends TestCase
 
         $handler($request, [
             'expect' => true,
-        ]);
+        ])->wait();
     }
 
     /**

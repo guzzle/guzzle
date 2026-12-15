@@ -214,8 +214,25 @@ final class StreamHandler
         #[\SensitiveParameter]
         array $options
     ): PromiseInterface {
-        $this->onStatsException = null;
+        try {
+            return $this->transfer($request, $options);
+        } catch (\Throwable $e) {
+            $this->onStatsException = null;
 
+            /** @var PromiseInterface<ResponseInterface, mixed> */
+            return P\Create::rejectionFor($e);
+        }
+    }
+
+    /**
+     * @return PromiseInterface<ResponseInterface, mixed>
+     */
+    private function transfer(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array $options
+    ): PromiseInterface {
         // Sleep if there is a delay specified.
         if (isset($options['delay'])) {
             Clock::sleep((int) ($options['delay'] * 1000));
@@ -268,6 +285,8 @@ final class StreamHandler
         // path, so validate their framing normally.
         $framing = RequestFraming::analyze($request->withoutHeader('Expect'));
         $request = $framing->request;
+        $started = false;
+        $stream = null;
 
         try {
             self::assertRequestUriSupported($request, $options);
@@ -278,7 +297,7 @@ final class StreamHandler
 
             $deadline = null;
             $headers = [];
-            $stream = $this->createStream($request, $options, $body, $deadline, $headers);
+            $stream = $this->createStream($request, $options, $body, $started, $deadline, $headers);
 
             return $this->createResponse(
                 $request,
@@ -289,32 +308,27 @@ final class StreamHandler
                 $startTime,
                 $deadline
             );
-        } catch (\InvalidArgumentException $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            if ($this->isOnStatsException($e)) {
+        } catch (\Throwable $e) {
+            // The exception's trace would keep the connection open.
+            if (\is_resource($stream)) {
+                \fclose($stream);
+            }
+
+            if ($e === $this->onStatsException) {
                 throw $e;
             }
 
-            if (!$e instanceof TransferException) {
+            if (!$e instanceof TransferException && !$e instanceof \InvalidArgumentException && !$e instanceof \Error) {
                 $e = new RequestException($e->getMessage(), $request, 0, $e);
             }
-            $this->invokeStats($options, $request, $startTime, null, $e);
+
+            if ($started) {
+                $this->invokeStats($options, $request, $startTime, null, $e);
+            }
 
             /** @var PromiseInterface<ResponseInterface, mixed> */
             return P\Create::rejectionFor($e);
         }
-    }
-
-    private function isOnStatsException(\Throwable $e): bool
-    {
-        if ($this->onStatsException !== $e) {
-            return false;
-        }
-
-        $this->onStatsException = null;
-
-        return true;
     }
 
     private static function isConnectTimeoutError(string $message): bool
@@ -660,7 +674,7 @@ final class StreamHandler
         } elseif ($sink !== $stream) {
             try {
                 $this->drain($request, $response, $stream, $sink, $declaredLength, $encodedBody);
-            } catch (ResponseException $e) {
+            } catch (\Throwable $e) {
                 // PSR-7 wraps what a read throws.
                 for ($previous = $e->getPrevious(); $previous !== null; $previous = $previous->getPrevious()) {
                     if ($previous instanceof ProgressCallbackException) {
@@ -1020,6 +1034,7 @@ final class StreamHandler
         array $options,
         #[\SensitiveParameter]
         string $body,
+        bool &$started,
         ?float &$deadline,
         #[\SensitiveParameter]
         array &$headers
@@ -1077,6 +1092,7 @@ final class StreamHandler
 
         $commitTlsSessions = $this->applyTlsSessionResumption($request, $context, $customSslContext);
 
+        $started = true;
         // With "request_fulluri" PHP sends the URI as it is given.
         $uri = $this->resolveHost($request)->withUserInfo('');
 

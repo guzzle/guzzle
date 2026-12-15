@@ -259,7 +259,7 @@ class UtilsTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Enabling the "stream" request option on a stream handler configured with the "max_host_connections" or "max_total_connections" option is not supported because streamed connections cannot be capped.');
 
-        $handler(new Request('GET', 'http://localhost/'), ['stream' => true]);
+        $handler(new Request('GET', 'http://localhost/'), ['stream' => true])->wait();
     }
 
     public static function connectionCapOptionProvider(): iterable
@@ -286,7 +286,7 @@ class UtilsTest extends TestCase
             // whose conflict message proves the option was forwarded.
             $this->expectException(InvalidArgumentException::class);
             $this->expectExceptionMessage('The "multiplex" request option cannot be combined with a CurlMultiHandler whose "multiplex" option is Multiplexing::NONE; remove the handler option or set the request option to "eager".');
-            $handler(new Request('GET', 'https://example.com', [], null, '2.0'), ['multiplex' => Multiplexing::REQUIRE_EAGER]);
+            $handler(new Request('GET', 'https://example.com', [], null, '2.0'), ['multiplex' => Multiplexing::REQUIRE_EAGER])->wait();
         } finally {
             self::setCurlVersionInfo($previous);
         }
@@ -455,7 +455,7 @@ class UtilsTest extends TestCase
             $this->expectException(InvalidArgumentException::class);
             $this->expectExceptionMessage('Enabling the "stream" request option on a stream handler configured with the "max_host_connections" or "max_total_connections" option is not supported because streamed connections cannot be capped.');
 
-            $handler(new Request('GET', 'http://localhost/'), ['stream' => true]);
+            $handler(new Request('GET', 'http://localhost/'), ['stream' => true])->wait();
         } finally {
             Utils::setDefaultHandlerFactory(null);
             self::setCurlVersionInfo($previousVersionInfo);

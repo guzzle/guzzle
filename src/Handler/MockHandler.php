@@ -107,7 +107,8 @@ final class MockHandler implements \Countable
         }
 
         if (isset($options['on_stats']) && !\is_callable($options['on_stats'])) {
-            throw new InvalidArgumentException('on_stats must be callable');
+            /** @var PromiseInterface<ResponseInterface, mixed> */
+            return P\Create::rejectionFor(new InvalidArgumentException('on_stats must be callable'));
         }
 
         $this->lastRequest = $request;
@@ -118,14 +119,19 @@ final class MockHandler implements \Countable
 
         if (isset($options['on_headers'])) {
             if (!\is_callable($options['on_headers'])) {
-                throw new InvalidArgumentException('on_headers must be callable');
+                /** @var PromiseInterface<ResponseInterface, mixed> */
+                return P\Create::rejectionFor(new InvalidArgumentException('on_headers must be callable'));
             }
 
             $onHeaders = $options['on_headers'];
         }
 
         if (\is_callable($response)) {
-            $response = $response($request, $options);
+            try {
+                $response = $response($request, $options);
+            } catch (\Throwable $e) {
+                $response = $e;
+            }
         }
 
         $response = $response instanceof \Throwable

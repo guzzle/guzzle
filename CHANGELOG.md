@@ -33,6 +33,8 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Classify an unsupported libcurl as `RequestException`, not `ConnectException`
 - Classify missing TLS files on the stream handler as `InvalidArgumentException`
 - Raise the minimum libcurl version to 7.52.1
+- Reject promises instead of throwing from the built-in handlers
+- Stop offering an `\Error` or an invalid option to retry deciders
 
 ### Removed
 

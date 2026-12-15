@@ -221,6 +221,10 @@ final class Middleware
      * Middleware that retries requests based on the boolean result of
      * invoking the provided "decider" function.
      *
+     * The decider is not asked about an \Error or a
+     * GuzzleHttp\Exception\InvalidArgumentException: a bug or an invalid option
+     * fails every time, so the middleware passes such a rejection on.
+     *
      * If no delay function is provided, a simple implementation of exponential
      * backoff will be utilized.
      *

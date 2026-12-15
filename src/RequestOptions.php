@@ -349,8 +349,10 @@ final class RequestOptions
      * The callback is invoked with transfer statistics about the request, the
      * response received, or the error encountered. Included in the data is the
      * total amount of time taken to send the request. Exceptions thrown by
-     * on_stats are not wrapped by Guzzle. Built-in handlers reject non-callable
-     * values before starting the transfer. The built-in cURL handlers release
+     * on_stats are not wrapped by Guzzle; they reject the request promise as
+     * they are. Built-in handlers reject non-callable on_stats values before
+     * starting the transfer, and do not invoke on_stats for a request that
+     * fails before its transfer starts. The built-in cURL handlers release
      * native easy handles before invoking on_stats and invoke it per low-level
      * transfer attempt. When this callback is supplied via GuzzleHttp\Pool's
      * "options" configuration, the pool appends the request's iterable key as a

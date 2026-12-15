@@ -85,7 +85,7 @@ class CurlMultiHandlerTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('on_trailers must be callable');
 
-        $handler(new Request('GET', Server::$url), ['on_trailers' => 'not-a-function']);
+        $handler(new Request('GET', Server::$url), ['on_trailers' => 'not-a-function'])->wait();
     }
 
     public function testTimeToNextDoesNotTruncateSubSecondDelay(): void
@@ -1029,7 +1029,7 @@ class CurlMultiHandlerTest extends TestCase
         $_SERVER['curl_multi_setopt_fail'] = \CURLMOPT_MAXCONNECTS;
 
         try {
-            $handler(new Request('GET', Server::$url), []);
+            $handler(new Request('GET', Server::$url), [])->wait();
             self::fail('Expected InvalidArgumentException.');
         } catch (InvalidArgumentException $e) {
             self::assertStringContainsString('Unable to apply the cURL multi option CURLMOPT_MAXCONNECTS', $e->getMessage());
@@ -1079,7 +1079,7 @@ class CurlMultiHandlerTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Invalid cURL multi option "not-a-curlmopt-option".');
-        $a($request, []);
+        $a($request, [])->wait();
     }
 
     public function testRejectsUnknownConstructorOption(): void
@@ -1193,7 +1193,7 @@ class CurlMultiHandlerTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('The "multiplex" request option cannot be combined with a CurlMultiHandler whose "multiplex" option is Multiplexing::NONE; remove the handler option or set the request option to "eager".');
-        $a(new Request('GET', Server::$url, [], null, '2.0'), ['multiplex' => Multiplexing::WAIT]);
+        $a(new Request('GET', Server::$url, [], null, '2.0'), ['multiplex' => Multiplexing::WAIT])->wait();
     }
 
     public static function requiredMultiplexOnNoneHandlerProvider(): iterable
@@ -1224,7 +1224,7 @@ class CurlMultiHandlerTest extends TestCase
 
             $this->expectException(\InvalidArgumentException::class);
             $this->expectExceptionMessage('The "multiplex" request option cannot be combined with a CurlMultiHandler whose "multiplex" option is Multiplexing::NONE; remove the handler option or set the request option to "eager".');
-            $a(new Request('GET', Server::$url, [], null, '2.0'), ['multiplex' => $multiplex]);
+            $a(new Request('GET', Server::$url, [], null, '2.0'), ['multiplex' => $multiplex])->wait();
         } finally {
             self::setCurlVersionInfo($previousVersionInfo);
         }
@@ -1239,7 +1239,7 @@ class CurlMultiHandlerTest extends TestCase
         $a = new CurlMultiHandler(['multiplex' => Multiplexing::NONE]);
 
         try {
-            $a(new Request('GET', Server::$url, [], null, '2.0'), ['multiplex' => Multiplexing::WAIT]);
+            $a(new Request('GET', Server::$url, [], null, '2.0'), ['multiplex' => Multiplexing::WAIT])->wait();
             self::fail('Expected the multiplex handler conflict to be rejected.');
         } catch (\InvalidArgumentException $e) {
             self::assertStringContainsString('Multiplexing::NONE', $e->getMessage());
@@ -1270,7 +1270,7 @@ class CurlMultiHandlerTest extends TestCase
         $a = new CurlMultiHandler(['handle_factory' => self::recordingHandleFactory($events)]);
 
         try {
-            $a(new Request('GET', Server::$url, [], null, $version), ['multiplex' => Multiplexing::NONE]);
+            $a(new Request('GET', Server::$url, [], null, $version), ['multiplex' => Multiplexing::NONE])->wait();
             self::fail('Expected the custom handle factory conflict to be rejected.');
         } catch (InvalidArgumentException $e) {
             self::assertSame('The "multiplex" request option can only be Multiplexing::NONE on a CurlMultiHandler with a custom "handle_factory" when the handler\'s own "multiplex" option is Multiplexing::NONE, because the guarantee is enforced against the native easy handle the factory controls.', $e->getMessage());
@@ -1421,7 +1421,7 @@ class CurlMultiHandlerTest extends TestCase
             $a = new CurlMultiHandler();
 
             try {
-                $a(new Request('GET', Server::$url, [], null, '1.1'), ['multiplex' => Multiplexing::NONE]);
+                $a(new Request('GET', Server::$url, [], null, '1.1'), ['multiplex' => Multiplexing::NONE])->wait();
                 self::fail('Expected the hardening failure to be rejected.');
             } catch (InvalidArgumentException $e) {
                 // The hardening is the guarantee on these runtimes, so
@@ -1461,7 +1461,7 @@ class CurlMultiHandlerTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('The "multiplex" request option can only be Multiplexing::NONE for an HTTP/1.x request on a CurlMultiHandler that permits multiplexing; set the "multiplex" client or CurlMultiHandler constructor option to Multiplexing::NONE to disable multiplexing for every transfer, or send the request with its "version" option set to "1.1".');
-        $a(new Request('GET', Server::$url, [], null, $version), ['multiplex' => Multiplexing::NONE]);
+        $a(new Request('GET', Server::$url, [], null, $version), ['multiplex' => Multiplexing::NONE])->wait();
     }
 
     public function testRejectsMultiplexNoneForProxiedHttp3OnMultiplexingHandler(): void
@@ -1485,7 +1485,7 @@ class CurlMultiHandlerTest extends TestCase
             $a(new Request('GET', 'https://example.com', [], null, '3'), [
                 'multiplex' => Multiplexing::NONE,
                 'proxy' => 'http://127.0.0.1:8125',
-            ]);
+            ])->wait();
         } finally {
             self::setCurlVersionInfo($previousVersionInfo);
         }
@@ -1502,7 +1502,7 @@ class CurlMultiHandlerTest extends TestCase
         $a(new Request('GET', Server::$url, [], null, '1.1'), [
             'multiplex' => Multiplexing::NONE,
             'curl' => [\CURLOPT_HTTPAUTH => \CURLAUTH_DIGEST],
-        ]);
+        ])->wait();
     }
 
     public static function multiplexNoneExpectHeaderProvider(): iterable
@@ -1523,7 +1523,7 @@ class CurlMultiHandlerTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('The "multiplex" request option cannot be Multiplexing::NONE for a request carrying an "Expect: 100-continue" header on a CurlMultiHandler that permits multiplexing; remove the explicitly supplied "Expect" header, set the "expect" request option to false to prevent it being added automatically, or set the "multiplex" client or CurlMultiHandler constructor option to Multiplexing::NONE.');
-        $a(new Request('GET', Server::$url, ['Expect' => $headerValue], null, '1.1'), ['multiplex' => Multiplexing::NONE]);
+        $a(new Request('GET', Server::$url, ['Expect' => $headerValue], null, '1.1'), ['multiplex' => Multiplexing::NONE])->wait();
     }
 
     public static function persistentShareMatcherPinProvider(): iterable
@@ -1552,7 +1552,7 @@ class CurlMultiHandlerTest extends TestCase
 
             $this->expectException(InvalidArgumentException::class);
             $this->expectExceptionMessage('The "multiplex" request option cannot be Multiplexing::NONE on a CurlMultiHandler that permits multiplexing and requires persistent transport sharing; set the "multiplex" client or CurlMultiHandler constructor option to Multiplexing::NONE, or use TransportSharing::PERSISTENT_PREFER.');
-            $a(new Request('GET', Server::$url, [], null, '1.1'), ['multiplex' => Multiplexing::NONE]);
+            $a(new Request('GET', Server::$url, [], null, '1.1'), ['multiplex' => Multiplexing::NONE])->wait();
         } finally {
             self::setCurlVersionInfo($previousVersionInfo);
         }
@@ -3718,7 +3718,7 @@ class CurlMultiHandlerTest extends TestCase
 
         try {
             try {
-                $handler(new Request('GET', Server::$url), []);
+                $handler(new Request('GET', Server::$url), [])->wait();
                 self::fail('Expected RequestException.');
             } catch (RequestException $e) {
                 self::assertStringContainsString('Unable to add the cURL handle', $e->getMessage());
@@ -3782,7 +3782,7 @@ class CurlMultiHandlerTest extends TestCase
             $_SERVER['curl_multi_add_handle_result'] = \CURLM_INTERNAL_ERROR;
 
             try {
-                $handler(new Request('GET', Server::$url), []);
+                $handler(new Request('GET', Server::$url), [])->wait();
                 self::fail('Expected RequestException.');
             } catch (RequestException $e) {
                 self::assertStringContainsString('Unable to add the cURL handle', $e->getMessage());
@@ -3940,7 +3940,7 @@ class CurlMultiHandlerTest extends TestCase
         try {
             $handler(new Request('GET', 'https://example.com'), [
                 'proxy' => 'http://user:pass@proxy.example.com:8080',
-            ]);
+            ])->wait();
             self::fail('Expected RequestException.');
         } catch (RequestException $e) {
             self::assertStringContainsString($name, $e->getMessage());
@@ -3974,7 +3974,7 @@ class CurlMultiHandlerTest extends TestCase
         try {
             $handler(new Request('GET', 'https://example.com'), [
                 'proxy' => 'http://user:pass@proxy.example.com:8080',
-            ]);
+            ])->wait();
             self::fail('Expected RequestException.');
         } catch (RequestException $e) {
             self::assertStringContainsString('CURLOPT_FRESH_CONNECT', $e->getMessage());
@@ -4639,10 +4639,12 @@ class CurlMultiHandlerTest extends TestCase
 
         $handler = new CurlMultiHandler(['handle_factory' => $factory]);
 
+        $promise = $handler(new Request('GET', 'http://%65vil.test:1/'), []);
+
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage('must not contain a percent escape');
 
-        $handler(new Request('GET', 'http://%65vil.test:1/'), []);
+        $promise->wait();
     }
 
     public function testRejectsAForeignUriHostWithAnAuthorityDelimiterWithoutConnecting(): void
@@ -4675,7 +4677,7 @@ class CurlMultiHandlerTest extends TestCase
         $handler(new UnvalidatedUriRequest(
             new Request('GET', 'file://placeholder.test/x'),
             new UnvalidatedUri('file', "e\u{200B}vil.test", null, '/x')
-        ), []);
+        ), [])->wait();
     }
 
     public function testStillTransfersANoncanonicalNumericHost(): void

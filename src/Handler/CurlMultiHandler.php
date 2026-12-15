@@ -283,6 +283,24 @@ final class CurlMultiHandler
         array $options
     ): PromiseInterface {
         $this->assertOpen();
+
+        try {
+            return $this->transfer($request, $options);
+        } catch (\Throwable $e) {
+            /** @var PromiseInterface<ResponseInterface, mixed> */
+            return P\Create::rejectionFor($e);
+        }
+    }
+
+    /**
+     * @return PromiseInterface<ResponseInterface, mixed>
+     */
+    private function transfer(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array $options
+    ): PromiseInterface {
         HostValidator::assertRequestHost($request);
 
         $easy = $this->factory->create($request, $options);
@@ -934,7 +952,7 @@ final class CurlMultiHandler
 
     /**
      * Describes the state that stopped a wait, for the fallback rejection in
-     * __invoke(). Only meaningful when the transfer did not settle.
+     * transfer(). Only meaningful when the transfer did not settle.
      */
     private function describeStalledWait(int $id, object $waitToken): string
     {

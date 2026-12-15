@@ -419,6 +419,12 @@ for a handler to return a response directly. A handler promise's `wait()` method
 must complete the transfer or throw the rejection reason. Asynchronous client
 methods return the promise without blocking.
 
+A request that fails in a built-in handler, even because of an `\Error` or an
+invalid option, rejects the returned promise. Only a call to a closed handler,
+or to a `MockHandler` whose queue is empty, throws. A custom handler should
+reject its promise too: a client also turns what a handler throws into a
+rejected promise, but the middleware in between does not see that rejection.
+
 ### Request Option Ownership
 
 Request options are applied by different parts of Guzzle. A custom handler
@@ -516,10 +522,11 @@ thrown exception.
 
 The `on_stats` option is invoked when the handler has finished sending a
 request, with a `GuzzleHttp\TransferStats` object that describes the response
-received or the error encountered. Exceptions thrown by `on_stats` are not
-wrapped by Guzzle and may escape from the handler wait path. Built-in cURL
-handlers release native cURL handles before invoking `on_stats` and may invoke
-it per low-level transfer attempt.
+received or the error encountered. Built-in handlers do not invoke it for a
+request that fails before its transfer starts. Exceptions thrown by `on_stats`
+are not wrapped by Guzzle; they reject the request promise as they are. Built-in
+cURL handlers release native cURL handles before invoking `on_stats` and may
+invoke it per low-level transfer attempt.
 
 The `progress` option is invoked with the documented argument order: the total
 number of bytes expected to be downloaded, the number of bytes downloaded so
