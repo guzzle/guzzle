@@ -28,6 +28,11 @@
   than throwing, so it cannot obscure the original exception.
 - Anchor validation patterns to the true end of input with the `D` modifier or
   `\z`; a bare `$` accepts a trailing newline.
+- Do not add checks for requests that only another PSR-7 implementation can
+  build: what it accepts is its own responsibility. Before adding a check,
+  confirm that Guzzle's own PSR-7 classes let the input through. Leave the
+  existing checks, such as the one for line breaks in header values, as they
+  are.
 - Never embed raw control bytes in exception messages and other diagnostics;
   escape or redact the offending value first.
 - Convert only an `\Exception` into a Guzzle exception, apart from what the cURL

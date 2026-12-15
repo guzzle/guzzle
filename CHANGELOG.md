@@ -63,13 +63,12 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the stream handler mistaking a missing TLS file path for a network error
 
 
-## 8.7.1 - Upcoming
+## 8.7.1 - 2026-12-15
 
 ### Fixed
 
-- Remove every `Content-Encoding` casing from decoded cURL handler responses
+- Remove every `Content-Encoding` casing from decoded responses
 - Stop the stream handler writing debug output for an empty `debug` value
-- Remove every `Content-Encoding` casing from decoded stream handler responses
 - Fix the stream handler giving up after a refused address without a timeout
 
 
