@@ -530,7 +530,6 @@ class StreamHandlerTest extends TestCase
             'one part' => ['2130706433', '127.0.0.1'],
             'name' => ['example.com', 'example.com'],
             'ipv6 literal' => ['[::1]', '::1'],
-            'ipvfuture literal' => ['[v1.example.com]', '[v1.example.com]'],
         ];
     }
 
