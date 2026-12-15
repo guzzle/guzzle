@@ -48,7 +48,7 @@ final class HostValidator
         $values = [];
         foreach ($request->getHeaders() as $name => $list) {
             if (Psr7\Utils::caselessEquals((string) $name, 'Host')) {
-                $values = \array_merge($values, $list);
+                $values = \array_merge($values, \array_values($list));
             }
         }
 
