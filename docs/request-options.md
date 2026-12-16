@@ -1708,8 +1708,8 @@ that decision:
 The TLS request options (`verify`, `cert`, `cert_type`, `ssl_key`,
 `ssl_key_type`, `crypto_groups`, `crypto_method` and `crypto_method_max`)
 configure the connection to the origin server, also when it is tunneled through
-a proxy, and not the connection to an HTTPS proxy. Use the
-[`proxy_tls`](#proxy_tls) request option to configure how an HTTPS proxy's
+a proxy, and not the connection to a proxy that uses TLS. Use the
+[`proxy_tls`](#proxy_tls) request option to configure how such a proxy's
 certificate is verified.
 
 The stream handler forwards requests through PHP's HTTP stream wrapper, which
@@ -1721,10 +1721,10 @@ anything other than `http://` or a raw PHP transport such as `tcp://`, `ssl://`,
 or `tls://`. Credentials in a raw transport URL are rejected the same way. An
 "https" request through an SSL/TLS-family transport is rejected with a
 `RequestException` before connecting, because PHP cannot start a second TLS
-session inside the one open to the proxy. For an "http" request through such a
-transport those TLS request options, except `crypto_groups`, are used for the
-connection to the proxy instead, because PHP has one TLS configuration for a
-request; [`proxy_tls`](#proxy_tls) replaces `verify` there. The proxy's
+session inside the one open to the proxy. For an "http" request, `ssl://` and
+`tls://` negotiate TLS 1.2 or newer with the proxy, a transport such as
+`tlsv1.3://` negotiates the version it names, and the `ssl` options of
+[`stream_context`](#stream_context) apply to that connection. The proxy's
 certificate is checked against the proxy's host name, which fails for an IPv6
 literal. A recognized SSL/TLS-family transport that this PHP build's
 `stream_get_transports()` does not provide (for example `tls://` on a build
@@ -1885,7 +1885,8 @@ Types
 
 Default
 None. The cURL handlers verify an HTTPS proxy against libcurl's default CA
-store, which the `openssl.cafile` and `curl.cainfo` settings do not change.
+store, which the `openssl.cafile` and `curl.cainfo` settings do not change. The
+stream handler verifies a proxy against PHP's default CA store.
 
 Constant
 `GuzzleHttp\RequestOptions::PROXY_TLS`
@@ -1905,7 +1906,7 @@ $client->request('GET', 'https://example.com', [
 > proxy that uses TLS. On the cURL handler, a `verify` other than `true`
 > requires cURL 8.5.0 or higher for HTTP requests sent through an HTTPS proxy.
 > The stream handler applies the option to HTTP requests sent through an
-> SSL/TLS-family transport, where it replaces `verify`.
+> SSL/TLS-family transport.
 
 ## query
 
@@ -2482,8 +2483,8 @@ redirects, proxy, TLS certificate files, TLS private keys, protocol versions,
 verification, progress, debug output, sinks, cookies, and allowed protocols.
 TLS minimum protocol versions are managed through the `crypto_method` request
 option, maximum protocol versions are managed through the `crypto_method_max`
-request option, and TLS verification is managed through the `verify` request
-option.
+request option, and TLS verification is managed through the `verify` and
+`proxy_tls` request options.
 
 ## synchronous
 

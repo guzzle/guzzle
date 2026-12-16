@@ -434,7 +434,7 @@ final class RequestOptions
      * proxy that uses TLS. On the cURL handler, a verify other than true
      * requires cURL 8.5.0 or higher for HTTP requests sent through an HTTPS
      * proxy. The stream handler applies the option to HTTP requests sent
-     * through an SSL/TLS-family transport, where it replaces verify.
+     * through an SSL/TLS-family transport.
      */
     public const PROXY_TLS = 'proxy_tls';
 

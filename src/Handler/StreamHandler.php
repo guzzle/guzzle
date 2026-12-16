@@ -2190,24 +2190,25 @@ final class StreamHandler
         #[\SensitiveParameter]
         array $options
     ): void {
-        if (!isset($options['proxy_tls'])) {
-            return;
-        }
-
-        $proxyTls = ProxyTls::normalize($options['proxy_tls']);
+        $proxyTls = ProxyTls::normalize($options['proxy_tls'] ?? []);
 
         $proxy = $context['http']['proxy'] ?? null;
         if (
-            !\array_key_exists('verify', $proxyTls)
-            || 'https' === $request->getUri()->getScheme()
+            'https' === $request->getUri()->getScheme()
             || !\is_string($proxy)
             || ProxyOptions::proxyScheme($proxy) === 'tcp'
         ) {
             return;
         }
 
-        unset($context['ssl']['cafile'], $context['ssl']['capath']);
-        $this->applyVerifyOption($context, $proxyTls['verify']);
+        // The other TLS request options are meant for the origin.
+        $context['ssl'] = [];
+        $this->applyVerifyOption($context, $proxyTls['verify'] ?? true);
+
+        // A transport such as tlsv1.1:// names its own version.
+        if (!\str_starts_with($proxy, 'tlsv')) {
+            $context['ssl']['min_proto_version'] = \STREAM_CRYPTO_PROTO_TLSv1_2;
+        }
     }
 
     /**

@@ -37,6 +37,8 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop offering an `\Error` or an invalid option to retry deciders
 - Stop wrapping an `\Error` from a callback, stream, or factory
 - Send absolute-form request targets to proxies from the stream handler
+- Stop applying the origin's TLS options to a stream handler TLS proxy
+- Require TLS 1.2 or newer for `ssl://` and `tls://` stream handler proxies
 
 ### Removed
 
