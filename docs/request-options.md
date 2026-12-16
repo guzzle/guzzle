@@ -731,7 +731,7 @@ bound to one proxy identity: it is sent to whichever proxy libcurl selects for
 the request. Raw `CURLOPT_PROXYHEADER` remains allow-listed and
 caller-controlled, and is always paired with header separation.
 
-In Guzzle 8, every first-class field requires a PHP cURL extension built with
+In Guzzle 9, every first-class field requires a PHP cURL extension built with
 proxy header separation support (with the `CURLOPT_PROXYHEADER`,
 `CURLOPT_HEADEROPT`, and `CURLHEADER_SEPARATE` constants available). Without it
 the request is rejected up front with a `RequestException` regardless of the

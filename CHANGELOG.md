@@ -32,7 +32,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Classify TLS files and cipher lists the TLS library refuses as `TlsException`
 - Classify an unsupported libcurl as `RequestException`, not `ConnectException`
 - Classify missing TLS files on the stream handler as `InvalidArgumentException`
-- Raised the built-in cURL handler floor to libcurl 7.52.1
+- Raise the minimum libcurl version to 7.52.1
 
 ### Removed
 
