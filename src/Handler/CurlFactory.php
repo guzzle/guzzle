@@ -3336,7 +3336,7 @@ final class CurlFactory implements CurlFactoryInterface
         if ($value === \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT) {
             if (!CurlVersion::supportsTls13()) {
                 throw new RequestException(
-                    'Invalid crypto_method request option: TLS 1.3 requires a PHP cURL extension built against cURL 7.52.0 or higher',
+                    'Invalid crypto_method request option: TLS 1.3 requires a PHP cURL extension built with TLS 1.3 support',
                     $easy->request
                 );
             }
