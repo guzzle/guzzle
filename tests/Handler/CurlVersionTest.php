@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace GuzzleHttp\Tests\Handler;
 
-use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Handler\CurlVersion;
 use GuzzleHttp\Psr7\Request;
 use PHPUnit\Framework\TestCase;
@@ -629,7 +629,7 @@ class CurlVersionTest extends TestCase
             'features' => 0,
         ]);
 
-        $this->expectException(ConnectException::class);
+        $this->expectException(RequestException::class);
         $this->expectExceptionMessage('SSL support');
 
         CurlVersion::ensureSupported(new Request('GET', 'http://example.com'));

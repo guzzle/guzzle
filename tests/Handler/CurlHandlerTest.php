@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace GuzzleHttp\Tests\Handler;
 
-use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\InvalidArgumentException;
 use GuzzleHttp\Exception\NetworkException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\ResponseTransferException;
+use GuzzleHttp\Exception\TlsException;
 use GuzzleHttp\Handler\Clock;
 use GuzzleHttp\Handler\CurlFactory;
 use GuzzleHttp\Handler\CurlFactoryInterface;
@@ -114,7 +114,7 @@ class CurlHandlerTest extends TestCase
             $response = $handler($request, $options + [RequestOptions::CRYPTO_GROUPS => ['secp384r1', 'secp256r1']])->wait();
             self::assertSame('ok', (string) $response->getBody());
 
-            $this->expectException(ConnectException::class);
+            $this->expectException(TlsException::class);
             $this->expectExceptionMessage('cURL error 35');
             $handler($request, $options + [RequestOptions::CRYPTO_GROUPS => ['secp384r1']])->wait();
         } finally {
@@ -138,7 +138,7 @@ class CurlHandlerTest extends TestCase
             $response = $handler($request, $options + [RequestOptions::PROXY_TLS => ['verify' => $certificate]])->wait();
             self::assertSame('ok', (string) $response->getBody());
 
-            $this->expectException(ConnectException::class);
+            $this->expectException(TlsException::class);
             $this->expectExceptionMessage('cURL error 60');
             $handler($request, $options + [RequestOptions::VERIFY => $certificate])->wait();
         } finally {

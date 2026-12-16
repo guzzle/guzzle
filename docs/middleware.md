@@ -302,7 +302,9 @@ returns `true`. The decider receives the current retry count, the request, the
 response for fulfilled responses, and the rejection reason for failed transfers.
 A rejection reason may itself expose a response, for example when it is a
 `ResponseException`. A conservative retry strategy should retry only connection
-establishment errors and too many requests errors.
+establishment errors and too many requests errors. TLS failures that the handler
+knows will repeat are a `TlsException`, not a `ConnectException`; see
+[Exceptions](exceptions.md).
 
 ```php
 use GuzzleHttp\Client;

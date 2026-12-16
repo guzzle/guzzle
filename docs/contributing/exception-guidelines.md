@@ -33,6 +33,7 @@ that they could fix by changing their code?
    ├─ Is it happening while sending a specific request (RequestInterface in scope)?
    │  ├─ Network failure, no response yet ──► NetworkException / ConnectException
    │  │                                        / ConnectTimeoutException / NetworkTimeoutException
+   │  ├─ TLS refuses the connection and will again ──► TlsException
    │  ├─ A response was received, then it failed
    │  │  ├─ transfer failure ──► ResponseTransferException / ResponseTimeoutException
    │  │  ├─ local/callback/finalization failure ──► ResponseException
@@ -63,6 +64,17 @@ stream send/connect timeout message. A timeout surfaced as a PSR-7
 that stream: `RequestException` while reading the request body before a
 response, or `ResponseException` once a response exists. It is never a
 `NetworkTimeoutException`.
+
+**Connection failures: `ConnectException` vs. `TlsException`.** Callers retry on
+`ConnectException`. Use `TlsException` only for a TLS failure the handler knows
+will repeat until the TLS configuration of the client or the server changes: TLS
+setup the TLS library refuses, a peer that fails verification, or a handshake
+that either side rejects. A failure the handler cannot tell apart from one that
+another attempt may cure stays a `ConnectException`. `TlsException` extends
+`RequestException`, and so is a PSR-18 `RequestExceptionInterface`, because it
+is not a network failure: the network delivered, and the TLS library, the
+verification of the peer, or the server's TLS said no, whereas a handshake that
+the network cut stays a `ConnectException`.
 
 Note: `ResponseException` extends `RequestException`, so it (and every subtype,
 including `ResponseTransferException` and `ResponseTimeoutException`) is a
@@ -260,10 +272,11 @@ change.
    give it a request — invalid options are not a malformed request.
 4. **Never** throw for 4xx/5xx from `sendRequest()` — that is `http_errors`
    middleware, which PSR-18 mode disables.
-5. Pick `Network*`/`Connect*` (no response), `ResponseTransferException`
-   (response-aware transfer failure), plain `ResponseException` (other
-   response-aware failure), or `RequestException` (can't start) by transfer
-   phase; see the hierarchy in `UPGRADING.md`.
+5. Pick `Network*`/`Connect*` (no response), `TlsException` (TLS refuses the
+   connection), `ResponseTransferException` (response-aware transfer failure),
+   plain `ResponseException` (other response-aware failure), or
+   `RequestException` (can't start) by transfer phase; see the hierarchy in
+   [Exceptions](../exceptions.md).
 6. **Never** convert a throwable that is not an `\Exception` into a Guzzle
    exception, apart from what the cURL extension throws for an option value, and
    catch `\Throwable` only for a duty listed under "What to catch".

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace GuzzleHttp\Handler;
 
-use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\InvalidArgumentException;
+use GuzzleHttp\Exception\RequestException;
 use Psr\Http\Message\RequestInterface;
 
 /**
@@ -458,7 +458,7 @@ final class CurlVersion
         $version = self::get();
 
         if (null === $version || version_compare($version, self::MIN_VERSION, '<')) {
-            throw new ConnectException(\sprintf(
+            throw new RequestException(\sprintf(
                 'cURL %s or higher is required by the cURL handler; %s is installed.',
                 self::MIN_VERSION,
                 $version ?? 'an unknown version'
@@ -466,17 +466,17 @@ final class CurlVersion
         }
 
         if (!\defined('CURL_SSLVERSION_TLSv1_2')) {
-            throw new ConnectException(\sprintf(
+            throw new RequestException(\sprintf(
                 'The PHP cURL extension must be built against cURL %s or higher to use the cURL handler.',
                 self::MIN_VERSION
             ), $request);
         }
 
         if (!\defined('CURLMOPT_MAX_HOST_CONNECTIONS') || !\defined('CURLMOPT_MAX_TOTAL_CONNECTIONS')) {
-            throw new ConnectException('The PHP cURL extension must expose CURLMOPT_MAX_HOST_CONNECTIONS and CURLMOPT_MAX_TOTAL_CONNECTIONS to use the cURL handler.', $request);
+            throw new RequestException('The PHP cURL extension must expose CURLMOPT_MAX_HOST_CONNECTIONS and CURLMOPT_MAX_TOTAL_CONNECTIONS to use the cURL handler.', $request);
         }
 
-        throw new ConnectException('The cURL handler requires libcurl SSL support.', $request);
+        throw new RequestException('The cURL handler requires libcurl SSL support.', $request);
     }
 
     private static function get(): ?string

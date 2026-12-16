@@ -156,6 +156,19 @@ rejected promise, and `send()` and `sendRequest()` throw it. Where Guzzle PSR-7
 3.x rejected the URI as well, Guzzle 8 threw its `\InvalidArgumentException`
 from all three, which also stopped a `Pool`; it is now the previous exception.
 
+#### TLS Failure Exceptions
+
+The built-in handlers now throw the new `GuzzleHttp\Exception\TlsException`,
+which extends `RequestException`, when TLS refuses the connection: the TLS
+library refuses a certificate, key, CA file, or cipher list, the server's
+certificate fails verification, or either side rejects the handshake. Guzzle 8
+threw `ConnectException` for these, except that the cURL handlers threw
+`RequestException` for a file or cipher list that the TLS library refuses. Code
+that catches or retries on `ConnectException`, `NetworkException`, or PSR-18's
+`NetworkExceptionInterface` no longer sees them; catch `TlsException` where you
+handle them. A handshake that is cut short, or a refusal that the handler cannot
+recognize, is still a `ConnectException`.
+
 #### Sink Contents After Redirects
 
 While `allow_redirects` is enabled, the built-in handlers now keep the body of a
