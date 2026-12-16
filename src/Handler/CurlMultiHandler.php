@@ -209,8 +209,7 @@ final class CurlMultiHandler
         $this->addConnectionCapOptions($options);
 
         if ($this->multiplexDisabled) {
-            // CURLPIPE_NOTHING; the constant itself needs libcurl 7.43
-            // headers, which PHP is not required to be built against.
+            // CURLPIPE_NOTHING, a constant that needs libcurl 7.43 headers.
             $this->options[\CURLMOPT_PIPELINING] = 0;
         }
 

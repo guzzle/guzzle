@@ -75,10 +75,8 @@ final class CurlVersion
     // connection.
     private const REQUIRED_HTTP3_MULTIPLEX_VERSION = '8.13.0';
 
-    // curl 7.52.0 introduced HTTPS proxy support, advertised by a feature bit
-    // (a build can meet the version yet lack the feature). Its TLS rework
-    // shipped verification flaws in exactly this path (CVE-2017-2629,
-    // CVE-2017-7468); the latter affects 7.52.0-7.53.1 and was fixed in
+    // curl 7.52.0 introduced HTTPS proxy support, advertised by a feature bit.
+    // Its verification flaws (CVE-2017-2629, CVE-2017-7468) were fixed by
     // 7.54.0, so TLS to a proxy is only trusted from there.
     private const HTTPS_PROXY_VERSION = '7.54.0';
 

@@ -640,8 +640,7 @@ final class CurlFactory implements CurlFactoryInterface
         $authority = \explode('://', $selectedProxy, 2)[1] ?? $selectedProxy;
         $host = \explode('@', $authority, 2)[1] ?? $authority;
 
-        // libcurl 7.53.0-7.62.0 looks up a proxy host of '.' as an empty name,
-        // which some platforms resolve to the local machine.
+        // libcurl 7.53.0-7.62.0 can resolve a proxy host '.' to this machine.
         if (\preg_match('#^\.(?:[:/]|$)#D', $host) !== 0) {
             throw new InvalidArgumentException('Invalid proxy URL.');
         }
@@ -2238,10 +2237,8 @@ final class CurlFactory implements CurlFactoryInterface
             $conf[(int) \constant('CURLOPT_HEADEROPT')] = (int) \constant('CURLHEADER_SEPARATE');
         }
 
-        // Keep the CONNECT header-list separation explicit for effective
-        // HTTP(S) proxy tunnels without a proxy header rather than relying on
-        // libcurl's default. This broad route approximation never decides
-        // managed credential routing.
+        // Do not rely on libcurl's default for tunnels without a proxy header.
+        // This broad route approximation never decides credential routing.
         $proxy = self::getEffectiveProxy($conf);
         if (
             CurlVersion::supportsProxyHeaderSeparation()
