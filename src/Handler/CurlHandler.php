@@ -6,6 +6,7 @@ namespace GuzzleHttp\Handler;
 
 use GuzzleHttp\Exception\InvalidArgumentException;
 use GuzzleHttp\NonSerializableTrait;
+use GuzzleHttp\Promise as P;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\DiagnosticValue;
 use GuzzleHttp\TransportSharing;
@@ -97,6 +98,24 @@ final class CurlHandler
         array $options
     ): PromiseInterface {
         $this->assertOpen();
+
+        try {
+            return $this->transfer($request, $options);
+        } catch (\Throwable $e) {
+            /** @var PromiseInterface<ResponseInterface, mixed> */
+            return P\Create::rejectionFor($e);
+        }
+    }
+
+    /**
+     * @return PromiseInterface<ResponseInterface, mixed>
+     */
+    private function transfer(
+        #[\SensitiveParameter]
+        RequestInterface $request,
+        #[\SensitiveParameter]
+        array $options
+    ): PromiseInterface {
         HostValidator::assertRequestHost($request);
 
         if (isset($options['delay'])) {

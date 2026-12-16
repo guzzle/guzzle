@@ -239,7 +239,8 @@ Catch `\Throwable` only for a duty that does not depend on what was thrown:
 
 - to clean up, such as releasing a handle or closing a connection, and then
   rethrow (a failure of best-effort cleanup itself may be dropped);
-- to reject a promise with it;
+- to reject a promise with it, as every built-in handler does with whatever ends
+  a request;
 - inside a callback that Guzzle gives libcurl, which must not throw: store it
   and abort the transfer;
 - around a call into the cURL extension that sets an option: PHP 8 can reject a

@@ -744,10 +744,28 @@ class CurlHandlerTest extends TestCase
 
         $handler = $this->getHandler(['handle_factory' => $factory]);
 
+        $promise = $handler(new Request('GET', 'http://%65vil.test:1/'), []);
+
         $this->expectException(RequestException::class);
         $this->expectExceptionMessage('must not contain a percent escape');
 
-        $handler(new Request('GET', 'http://%65vil.test:1/'), []);
+        $promise->wait();
+    }
+
+    public function testRejectsWithAnErrorFromTheHandleFactory(): void
+    {
+        $error = new \Error('factory bug');
+        $factory = $this->createMock(CurlFactoryInterface::class);
+        $factory->method('create')->willThrowException($error);
+
+        $promise = $this->getHandler(['handle_factory' => $factory])(new Request('GET', Server::$url), []);
+
+        try {
+            $promise->wait();
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($error, $e);
+        }
     }
 
     public function testRejectsAForeignUriHostWithAnAuthorityDelimiterWithoutConnecting(): void
@@ -780,7 +798,7 @@ class CurlHandlerTest extends TestCase
         $handler(new UnvalidatedUriRequest(
             new Request('GET', 'file://placeholder.test/x'),
             new UnvalidatedUri('file', "e\u{200B}vil.test", null, '/x')
-        ), []);
+        ), [])->wait();
     }
 
     public function testStillTransfersANoncanonicalNumericHost(): void

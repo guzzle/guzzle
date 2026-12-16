@@ -256,6 +256,24 @@ the encoded form, which the matching GET response, still decoded, does not have:
 read the encoded length from `Content-Length`, and leave these headers out when
 you copy a 304 response onto a stored decoded response.
 
+#### Failures of the Built-in Handlers
+
+A built-in handler no longer throws when a request fails, not even for an
+invalid option or an `\Error` from your own code: what it threw is now the
+rejection reason of the promise it returns. Where you call a handler directly
+inside a `try` block, call `wait()` there too; a promise that nobody waits on
+fails silently. In middleware, add a rejection callback to a `try` around the
+next handler.
+
+Rejection callbacks and retry deciders now also receive these failures. One is
+what `on_stats` throws after a request that succeeded, such as the
+`ConnectException` of a request that it sends itself; a decider that accepts it
+sends the succeeded request again. The retry middleware does not ask its decider
+about an `\Error` or a `GuzzleHttp\Exception\InvalidArgumentException`.
+
+The stream handler no longer invokes `on_stats` for a request that fails before
+its transfer starts, such as one with an unsupported URI scheme.
+
 #### Removed Utils Helper APIs
 
 The deprecated `Utils::defaultUserAgent()`, `Utils::headersFromLines()`,

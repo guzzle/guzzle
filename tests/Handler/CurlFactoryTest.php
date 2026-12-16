@@ -1119,7 +1119,7 @@ class CurlFactoryTest extends TestCase
         $this->expectExceptionMessage('CURLOPT_HTTP_VERSION');
         $this->expectExceptionMessage('request protocol version');
 
-        $a($req, ['curl' => [\CURLOPT_HTTP_VERSION => \CURL_HTTP_VERSION_1_0]]);
+        $a($req, ['curl' => [\CURLOPT_HTTP_VERSION => \CURL_HTTP_VERSION_1_0]])->wait();
     }
 
     /**
@@ -8710,7 +8710,7 @@ class CurlFactoryTest extends TestCase
         $handler = new Handler\CurlHandler();
 
         $this->expectException(\InvalidArgumentException::class);
-        $handler($req, ['on_headers' => 'error!']);
+        $handler($req, ['on_headers' => 'error!'])->wait();
     }
 
     public function testIgnoresInterim1xxAndInvokesOnHeadersOnceForFinalResponse(): void
@@ -9677,7 +9677,7 @@ class CurlFactoryTest extends TestCase
         $handler = new Handler\CurlHandler();
 
         $this->expectException(\InvalidArgumentException::class);
-        $handler($req, ['on_trailers' => 'error!']);
+        $handler($req, ['on_trailers' => 'error!'])->wait();
     }
 
     public function testInvokesOnTrailersWithParsedTrailerFields(): void
@@ -9969,7 +9969,7 @@ class CurlFactoryTest extends TestCase
                         throw $sentinel;
                     },
                 ],
-            ]);
+            ])->wait();
             self::fail('Expected RuntimeException');
         } catch (\RuntimeException $e) {
             self::assertSame($sentinel, $e);
@@ -9998,7 +9998,7 @@ class CurlFactoryTest extends TestCase
                         throw $sentinel;
                     },
                 ],
-            ]);
+            ])->wait();
             self::fail('Expected Error');
         } catch (\Error $e) {
             self::assertSame($sentinel, $e);
@@ -10031,7 +10031,7 @@ class CurlFactoryTest extends TestCase
                     $events[] = 'on_stats';
                     throw $sentinel;
                 },
-            ]);
+            ])->wait();
             self::fail('Expected RuntimeException');
         } catch (\RuntimeException $e) {
             self::assertSame($sentinel, $e);
@@ -11932,7 +11932,12 @@ class CurlFactoryTest extends TestCase
                 },
             ])
         );
-        $easy = $factory->create($request, []);
+        $stats = null;
+        $easy = $factory->create($request, [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
+            },
+        ]);
         $easy->response = $response;
 
         try {
@@ -11946,6 +11951,10 @@ class CurlFactoryTest extends TestCase
         } catch (\Error $e) {
             self::assertSame($previous, $e);
         }
+
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertSame($response, $stats->getResponse());
+        self::assertSame($previous, $stats->getHandlerErrorData());
     }
 
     public function testOnStatsExceptionEscapesOnSeekableBodyRewindFailureAfterHandleRelease(): void

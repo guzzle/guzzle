@@ -1170,17 +1170,20 @@ final class CurlFactory implements CurlFactoryInterface
             if ($body->isSeekable()) {
                 $body->rewind();
             }
-        } catch (\Exception $e) {
-            $reason = new ResponseException(
-                $e->getMessage() !== '' ? $e->getMessage() : 'Failed to rewind the response body',
-                $easy->request,
-                $response,
-                $e
-            );
+        } catch (\Throwable $e) {
+            $reason = match (true) {
+                $e instanceof \Error => $e,
+                default => new ResponseException(
+                    $e->getMessage() !== '' ? $e->getMessage() : 'Failed to rewind the response body',
+                    $easy->request,
+                    $response,
+                    $e
+                ),
+            };
 
             if ($onStats !== null && $stats !== null) {
-                // Report the ResponseException rather than errno 0 to match the
-                // stream handler's response finalization stats.
+                // Report the failure rather than errno 0 to match the stream
+                // handler's response finalization stats.
                 $onStats(new TransferStats(
                     $easy->request,
                     $response,

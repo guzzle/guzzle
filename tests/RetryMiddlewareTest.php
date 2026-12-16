@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace GuzzleHttp\Tests;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\InvalidArgumentException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Promise\Create;
@@ -161,6 +162,37 @@ class RetryMiddlewareTest extends TestCase
         self::assertSame(1, $calls[1][0]);
         self::assertInstanceOf(Response::class, $calls[1][2]);
         self::assertNull($calls[1][3]);
+    }
+
+    /**
+     * @dataProvider unretriedReasonProvider
+     */
+    public function testDoesNotOfferBugsAndInvalidOptionsToTheDecider(\Throwable $reason): void
+    {
+        $called = false;
+        $decider = static function () use (&$called): bool {
+            $called = true;
+
+            return false;
+        };
+        $m = Middleware::retry($decider);
+        $h = new MockHandler([$reason]);
+        $c = new Client(['handler' => $m($h)]);
+
+        try {
+            $c->send(new Request('GET', 'http://test.com'));
+            self::fail('Expected the rejection reason');
+        } catch (\Throwable $e) {
+            self::assertSame($reason, $e);
+        }
+
+        self::assertFalse($called);
+    }
+
+    public static function unretriedReasonProvider(): iterable
+    {
+        yield 'error' => [new \Error('bug')];
+        yield 'invalid option' => [new InvalidArgumentException('invalid option')];
     }
 
     public function testCancellingRequestPromiseCancelsRetryInFlight(): void

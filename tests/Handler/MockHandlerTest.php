@@ -188,14 +188,41 @@ class MockHandlerTest extends TestCase
         $promise->wait();
     }
 
+    public function testRejectsPromiseWhenQueuedCallableThrows(): void
+    {
+        $previous = new \Error('callable bug');
+        $mock = new MockHandler([
+            static function () use ($previous): ResponseInterface {
+                throw $previous;
+            },
+        ]);
+        $stats = null;
+        $promise = $mock(new Request('GET', 'http://example.com'), [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
+            },
+        ]);
+
+        try {
+            $promise->wait();
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
+        }
+
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertSame($previous, $stats->getHandlerErrorData());
+    }
+
     public function testEnsuresOnHeadersIsCallable(): void
     {
         $res = new Response();
         $mock = new MockHandler([$res]);
         $request = new Request('GET', 'http://example.com');
+        $promise = $mock($request, ['on_headers' => 'error!']);
 
         $this->expectException(\InvalidArgumentException::class);
-        $mock($request, ['on_headers' => 'error!']);
+        $promise->wait();
     }
 
     public function testRejectsPromiseWhenOnHeadersFails(): void
@@ -475,11 +502,12 @@ class MockHandlerTest extends TestCase
     public function testRejectsNonCallableOnStats(): void
     {
         $mock = new MockHandler([new Response()]);
+        $promise = $mock(new Request('GET', 'http://example.com'), ['on_stats' => false]);
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('on_stats must be callable');
 
-        $mock(new Request('GET', 'http://example.com'), ['on_stats' => false])->wait();
+        $promise->wait();
     }
 
     public function testInvokesOnStatsFunctionForError(): void
