@@ -1963,9 +1963,8 @@ class CurlFactoryTest extends TestCase
             $this->expectException(RequestException::class);
             $this->expectExceptionMessage('libcurl 7.54.0 or newer built with HTTPS-proxy support is required');
 
-            // The 7.52.0-7.53.1 HTTPS-proxy TLS code carried verification
-            // flaws (CVE-2017-2629, CVE-2017-7468), so the feature bit alone
-            // is not enough below 7.54.0.
+            // HTTPS proxy support before libcurl 7.54.0 has verification flaws
+            // (CVE-2017-2629, CVE-2017-7468), so the feature bit is not enough.
             $f = new CurlFactory(3);
             $f->create(new Psr7\Request('GET', 'http://example.com'), [
                 'proxy' => 'https://proxy.example.com:3128',

@@ -640,7 +640,7 @@ final class CurlFactory implements CurlFactoryInterface
         $authority = \explode('://', $selectedProxy, 2)[1] ?? $selectedProxy;
         $host = \explode('@', $authority, 2)[1] ?? $authority;
 
-        // libcurl 7.53.0-7.62.0 can resolve a proxy host '.' to this machine.
+        // libcurl before 7.63.0 can resolve a proxy host '.' to this machine.
         if (\preg_match('#^\.(?:[:/]|$)#D', $host) !== 0) {
             throw new InvalidArgumentException('Invalid proxy URL.');
         }
