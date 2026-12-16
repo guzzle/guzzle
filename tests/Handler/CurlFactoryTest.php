@@ -10271,6 +10271,21 @@ class CurlFactoryTest extends TestCase
             self::assertTrue($readCalled);
             self::assertSame($previous, $easy->bodyReadException);
             self::assertNull($easy->bodyReadTimeoutException);
+
+            $easy->errno = \CURLE_ABORTED_BY_CALLBACK;
+            $promise = CurlFactory::finish(
+                static function (): void {
+                },
+                $easy,
+                $factory
+            );
+
+            try {
+                $promise->wait();
+                self::fail('Expected Error');
+            } catch (\Error $e) {
+                self::assertSame($previous, $e);
+            }
         } finally {
             if (\array_key_exists('handle', \get_object_vars($easy))) {
                 $factory->release($easy);

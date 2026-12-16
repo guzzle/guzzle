@@ -94,6 +94,10 @@ try {
 }
 ```
 
+An `\Error` from your own callback, stream, or factory is a bug and not a
+request failure. The built-in handlers reject the request promise with it as it
+is, so catching Guzzle exceptions does not cover it.
+
 `HandlerClosedException` sits outside the request/response lifecycle. It is used
 when a built-in handler rejects a transfer because the handler was closed
 before the transfer completed. For example, pending `CurlMultiHandler`
