@@ -6256,30 +6256,32 @@ class StreamHandlerTest extends TestCase
         }
     }
 
-    public function testOnStatsExceptionEscapesWhenOnHeadersFails(): void
+    public function testOnStatsErrorEscapesWhenOnHeadersFails(): void
     {
         Server::flush();
         Server::enqueue([new Response(200, ['X-Foo' => 'bar'], 'abc 123')]);
         $req = new Request('GET', Server::$url);
         $handler = new StreamHandler();
-        $previous = new \RuntimeException('stats failed');
+        $previous = new \Error('stats bug');
         $called = 0;
 
+        $promise = $handler($req, [
+            'on_headers' => static function (): void {
+                throw new \RuntimeException('headers failed');
+            },
+            'on_stats' => static function (TransferStats $stats) use (&$called, $previous): void {
+                ++$called;
+                self::assertTrue($stats->hasResponse());
+
+                throw $previous;
+            },
+        ]);
+
         try {
-            $handler($req, [
-                'on_headers' => static function (): void {
-                    throw new \RuntimeException('headers failed');
-                },
-                'on_stats' => static function (TransferStats $stats) use (&$called, $previous): void {
-                    ++$called;
-                    self::assertTrue($stats->hasResponse());
+            $promise->wait();
 
-                    throw $previous;
-                },
-            ])->wait();
-
-            self::fail('Expected RuntimeException');
-        } catch (\RuntimeException $e) {
+            self::fail('Expected Error');
+        } catch (\Error $e) {
             self::assertSame($previous, $e);
             self::assertSame(1, $called);
         }

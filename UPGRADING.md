@@ -262,12 +262,14 @@ A built-in handler no longer throws when a request fails, not even for an
 invalid option or an `\Error` from your own code: what it threw is now the
 rejection reason of the promise it returns. Where you call a handler directly
 inside a `try` block, call `wait()` there too; a promise that nobody waits on
-fails silently. In middleware, replace a `try` around the next handler with a
-rejection callback.
+fails silently. In middleware, add a rejection callback to a `try` around the
+next handler.
 
 A rejection callback or retry decider that takes every reason for a failed
-transfer now also receives these failures. The retry middleware does not ask its
-decider about an `\Error` or a `GuzzleHttp\Exception\InvalidArgumentException`.
+transfer now also receives these failures. One of them is what `on_stats` throws
+after a request that succeeded, so such a decider sends that request again. The
+retry middleware does not ask its decider about an `\Error` or a
+`GuzzleHttp\Exception\InvalidArgumentException`.
 
 The stream handler no longer invokes `on_stats` for a request that fails before
 its transfer starts, such as one with an unsupported URI scheme.

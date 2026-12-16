@@ -752,6 +752,22 @@ class CurlHandlerTest extends TestCase
         $promise->wait();
     }
 
+    public function testRejectsWithAnErrorFromTheHandleFactory(): void
+    {
+        $error = new \Error('factory bug');
+        $factory = $this->createMock(CurlFactoryInterface::class);
+        $factory->method('create')->willThrowException($error);
+
+        $promise = $this->getHandler(['handle_factory' => $factory])(new Request('GET', Server::$url), []);
+
+        try {
+            $promise->wait();
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($error, $e);
+        }
+    }
+
     public function testRejectsAForeignUriHostWithAnAuthorityDelimiterWithoutConnecting(): void
     {
         Server::flush();
