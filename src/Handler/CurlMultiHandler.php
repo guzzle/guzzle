@@ -209,8 +209,7 @@ final class CurlMultiHandler
         $this->addConnectionCapOptions($options);
 
         if ($this->multiplexDisabled) {
-            // CURLPIPE_NOTHING, a constant that needs libcurl 7.43 headers.
-            $this->options[\CURLMOPT_PIPELINING] = 0;
+            $this->options[\CURLMOPT_PIPELINING] = \CURLPIPE_NOTHING;
         }
 
         $connectionCapOption = self::firstConnectionCapOption($options);
