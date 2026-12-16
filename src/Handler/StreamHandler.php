@@ -88,8 +88,7 @@ final class StreamHandler
         'did not properly respond after a period of time',
     ];
 
-    // PHP's words for a TLS file the library refuses and for a peer that fails
-    // verification.
+    // PHP's words for a refused TLS file or a peer that fails verification.
     private const TLS_ERRORS = [
         'Unable to set local cert chain file',
         'Unable to set private key file',
@@ -100,8 +99,7 @@ final class StreamHandler
         'peer_fingerprint ',
     ];
 
-    // PHP's frame for OpenSSL's error lines, its line break as the message
-    // escapes it.
+    // PHP's frame for OpenSSL's error lines, with its line break escaped.
     private const OPENSSL_ERRORS_FRAME = 'OpenSSL Error messages:\x0A';
 
     private const NETWORK_ERRORS = [
@@ -332,7 +330,7 @@ final class StreamHandler
 
     private static function isTlsError(string $message): bool
     {
-        // Only PHP's messages are read, not the file path that follows each.
+        // Leave out the file path that follows each message.
         $warnings = '';
         foreach (\explode('[message] ', $message) as $warning) {
             $warnings .= (string) \strstr($warning, '; [file] ', true);

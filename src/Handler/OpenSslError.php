@@ -5,17 +5,14 @@ declare(strict_types=1);
 namespace GuzzleHttp\Handler;
 
 /**
- * Reads the error line that OpenSSL, LibreSSL, BoringSSL and AWS-LC write for a
- * failed TLS handshake, as libcurl and PHP quote it.
+ * Reads the error line OpenSSL and its forks write for a failed TLS handshake.
  *
  * @internal
  */
 final class OpenSslError
 {
     /**
-     * Fatal alerts with which a peer refuses the handshake it was offered: no
-     * common version, cipher, group or application protocol, a client
-     * certificate it demands or rejects, a name it does not serve.
+     * Fatal alerts with which a peer refuses the handshake it was offered.
      */
     private const REFUSAL_ALERTS = [
         40 => true,  // handshake_failure
@@ -53,8 +50,7 @@ final class OpenSslError
     }
 
     /**
-     * Whether the line reports a handshake that fails again until the TLS
-     * configuration of the client or the server changes.
+     * Whether the handshake fails again until a TLS configuration changes.
      */
     public static function isRepeating(string $line): bool
     {
@@ -62,14 +58,12 @@ final class OpenSslError
             return false;
         }
 
-        // The last three digits are the reason in every library. The first two
-        // tell OpenSSL 3 and newer (0A), OpenSSL 1.1.1 and LibreSSL (14) and
-        // BoringSSL and AWS-LC (10) apart.
+        // 0A is OpenSSL 3 and newer, 14 is OpenSSL 1.1.1 and LibreSSL, 10 is
+        // BoringSSL and AWS-LC. The last three digits are the reason.
         $library = \substr($matches[1], 0, 2);
         $reason = (int) \hexdec(\substr($matches[1], 5));
 
-        // OpenSSL 3 and newer flag the reasons that all its libraries share,
-        // such as "internal error", in the digits between.
+        // The digits between flag a reason shared by all OpenSSL libraries.
         if ($library === '0A' && \substr($matches[1], 2, 3) !== '000') {
             return false;
         }

@@ -786,7 +786,7 @@ class StreamHandlerTest extends TestCase
         self::assertTrue($this->matchesStreamHandlerError('isTlsError', "Error creating resource: [message] fopen(): Peer certificate subjectAltName did not match expected name `other.test'".$open));
         self::assertTrue($this->matchesStreamHandlerError('isTlsError', 'Error creating resource: [message] fopen(): Could not verify peer: code:18 self-signed certificate'.$open));
         self::assertTrue($this->matchesStreamHandlerError('isTlsError', 'Error creating resource: [message] fopen(): peer_fingerprint match failure'.$open));
-        // PHP 8.6 says so for a fingerprint that is neither an md5 nor a sha1 hash.
+        // PHP 8.6 only.
         self::assertTrue($this->matchesStreamHandlerError('isTlsError', "Error creating resource: [message] fopen(): peer_fingerprint length doesn't match a md5 or sha1 hash".$open));
 
         // OpenSSL's line, as PHP frames it.
@@ -798,8 +798,7 @@ class StreamHandlerTest extends TestCase
         self::assertFalse($this->matchesStreamHandlerError('isTlsError', 'Error creating resource: [message] fopen(): Private key does not match certificate!'.$file.'; [message] fopen(): SSL: Connection reset by peer'.$open));
         // A path PHP quotes must not supply OpenSSL's line.
         self::assertFalse($this->matchesStreamHandlerError('isTlsError', "Error creating resource: [message] fopen(): Unable to get real path of certificate file `/tmp/error:0A000410:SSL routines::x'".$open));
-        // Nor may the path of the handler's file, which follows each message: a
-        // cut handshake, then an alert that arrives after the handshake.
+        // Nor may the path of the handler's file, which follows each message.
         $path = '/srv/Failed to enable crypto/peer certificate/OpenSSL Error messages:\x0Aerror:0A000410:SSL routines::x/StreamHandler.php';
         self::assertFalse($this->matchesStreamHandlerError('isTlsError', \str_replace('StreamHandler.php', $path, 'Error creating resource: '.$failed)));
         $sent = $openssl.'error:0A00045C:SSL routines::tlsv13 alert certificate required'.$file.'; [message] fopen(https://example.test/): Failed to open stream: HTTP request failed!'.$file;

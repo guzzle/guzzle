@@ -7540,12 +7540,9 @@ class CurlFactoryTest extends TestCase
 
     public static function curlTlsErrorMessageProvider(): iterable
     {
-        // libcurl up to 7.86 quotes OpenSSL's line alone.
         yield 'refused, libcurl 7.74.0 with OpenSSL 1.1.1' => [35, 'error:14094410:SSL routines:ssl3_read_bytes:sslv3 alert handshake failure', TlsException::class];
-        // libcurl 7.87.0 to 8.10 name the library and its version first.
         yield 'refused, libcurl 8.5.0 with OpenSSL 3.0' => [35, 'OpenSSL/3.0.13: error:0A000410:SSL routines::sslv3 alert handshake failure', TlsException::class];
         yield 'refused, BoringSSL without a version' => [35, 'BoringSSL: error:10000410:SSL routines:OPENSSL_internal:SSLV3_ALERT_HANDSHAKE_FAILURE', TlsException::class];
-        // libcurl 8.11.0 and newer say "TLS connect error" first.
         yield 'refused, libcurl 8.14.1 with OpenSSL 3.5' => [35, 'TLS connect error: error:0A000410:SSL routines::ssl/tls alert handshake failure', TlsException::class];
 
         yield 'unexpected eof, libcurl 8.14.1' => [35, 'TLS connect error: error:0A000126:SSL routines::unexpected eof while reading', ConnectException::class];

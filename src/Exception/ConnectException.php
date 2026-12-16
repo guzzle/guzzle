@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace GuzzleHttp\Exception;
 
 /**
- * Exception thrown when connection establishment fails and a retry may succeed
- * or the cause is unknown, including a TLS handshake that is cut.
+ * Exception thrown when connection establishment fails.
  */
 class ConnectException extends NetworkException
 {

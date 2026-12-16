@@ -22,8 +22,7 @@ class OpenSslErrorTest extends TestCase
 
     public static function errorLineProvider(): iterable
     {
-        // The peer refused the handshake with a fatal alert. OpenSSL 3.5 wrote
-        // these lines unless the set names another version.
+        // A fatal alert, from OpenSSL 3.5 unless the name says otherwise.
         yield 'alert 40' => ['error:0A000410:SSL routines::ssl/tls alert handshake failure', true];
         yield 'alert 42' => ['error:0A000412:SSL routines::ssl/tls alert bad certificate', true];
         yield 'alert 43' => ['error:0A000413:SSL routines::ssl/tls alert unsupported certificate', true];
@@ -77,8 +76,7 @@ class OpenSslErrorTest extends TestCase
         yield 'no suitable groups, OpenSSL 3 and newer only' => ['error:0A000127:SSL routines::no suitable groups', false];
         yield 'flagged reason of every OpenSSL 3 library' => ['error:0A0C0102:SSL routines::passed a null parameter', false];
 
-        // BoringSSL and AWS-LC: the layout and the reason names as their source
-        // has them. Their reasons below 1000 have other meanings.
+        // BoringSSL and AWS-LC, whose reasons below 1000 have other meanings.
         yield 'alert 70, BoringSSL' => ['error:1000042e:SSL routines:OPENSSL_internal:TLSV1_ALERT_PROTOCOL_VERSION', true];
         yield 'reason 258 of BoringSSL' => ['error:10000102:SSL routines:OPENSSL_internal:MISSING_KEY_SHARE', false];
 
