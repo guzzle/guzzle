@@ -4323,6 +4323,7 @@ class StreamHandlerTest extends TestCase
             self::assertSame('ok', (string) $response->getBody());
             self::assertSame([
                 'cafile' => $certificate,
+                'capath' => $certificate,
                 'verify_peer' => true,
                 'verify_peer_name' => true,
                 'allow_self_signed' => false,

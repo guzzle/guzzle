@@ -2356,7 +2356,11 @@ final class StreamHandler
         }
 
         if (\is_string($value)) {
-            $context['ssl'][\is_dir($value) ? 'capath' : 'cafile'] = $value;
+            if (!\is_dir($value)) {
+                $context['ssl']['cafile'] = $value;
+            }
+            // Without a directory, PHP also trusts the one in openssl.capath.
+            $context['ssl']['capath'] = $value;
             if (!\file_exists($value)) {
                 throw new InvalidArgumentException(\sprintf('SSL CA bundle not found: %s', Psr7\DiagnosticValue::escape($value)));
             }
