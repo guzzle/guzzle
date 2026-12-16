@@ -31,6 +31,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Classify refused TLS handshakes as `TlsException`
 - Classify TLS files and cipher lists the TLS library refuses as `TlsException`
 - Classify an unsupported libcurl as `RequestException`, not `ConnectException`
+- Classify missing TLS files on the stream handler as `InvalidArgumentException`
 
 ### Removed
 

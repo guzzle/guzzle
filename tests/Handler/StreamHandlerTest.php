@@ -48,6 +48,7 @@ use Psr\Http\Message\MessageInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
 
 /**
@@ -4361,7 +4362,7 @@ class StreamHandlerTest extends TestCase
 
     public function testVerifiesVerifyIsValidIfPath(): void
     {
-        $this->expectException(RequestException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('SSL CA bundle not found: /does/not/exist');
 
         $this->getSendResult(['verify' => '/does/not/exist']);
@@ -4375,21 +4376,18 @@ class StreamHandlerTest extends TestCase
 
     public function testVerifiesCertIfValidPath(): void
     {
-        $this->expectException(RequestException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('SSL certificate not found: /does/not/exist');
 
         $this->getSendResult(['cert' => '/does/not/exist']);
     }
 
-    public function testDoesNotClassifyMissingSslKeyByItsPath(): void
+    public function testVerifiesSslKeyIfValidPath(): void
     {
-        try {
-            $this->getSendResult(['ssl_key' => '/does/not/exist/Connection refused']);
-            self::fail('Expected RequestException');
-        } catch (RequestException $e) {
-            self::assertSame('SSL private key not found: /does/not/exist/Connection refused', $e->getMessage());
-            self::assertInstanceOf(\RuntimeException::class, $e->getPrevious());
-        }
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('SSL private key not found: /does/not/exist');
+
+        $this->getSendResult(['ssl_key' => '/does/not/exist']);
     }
 
     public function testUsesSystemDefaultBundle(): void
@@ -7933,6 +7931,21 @@ class StreamHandlerTest extends TestCase
         // The stream option short-circuits sink creation, so only the body
         // source is wrapped by the stream factory, beneath Guzzle's decorators.
         self::assertSame(1, $factory->createStreamFromResourceCalls);
+    }
+
+    public function testDoesNotClassifyStreamFactoryFailureByItsMessage(): void
+    {
+        $previous = new \RuntimeException('Connection refused');
+        $factory = $this->createMock(StreamFactoryInterface::class);
+        $factory->method('createStreamFromResource')->willThrowException($previous);
+
+        try {
+            $this->getSendResult([RequestOptions::STREAM_FACTORY => $factory]);
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame('Connection refused', $e->getMessage());
+            self::assertSame($previous, $e->getPrevious());
+        }
     }
 
     public function testRedirectResponseBodyIsBuiltViaStreamFactory(): void

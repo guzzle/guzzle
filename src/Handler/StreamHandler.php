@@ -2325,7 +2325,7 @@ final class StreamHandler
         if (\is_string($value)) {
             $context['ssl'][\is_dir($value) ? 'capath' : 'cafile'] = $value;
             if (!\file_exists($value)) {
-                throw new \RuntimeException(\sprintf('SSL CA bundle not found: %s', Psr7\DiagnosticValue::escape($value)));
+                throw new InvalidArgumentException(\sprintf('SSL CA bundle not found: %s', Psr7\DiagnosticValue::escape($value)));
             }
         } elseif ($value !== true) {
             throw new InvalidArgumentException('Invalid verify request option');
@@ -2348,7 +2348,7 @@ final class StreamHandler
         [$value, $passphrase] = self::normalizeTlsFileOption('cert', $value);
 
         if (!\file_exists($value)) {
-            throw new \RuntimeException(\sprintf('SSL certificate not found: %s', Psr7\DiagnosticValue::escape($value)));
+            throw new InvalidArgumentException(\sprintf('SSL certificate not found: %s', Psr7\DiagnosticValue::escape($value)));
         }
 
         self::setTlsPassphrase($context, $passphrase, 'cert');
@@ -2375,7 +2375,7 @@ final class StreamHandler
         [$value, $passphrase] = self::normalizeTlsFileOption('ssl_key', $value);
 
         if (!\file_exists($value)) {
-            throw new \RuntimeException(\sprintf('SSL private key not found: %s', Psr7\DiagnosticValue::escape($value)));
+            throw new InvalidArgumentException(\sprintf('SSL private key not found: %s', Psr7\DiagnosticValue::escape($value)));
         }
 
         self::setTlsPassphrase($context, $passphrase, 'ssl_key');
