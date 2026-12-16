@@ -1781,6 +1781,22 @@ class StreamHandlerTest extends TestCase
         self::assertTrue($closeCalled);
     }
 
+    public function testResponseFactoryErrorPropagates(): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $previous = new \Error('factory bug');
+        $factory = $this->createMock(ResponseFactoryInterface::class);
+        $factory->method('createResponse')->willThrowException($previous);
+
+        try {
+            $handler(new Request('GET', Server::$url), [RequestOptions::RESPONSE_FACTORY => $factory])->wait();
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
+        }
+    }
+
     /**
      * @dataProvider onHeadersFailureSourceCloseProvider
      */
@@ -5630,32 +5646,35 @@ class StreamHandlerTest extends TestCase
         $promise->wait();
     }
 
-    public function testRejectsPromiseWhenOnHeadersThrowsThrowable(): void
+    public function testOnHeadersErrorPropagates(): void
     {
         Server::flush();
         Server::enqueue([
             new Response(200, ['X-Foo' => 'bar'], 'abc 123'),
         ]);
         $req = new Request('GET', Server::$url);
+        $previous = new \Error('test');
+        $stats = null;
         $handler = new StreamHandler();
         $promise = $handler($req, [
-            'on_headers' => static function (): void {
-                throw new \Error('test');
+            'on_headers' => static function () use ($previous): void {
+                throw $previous;
+            },
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
             },
         ]);
 
         try {
             $promise->wait();
-            self::fail('Expected RequestException');
-        } catch (RequestException $e) {
-            self::assertStringContainsString(
-                'An error was encountered during the on_headers event',
-                $e->getMessage()
-            );
-            self::assertInstanceOf(\Error::class, $e->getPrevious());
-            self::assertNotInstanceOf(ResponseTransferException::class, $e);
-            self::assertNotInstanceOf(NetworkExceptionInterface::class, $e);
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
         }
+
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertTrue($stats->hasResponse());
+        self::assertSame($previous, $stats->getHandlerErrorData());
     }
 
     public function testInvokesOnStatsWhenOnHeadersFails(): void

@@ -241,24 +241,32 @@ class MockHandlerTest extends TestCase
         $promise->wait();
     }
 
-    public function testRejectsPromiseWhenOnHeadersThrowsThrowable(): void
+    public function testOnHeadersErrorPropagates(): void
     {
         $res = new Response();
         $mock = new MockHandler([$res]);
         $request = new Request('GET', 'http://example.com');
+        $previous = new \Error('test');
+        $stats = null;
         $promise = $mock($request, [
-            'on_headers' => static function (): void {
-                throw new \Error('test');
+            'on_headers' => static function () use ($previous): void {
+                throw $previous;
+            },
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
             },
         ]);
 
         try {
             $promise->wait();
-            self::fail('Expected ResponseException');
-        } catch (ResponseException $e) {
-            self::assertSame('An error was encountered during the on_headers event', $e->getMessage());
-            self::assertInstanceOf(\Error::class, $e->getPrevious());
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
         }
+
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertSame($res, $stats->getResponse());
+        self::assertSame($previous, $stats->getHandlerErrorData());
     }
 
     public function testInvokesOnStatsWhenOnHeadersFails(): void

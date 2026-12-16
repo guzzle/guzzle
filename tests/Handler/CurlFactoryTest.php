@@ -35,6 +35,7 @@ use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Client\RequestExceptionInterface;
 use Psr\Http\Message\MessageInterface;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 
 /**
@@ -4663,7 +4664,7 @@ class CurlFactoryTest extends TestCase
     /**
      * @dataProvider curlHandlerProvider
      */
-    public function testProgressThrowableRejectsThroughCurlHandlers(callable $handlerFactory): void
+    public function testProgressErrorPropagatesThroughCurlHandlers(callable $handlerFactory): void
     {
         Server::flush();
         Server::enqueue([new Psr7\Response(200, [], 'abc')]);
@@ -4677,10 +4678,9 @@ class CurlFactoryTest extends TestCase
                 },
             ])->wait();
 
-            self::fail('Expected RequestException');
-        } catch (RequestException $e) {
-            self::assertSame('An error was encountered during the progress event', $e->getMessage());
-            self::assertSame($previous, $e->getPrevious());
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
         } finally {
             Server::flush();
 
@@ -4716,7 +4716,7 @@ class CurlFactoryTest extends TestCase
         }
     }
 
-    public function testProgressThrowableRejectsWithRequestException(): void
+    public function testProgressErrorPropagates(): void
     {
         $factory = new CurlFactory(1);
         $previous = new \Error('boom');
@@ -4737,10 +4737,9 @@ class CurlFactoryTest extends TestCase
                 $easy,
                 $factory
             )->wait();
-            self::fail('Expected RequestException');
-        } catch (RequestException $e) {
-            self::assertSame('An error was encountered during the progress event', $e->getMessage());
-            self::assertSame($previous, $e->getPrevious());
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
         }
     }
 
@@ -8674,6 +8673,32 @@ class CurlFactoryTest extends TestCase
         }
     }
 
+    public function testResponseFactoryErrorPropagates(): void
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response()]);
+        $handler = new Handler\CurlHandler();
+        $stats = null;
+        $previous = new \Error('factory bug');
+        $factory = $this->createMock(ResponseFactoryInterface::class);
+        $factory->method('createResponse')->willThrowException($previous);
+
+        try {
+            $handler(new Psr7\Request('GET', Server::$url), [
+                'response_factory' => $factory,
+                'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                    $stats = $transferStats;
+                },
+            ])->wait();
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
+        }
+
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertFalse($stats->hasResponse());
+    }
+
     public function testCreateResponseFailureDoesNotExposeStaleCurlResponse(): void
     {
         $factory = new CurlFactory(1);
@@ -9563,30 +9588,35 @@ class CurlFactoryTest extends TestCase
         $promise->wait();
     }
 
-    public function testRejectsPromiseWhenOnHeadersThrowsThrowable(): void
+    public function testOnHeadersErrorPropagates(): void
     {
         Server::flush();
         Server::enqueue([
             new Psr7\Response(200, ['X-Foo' => 'bar'], 'abc 123'),
         ]);
         $req = new Psr7\Request('GET', Server::$url);
+        $previous = new \Error('test');
+        $stats = null;
         $handler = new Handler\CurlHandler();
         $promise = $handler($req, [
-            'on_headers' => static function (): void {
-                throw new \Error('test');
+            'on_headers' => static function () use ($previous): void {
+                throw $previous;
+            },
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
             },
         ]);
 
         try {
             $promise->wait();
-            self::fail('Expected RequestException');
-        } catch (RequestException $e) {
-            self::assertStringContainsString(
-                'An error was encountered during the on_headers event',
-                $e->getMessage()
-            );
-            self::assertInstanceOf(\Error::class, $e->getPrevious());
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
         }
+
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertTrue($stats->hasResponse());
+        self::assertSame(\CURLE_WRITE_ERROR, $stats->getHandlerErrorData());
     }
 
     public function testInvokesOnStatsWhenOnHeadersFails(): void
@@ -10073,30 +10103,34 @@ class CurlFactoryTest extends TestCase
         self::assertSame(['release', 'on_stats'], $events);
     }
 
-    public function testRejectsPromiseWhenOnTrailersThrowsThrowable(): void
+    public function testOnTrailersErrorPropagates(): void
     {
         Server::flush();
         Server::enqueue([
             new Psr7\Response(200, ['X-Foo' => 'bar'], 'abc 123'),
         ]);
+        $previous = new \Error('test');
+        $stats = null;
         $handler = new Handler\CurlHandler();
         $promise = $handler(new Psr7\Request('GET', Server::$url), [
-            'on_trailers' => static function (): void {
-                throw new \Error('test');
+            'on_trailers' => static function () use ($previous): void {
+                throw $previous;
+            },
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
             },
         ]);
 
         try {
             $promise->wait();
-            self::fail('Expected ResponseException');
-        } catch (ResponseException $e) {
-            self::assertStringContainsString(
-                'An error was encountered during the on_trailers event',
-                $e->getMessage()
-            );
-            self::assertSame(200, $e->getResponse()->getStatusCode());
-            self::assertInstanceOf(\Error::class, $e->getPrevious());
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
         }
+
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertTrue($stats->hasResponse());
+        self::assertSame($previous, $stats->getHandlerErrorData());
     }
 
     public function testInvokesOnStatsWithReasonWhenOnTrailersFails(): void
@@ -10237,6 +10271,21 @@ class CurlFactoryTest extends TestCase
             self::assertTrue($readCalled);
             self::assertSame($previous, $easy->bodyReadException);
             self::assertNull($easy->bodyReadTimeoutException);
+
+            $easy->errno = \CURLE_ABORTED_BY_CALLBACK;
+            $promise = CurlFactory::finish(
+                static function (): void {
+                },
+                $easy,
+                $factory
+            );
+
+            try {
+                $promise->wait();
+                self::fail('Expected Error');
+            } catch (\Error $e) {
+                self::assertSame($previous, $e);
+            }
         } finally {
             if (\array_key_exists('handle', \get_object_vars($easy))) {
                 $factory->release($easy);
@@ -11361,7 +11410,7 @@ class CurlFactoryTest extends TestCase
     /**
      * @dataProvider curlHandlerProvider
      */
-    public function testSinkWriteErrorRejectsAsResponseExceptionThroughCurlHandlers(callable $handlerFactory): void
+    public function testSinkWriteErrorPropagatesThroughCurlHandlers(callable $handlerFactory): void
     {
         Server::flush();
         Server::enqueue([
@@ -11379,14 +11428,21 @@ class CurlFactoryTest extends TestCase
             },
         ]);
 
-        try {
-            $handler($request, ['sink' => $sink])->wait();
+        $stats = null;
 
-            self::fail('Expected ResponseException');
-        } catch (ResponseException $e) {
-            self::assertSame(200, $e->getResponse()->getStatusCode());
-            self::assertSame($previous, $e->getPrevious());
-            self::assertNotInstanceOf(ResponseTransferException::class, $e);
+        try {
+            $handler($request, [
+                'sink' => $sink,
+                'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                    $stats = $transferStats;
+                },
+            ])->wait();
+
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
+            self::assertInstanceOf(TransferStats::class, $stats);
+            self::assertSame(\CURLE_WRITE_ERROR, $stats->getHandlerErrorData());
         } finally {
             Server::flush();
 

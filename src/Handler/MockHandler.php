@@ -154,7 +154,7 @@ final class MockHandler implements \Countable
                         $msg = 'An error was encountered during the on_headers event';
                         $onHeadersResponse = $value;
 
-                        throw new ResponseException($msg, $request, $value, $e);
+                        throw $e instanceof \Error ? $e : new ResponseException($msg, $request, $value, $e);
                     }
 
                     return $value;
