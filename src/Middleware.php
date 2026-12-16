@@ -222,7 +222,7 @@ final class Middleware
      * invoking the provided "decider" function.
      *
      * The decider is not asked about an \Error or a
-     * GuzzleHttp\Exception\InvalidArgumentException, which fail every time.
+     * GuzzleHttp\Exception\InvalidArgumentException.
      *
      * If no delay function is provided, a simple implementation of exponential
      * backoff will be utilized.

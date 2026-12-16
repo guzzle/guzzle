@@ -15,7 +15,7 @@ use Psr\Http\Message\ResponseInterface;
  * invoking the provided "decider" function.
  *
  * The decider is not asked about an \Error or a
- * GuzzleHttp\Exception\InvalidArgumentException, which fail every time.
+ * GuzzleHttp\Exception\InvalidArgumentException.
  *
  * @final
  */
