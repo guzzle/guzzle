@@ -309,6 +309,23 @@ class HeaderProcessorTest extends TestCase
         yield 'empty list' => [['Transfer-Encoding' => [',']], false];
     }
 
+    /**
+     * @dataProvider contentEncodingProvider
+     *
+     * @param array<string, string[]> $headers
+     * @param list<string>            $expected
+     */
+    public function testParsesContentEncoding(array $headers, array $expected): void
+    {
+        self::assertSame($expected, HeaderProcessor::parseContentEncoding($headers));
+    }
+
+    public static function contentEncodingProvider(): iterable
+    {
+        yield 'field lines and casings' => [['Content-Encoding' => ['deflate , br', 'X-GZip'], 'content-encoding' => ['GZIP']], ['deflate', 'br', 'x-gzip', 'gzip']];
+        yield 'empty list elements and identity' => [['Content-Encoding' => ['', ', gzip,', 'Identity']], ['gzip']];
+    }
+
     public function testNormalizeHeaderKeys(): void
     {
         $input = ['HelLo' => 'foo', 'WORld' => 'bar'];

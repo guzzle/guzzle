@@ -288,6 +288,28 @@ final class HeaderProcessor
     }
 
     /**
+     * Returns the content codings of a response in lowercase, without empty
+     * elements and identity. All field lines are one list.
+     *
+     * @param array<string, string[]> $headers
+     *
+     * @return list<string>
+     */
+    public static function parseContentEncoding(array $headers): array
+    {
+        $codings = [];
+
+        foreach (\explode(',', \implode(',', self::removeHeader('Content-Encoding', $headers))) as $coding) {
+            $coding = Psr7\Utils::asciiToLower(\trim($coding, " \t"));
+            if ($coding !== '' && $coding !== 'identity') {
+                $codings[] = $coding;
+            }
+        }
+
+        return $codings;
+    }
+
+    /**
      * Removes every case-insensitive occurrence of a header and returns all
      * removed values in their original field order.
      *

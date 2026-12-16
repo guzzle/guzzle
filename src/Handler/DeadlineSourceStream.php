@@ -10,8 +10,8 @@ use GuzzleHttp\Psr7\StreamDecoratorTrait;
 use Psr\Http\Message\StreamInterface;
 
 /**
- * Decorates the transport stream of a buffered response so every read
- * observes the wall-clock deadline of the "timeout" request option.
+ * Decorates the transport stream or a decoder of a buffered response so every
+ * read observes the wall-clock deadline of the "timeout" request option.
  *
  * The transport resource must be in non-blocking mode: a blocking read waits
  * for data up to the transport's own timeout, so a deadline check between reads
@@ -35,7 +35,7 @@ final class DeadlineSourceStream implements StreamInterface
     private ?float $readTimeout;
 
     /**
-     * @param StreamInterface $stream      Transport stream in non-blocking mode.
+     * @param StreamInterface $stream      Transport stream in non-blocking mode, or a decoder of it.
      * @param float           $deadline    Deadline based on Clock::now().
      * @param float|null      $readTimeout Optional idle timeout per read, in seconds.
      */
