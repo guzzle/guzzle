@@ -88,8 +88,8 @@ final class StreamHandler
         'did not properly respond after a period of time',
     ];
 
-    // PHP's words, with "Failed to enable crypto", for a TLS file the library
-    // refuses and for a peer that fails verification.
+    // PHP's words for a TLS file the library refuses and for a peer that fails
+    // verification.
     private const TLS_ERRORS = [
         'Unable to set local cert chain file',
         'Unable to set private key file',
@@ -339,7 +339,10 @@ final class StreamHandler
         }
 
         // An alert that arrives after the handshake fails the request instead.
-        if (!Psr7\Utils::caselessContains($warnings, 'Failed to enable crypto')) {
+        if (
+            !Psr7\Utils::caselessContains($warnings, 'Failed to enable crypto')
+            && !Psr7\Utils::caselessContains($warnings, 'Cannot connect to HTTPS server through proxy')
+        ) {
             return false;
         }
 

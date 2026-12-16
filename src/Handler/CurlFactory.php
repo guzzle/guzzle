@@ -1667,6 +1667,11 @@ final class CurlFactory implements CurlFactoryInterface
             return true;
         }
 
+        // libcurl 8.16.0 and newer give a refused private key this number.
+        if ($errno === \CURLE_BAD_FUNCTION_ARGUMENT) {
+            return \str_starts_with($error, 'unable to set private key file: ');
+        }
+
         // Before OpenSSL's line libcurl 8.11.0 and newer say "TLS connect
         // error", and 7.87.0 to 8.10 name the library and its version.
         return $errno === \CURLE_SSL_CONNECT_ERROR

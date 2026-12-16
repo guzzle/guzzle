@@ -4074,6 +4074,26 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testVerifiesTunneledOriginAgainstItsHostName(): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer('tunnel');
+
+        try {
+            // The certificate names 127.0.0.1 only.
+            $this->expectException(TlsException::class);
+            $this->expectExceptionMessage("did not match expected CN=`example.com'");
+
+            (new StreamHandler())(new Request('GET', 'https://example.com/'), [
+                RequestOptions::PROXY => 'http://'.$address,
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => $certificate,
+            ])->wait();
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
     public function testVerifiesTlsProxyAgainstTheProxyHostName(): void
     {
         $this->skipIfTlsHttpServerIsUnavailable();

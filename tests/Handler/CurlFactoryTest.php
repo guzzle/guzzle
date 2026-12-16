@@ -7518,9 +7518,9 @@ class CurlFactoryTest extends TestCase
     }
 
     /**
-     * @dataProvider curlSslConnectErrorProvider
+     * @dataProvider curlTlsErrorMessageProvider
      */
-    public function testClassifiesSslConnectErrorsByOpenSslErrorLine(int $errno, string $error, string $expected): void
+    public function testClassifiesTlsErrorsByMessage(int $errno, string $error, string $expected): void
     {
         $factory = new CurlFactory(1);
         $request = new Psr7\Request('GET', Server::$url);
@@ -7538,7 +7538,7 @@ class CurlFactoryTest extends TestCase
         }
     }
 
-    public static function curlSslConnectErrorProvider(): iterable
+    public static function curlTlsErrorMessageProvider(): iterable
     {
         // libcurl up to 7.86 quotes OpenSSL's line alone.
         yield 'refused, libcurl 7.74.0 with OpenSSL 1.1.1' => [35, 'error:14094410:SSL routines:ssl3_read_bytes:sslv3 alert handshake failure', TlsException::class];
@@ -7550,6 +7550,8 @@ class CurlFactoryTest extends TestCase
 
         yield 'unexpected eof, libcurl 8.14.1' => [35, 'TLS connect error: error:0A000126:SSL routines::unexpected eof while reading', ConnectException::class];
         yield 'GnuTLS quoting the cipher list it was given' => [35, 'Error -50 setting GnuTLS priority: error:0A000410:SSL routines::x', ConnectException::class];
+        yield 'refused private key, libcurl 8.24.0' => [43, "unable to set private key file: '/key.pem' type PEM", TlsException::class];
+        yield 'another bad argument' => [43, 'not supported file type for private key', RequestException::class];
         yield 'the line under another error number' => [7, 'error:0A000410:SSL routines::ssl/tls alert handshake failure', ConnectException::class];
     }
 
