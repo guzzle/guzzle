@@ -3690,6 +3690,7 @@ class StreamHandlerTest extends TestCase
         ]]);
         $opts = \stream_context_get_options($res->getBody()->detach());
         self::assertArrayNotHasKey('proxy', $opts['http']);
+        self::assertArrayNotHasKey('request_fulluri', $opts['http']);
     }
 
     public function testHonorsNoProxyWithoutSchemeSpecificProxy(): void
@@ -3979,6 +3980,31 @@ class StreamHandlerTest extends TestCase
         self::assertSame('hi there', (string) $response->getBody());
     }
 
+    public function testSendsAbsoluteFormToProxy(): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $response = $handler(new Request('GET', 'http://www.example.com'), [
+            'proxy' => Server::$url,
+            'stream' => true,
+        ])->wait();
+
+        // PHP sends this URI as the request target.
+        self::assertSame('http://www.example.com/', $response->getBody()->getMetadata('uri'));
+        self::assertTrue(\stream_context_get_options($response->getBody()->detach())['http']['request_fulluri']);
+    }
+
+    public function testStreamContextCanRestoreOriginFormToProxy(): void
+    {
+        $res = $this->getSendResult([
+            'proxy' => Server::$url,
+            'stream_context' => ['http' => ['request_fulluri' => false]],
+        ]);
+        $opts = \stream_context_get_options($res->getBody()->detach());
+
+        self::assertFalse($opts['http']['request_fulluri']);
+    }
+
     public function testDirectStreamContextOmitsProxyAuthorizationHeader(): void
     {
         self::withProxyEnvironment([], function (): void {
@@ -4109,6 +4135,7 @@ class StreamHandlerTest extends TestCase
 
             $credentials = 'Proxy-Authorization: Basic '.\base64_encode('user:pass');
             self::assertStringContainsString($credentials, $received['connect']);
+            self::assertStringStartsWith("GET / HTTP/1.1\r\n", $received['request']);
             self::assertStringContainsString(\key($headers).': '.\reset($headers), $received['request']);
             self::assertStringNotContainsString($credentials, $received['request']);
         } finally {

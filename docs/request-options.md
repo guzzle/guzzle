@@ -1735,14 +1735,12 @@ scheme rejections above apply identically to an environment-resolved proxy. An
 `http://` or scheme-less proxy given without an explicit port defaults to port
 1080, libcurl's default HTTP proxy port.
 
-> [!WARNING]
-> The stream handler sends a proxied "http" request with an origin-form request
-> target (`GET /path HTTP/1.1`), which some proxies, such as Squid, reject with
-> `400 Bad Request`. Setting the `http.request_fulluri`
-> [`stream_context`](#stream_context) option to `true` sends the absolute form
-> (`GET http://example.com/path HTTP/1.1`), as the cURL handlers do. Set it only
-> on "http" requests that go through a proxy, because PHP applies it to every
-> request, including one sent directly to an origin.
+The stream handler sends a proxied "http" request with an absolute-form request
+target (`GET http://example.com/path HTTP/1.1`), as the cURL handlers do. Set
+the `http.request_fulluri` [`stream_context`](#stream_context) option to `false`
+to send the origin form (`GET /path HTTP/1.1`) instead. Do not set it to `true`,
+because PHP applies that to every request, including one sent directly to an
+origin.
 
 HTTPS proxies (an `https://` proxy URL, where the connection to the proxy itself
 is encrypted) require libcurl 7.54.0 or newer built with HTTPS-proxy support.
