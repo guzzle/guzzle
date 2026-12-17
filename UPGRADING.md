@@ -331,8 +331,10 @@ failed because the request body could not be rewound", as a
 and a `GuzzleHttp\Exception\RequestException` otherwise.
 
 A body that the failed attempt did not read is still retried, as is one that
-cannot report its position, such as a `GuzzleHttp\Psr7\BufferStream`. To retry a
-request with a body that is not seekable, make the body repeatable:
+cannot report its position, such as a `GuzzleHttp\Psr7\BufferStream`. The stream
+handler reads the body before it connects, and the cURL handlers do so when its
+size is known and below 1 MB, so a refused connection can fail this way too. To
+retry a request with a body that is not seekable, make the body repeatable:
 
 ```php
 $stream = \GuzzleHttp\Psr7\Utils::streamFor($body);
