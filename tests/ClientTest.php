@@ -2937,10 +2937,12 @@ class ClientTest extends TestCase
         $names = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY'];
         $previousEnv = [];
         $previousServer = [];
+        $previousEnvSuperglobal = [];
         foreach ($names as $name) {
             $previousEnv[$name] = \getenv($name, true);
             $previousServer[$name] = $_SERVER[$name] ?? null;
-            unset($_SERVER[$name]);
+            $previousEnvSuperglobal[$name] = $_ENV[$name] ?? null;
+            unset($_SERVER[$name], $_ENV[$name]);
             \putenv($name);
         }
 
@@ -2949,11 +2951,25 @@ class ClientTest extends TestCase
             $config = $client->getConfig();
             self::assertArrayNotHasKey('proxy', $config);
 
+            // A "Proxy" request header reaches $_SERVER under this name.
+            $_SERVER['HTTP_PROXY'] = '127.0.0.5';
+            $client = new Client();
+            $config = $client->getConfig();
+            self::assertArrayNotHasKey('proxy', $config);
+            unset($_SERVER['HTTP_PROXY']);
+
             \putenv('HTTP_PROXY=127.0.0.1');
             $client = new Client();
             $config = $client->getConfig();
             self::assertArrayHasKey('proxy', $config);
             self::assertSame(['http' => '127.0.0.1'], $config['proxy']);
+
+            $_ENV['HTTP_PROXY'] = '127.0.0.6';
+            $client = new Client();
+            $config = $client->getConfig();
+            self::assertArrayHasKey('proxy', $config);
+            self::assertSame(['http' => '127.0.0.6'], $config['proxy']);
+            unset($_ENV['HTTP_PROXY']);
 
             \putenv('HTTPS_PROXY=127.0.0.2');
             \putenv('NO_PROXY= 127.0.0.3 , 127.0.0.4 , [::1]:8080 ');
@@ -3003,6 +3019,12 @@ class ClientTest extends TestCase
                     unset($_SERVER[$name]);
                 } else {
                     $_SERVER[$name] = $previousServer[$name];
+                }
+
+                if (null === $previousEnvSuperglobal[$name]) {
+                    unset($_ENV[$name]);
+                } else {
+                    $_ENV[$name] = $previousEnvSuperglobal[$name];
                 }
             }
         }
