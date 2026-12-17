@@ -6,6 +6,7 @@ namespace GuzzleHttp\Cookie;
 
 use GuzzleHttp\NonSerializableTrait;
 use GuzzleHttp\Psr7\DiagnosticValue;
+use GuzzleHttp\Psr7\UriRedactor;
 
 /**
  * Persists non-session cookies using a JSON formatted file
@@ -107,7 +108,7 @@ class FileCookieJar extends CookieJar
         }
 
         if (false === \file_put_contents($filename, $jsonStr, \LOCK_EX)) {
-            throw new \RuntimeException(\sprintf('Unable to save file %s', DiagnosticValue::escape($filename)));
+            throw new \RuntimeException(\sprintf('Unable to save file %s', DiagnosticValue::escape(UriRedactor::redactUserInfoInFilename($filename, $filename))));
         }
 
         // Best-effort: restrict the cookie file to the owner so persisted
@@ -129,13 +130,13 @@ class FileCookieJar extends CookieJar
     {
         $json = \file_get_contents($filename);
         if (false === $json) {
-            throw new \RuntimeException(\sprintf('Unable to load file %s', DiagnosticValue::escape($filename)));
+            throw new \RuntimeException(\sprintf('Unable to load file %s', DiagnosticValue::escape(UriRedactor::redactUserInfoInFilename($filename, $filename))));
         }
         if ($json === '') {
             return;
         }
 
-        $message = \sprintf('Invalid cookie file: %s', DiagnosticValue::escape($filename));
+        $message = \sprintf('Invalid cookie file: %s', DiagnosticValue::escape(UriRedactor::redactUserInfoInFilename($filename, $filename)));
 
         try {
             $data = \json_decode($json, true, 512, \JSON_THROW_ON_ERROR);

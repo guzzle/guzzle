@@ -2314,7 +2314,7 @@ final class StreamHandler
         if (\is_string($value)) {
             $context['ssl'][\is_dir($value) ? 'capath' : 'cafile'] = $value;
             if (!\file_exists($value)) {
-                throw new \RuntimeException(\sprintf('SSL CA bundle not found: %s', Psr7\DiagnosticValue::escape($value)));
+                throw new \RuntimeException(\sprintf('SSL CA bundle not found: %s', Psr7\DiagnosticValue::escape(Psr7\UriRedactor::redactUserInfoInFilename($value, $value))));
             }
         } elseif ($value !== true) {
             throw new InvalidArgumentException('Invalid verify request option');
