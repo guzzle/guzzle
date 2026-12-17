@@ -1098,6 +1098,9 @@ final class StreamHandler
         $started = true;
         // With "request_fulluri" PHP sends the URI as it is given.
         $uri = $this->resolveHost($request)->withUserInfo('');
+        if ($uri->getPath() === '') {
+            $uri = $uri->withPath('/');
+        }
 
         // PHP connects to the proxy when there is one.
         $matched = \preg_match('~^(.+://)(\[.+\]|[^:/]+)(.*)$~D', $context['http']['proxy'] ?? '', $match);
@@ -2163,6 +2166,8 @@ final class StreamHandler
         }
 
         $context['http']['proxy'] = $parsed['proxy'];
+        // The target of an "https" request goes to the origin, not to the proxy.
+        $context['http']['request_fulluri'] = 'http' === $request->getUri()->getScheme();
 
         if ($parsed['auth']) {
             if (!isset($context['http']['header'])) {

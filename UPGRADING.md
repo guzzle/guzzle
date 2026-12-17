@@ -240,6 +240,15 @@ and Guzzle sends a `Content-Length` as before.
 $body = \GuzzleHttp\Psr7\Utils::streamFor($resource, ['size' => $size]);
 ```
 
+#### Proxied Requests With the Stream Handler
+
+The stream handler now sends an "http" request to a proxy with the full URI in
+the request line (`GET http://example.com/path HTTP/1.1`), as the cURL handlers
+do. If you set the `http.request_fulluri` option in `stream_context` to `true`
+to get this, remove it, because it also changes requests sent directly to an
+origin. If your `proxy` is a web server or a test double that expects the path
+alone, set the option to `false` on the requests that use the stream handler.
+
 #### Transfer-Encoding and No-Content Response Headers
 
 The cURL handlers now remove the `Transfer-Encoding` header from a response

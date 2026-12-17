@@ -36,6 +36,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Reject promises instead of throwing from the built-in handlers
 - Stop offering an `\Error` or an invalid option to retry deciders
 - Stop wrapping an `\Error` from a callback, stream, or factory
+- Send absolute-form request targets to proxies from the stream handler
 
 ### Removed
 
