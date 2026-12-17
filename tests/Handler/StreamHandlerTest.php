@@ -2736,7 +2736,8 @@ class StreamHandlerTest extends TestCase
     public static function undecodedContentCodingProvider(): iterable
     {
         yield 'br' => ['br'];
-        yield 'br in a list' => ['gzip, br'];
+        yield 'br first in a list' => ['br, gzip'];
+        yield 'br last in a list' => ['gzip, br'];
         yield 'six codings' => ['gzip, gzip, gzip, gzip, gzip, gzip'];
     }
 
@@ -7623,7 +7624,7 @@ class StreamHandlerTest extends TestCase
     public function testTimeoutAbortsDrainingWhileStackedCodingsAreDecoded(): void
     {
         // The only transport read decodes to every byte that is left to drain.
-        $body = \gzencode(\gzencode(\str_repeat('.', 16384), 0));
+        $body = \gzencode(\gzencode(\str_repeat('.', 16384)));
         Server::flush();
         Server::enqueue([new Response(200, ['Content-Encoding' => 'gzip, gzip', 'Content-Length' => (string) \strlen($body)], $body)]);
         $sink = FnStream::decorate(Psr7\Utils::streamFor(), [

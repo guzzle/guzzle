@@ -41,6 +41,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Require TLS 1.2 or newer for `ssl://` and `tls://` stream handler proxies
 - Decode stacked `Content-Encoding` codings in the stream handler
 - Reject stream handler gzip and deflate bodies that end early
+- Apply `timeout` to every read of a decoded stream handler body
 
 ### Removed
 

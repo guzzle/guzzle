@@ -820,13 +820,13 @@ final class StreamHandler
                 }
 
                 // The last coding listed was applied last.
-                foreach (\array_reverse($codings) as $i => $coding) {
-                    if ($i > 0 && $deadline !== null && empty($options['stream'])) {
+                foreach (\array_reverse($codings) as $coding) {
+                    $stream = new InflateBodyStream($stream, $coding === 'deflate');
+
+                    if ($deadline !== null && empty($options['stream'])) {
                         // One transport read can decode to gigabytes.
                         $stream = new DeadlineSourceStream($stream, $deadline, null);
                     }
-
-                    $stream = new InflateBodyStream($stream, $coding === 'deflate');
                 }
 
                 $headers['x-encoded-content-encoding'] = HeaderProcessor::removeHeader('Content-Encoding', $headers);
