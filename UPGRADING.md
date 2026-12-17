@@ -276,6 +276,18 @@ the encoded form, which the matching GET response, still decoded, does not have:
 read the encoded length from `Content-Length`, and leave these headers out when
 you copy a 304 response onto a stored decoded response.
 
+#### Compressed Response Bodies With the Stream Handler
+
+The stream handler now decodes every `gzip`, `x-gzip`, and `deflate` coding in
+`Content-Encoding`; Guzzle 8 decoded one at most. A compressed body that ends
+early, which Guzzle 8 returned in part, now fails with
+`GuzzleHttp\Exception\ResponseTransferException`, or on a read with
+`stream => true`.
+
+If a server names a coding twice but compresses once, or sends an incomplete
+compressed body, set `decode_content` to `false` and decode the body yourself.
+Do the same for `Range` requests whose response may be compressed.
+
 #### Failures of the Built-in Handlers
 
 A built-in handler no longer throws when a request fails, not even for an

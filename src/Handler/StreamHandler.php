@@ -138,6 +138,12 @@ final class StreamHandler
     private const TIMER_SLACK_MS = 50;
 
     /**
+     * Maximum number of content codings to decode, as in libcurl 8.21.0 and
+     * newer.
+     */
+    private const MAX_CONTENT_CODINGS = 5;
+
+    /**
      * Number of transfers currently opening, which share the from ini setting.
      */
     private static int $fromBlankDepth = 0;
@@ -569,9 +575,8 @@ final class StreamHandler
             }
         }
 
-        $encodedBody = null;
         if ($framingFailure === null && $canHaveBody) {
-            [$stream, $headers, $encodedBody] = self::checkDecode($options, $headers, $stream, $declaredLength);
+            [$stream, $headers, $declaredLength] = self::checkDecode($options, $headers, $stream, $declaredLength, $deadline);
         }
 
         if ($framingFailure !== null || !$canHaveBody) {
@@ -673,7 +678,7 @@ final class StreamHandler
             }
         } elseif ($sink !== $stream) {
             try {
-                $this->drain($request, $response, $stream, $sink, $declaredLength, $encodedBody);
+                $this->drain($request, $response, $stream, $sink, $declaredLength);
             } catch (\Throwable $e) {
                 // PSR-7 wraps what a read throws.
                 for ($previous = $e->getPrevious(); $previous !== null; $previous = $previous->getPrevious()) {
@@ -793,44 +798,50 @@ final class StreamHandler
     }
 
     /**
-     * @return array{0: StreamInterface, 1: array, 2: ?EncodedBodyStream}
+     * @return array{0: StreamInterface, 1: array, 2: ?string}
      */
     private static function checkDecode(
         #[\SensitiveParameter]
         array $options,
         array $headers,
         StreamInterface $stream,
-        ?string $declaredLength
+        ?string $declaredLength,
+        ?float $deadline
     ): array {
-        $encodedBody = null;
-
         // Automatically decode responses when instructed.
         if (isset($options['decode_content']) && $options['decode_content'] !== false) {
-            $normalizedKeys = HeaderProcessor::normalizeHeaderKeys($headers);
-            if (isset($normalizedKeys['content-encoding'])) {
-                $encoding = $headers[$normalizedKeys['content-encoding']];
-                $contentCoding = Psr7\Utils::asciiToLower($encoding[0]);
-                if ($contentCoding === 'gzip' || $contentCoding === 'x-gzip' || $contentCoding === 'deflate') {
-                    if (empty($options['stream']) && $declaredLength !== null && $declaredLength !== '0') {
-                        $encodedBody = new EncodedBodyStream($stream, $declaredLength);
-                        $stream = $encodedBody;
-                    }
+            $codings = HeaderProcessor::parseContentEncoding($headers);
+            if ($codings !== [] && \count($codings) <= self::MAX_CONTENT_CODINGS && \array_diff($codings, ['gzip', 'x-gzip', 'deflate']) === []) {
+                $length = HeaderProcessor::contentLengthToInt($declaredLength);
+                if (empty($options['stream']) && $length !== null) {
+                    // drain() cannot check a length that counts encoded bytes.
+                    $stream = new DeclaredLengthStream($stream, $length);
+                    $declaredLength = null;
+                }
 
-                    $stream = new InflateBodyStream($stream, $contentCoding === 'deflate');
-                    $headers['x-encoded-content-encoding'] = HeaderProcessor::removeHeader('Content-Encoding', $headers);
+                // The last coding listed was applied last.
+                foreach (\array_reverse($codings) as $coding) {
+                    $stream = new InflateBodyStream($stream, $coding === 'deflate');
 
-                    // The decoded length cannot be known without inflating the
-                    // stream, so keep the original length for inspection and
-                    // drop the now-unknown Content-Length header.
-                    $encodedContentLength = HeaderProcessor::removeHeader('Content-Length', $headers);
-                    if ($encodedContentLength !== []) {
-                        $headers['x-encoded-content-length'] = $encodedContentLength;
+                    if ($deadline !== null && empty($options['stream'])) {
+                        // One transport read can decode to gigabytes.
+                        $stream = new DeadlineSourceStream($stream, $deadline, null);
                     }
+                }
+
+                $headers['x-encoded-content-encoding'] = HeaderProcessor::removeHeader('Content-Encoding', $headers);
+
+                // The decoded length cannot be known without inflating the
+                // stream, so keep the original length for inspection and
+                // drop the now-unknown Content-Length header.
+                $encodedContentLength = HeaderProcessor::removeHeader('Content-Length', $headers);
+                if ($encodedContentLength !== []) {
+                    $headers['x-encoded-content-length'] = $encodedContentLength;
                 }
             }
         }
 
-        return [$stream, $headers, $encodedBody];
+        return [$stream, $headers, $declaredLength];
     }
 
     /**
@@ -845,13 +856,11 @@ final class StreamHandler
         ResponseInterface $response,
         StreamInterface $source,
         StreamInterface $sink,
-        ?string $declaredResponseBodyLength,
-        ?EncodedBodyStream $encodedBody = null
+        ?string $declaredResponseBodyLength
     ): StreamInterface {
         try {
             // Buffered paths reject unrepresentable lengths before draining.
             $declaredLength = HeaderProcessor::contentLengthToInt($declaredResponseBodyLength);
-            $copyLimit = $encodedBody === null ? $declaredLength ?? -1 : -1;
 
             try {
                 $target = $this->createResponseSink($request, $response, $sink);
@@ -859,7 +868,7 @@ final class StreamHandler
                 // that number of bytes has been read. This can prevent infinitely
                 // reading from a stream when dealing with servers that do not
                 // honor Connection: Close headers.
-                $copied = Psr7\Utils::copyToStream($source, $target, $copyLimit);
+                $copied = Psr7\Utils::copyToStream($source, $target, $declaredLength ?? -1);
             } catch (ResponseException $e) {
                 throw $e;
             } catch (TimeoutException $e) {
@@ -882,8 +891,7 @@ final class StreamHandler
                 );
             }
 
-            $receivedLength = $encodedBody !== null ? $encodedBody->getBytesRead() : $copied;
-            if ($declaredLength !== null && $receivedLength < $declaredLength) {
+            if ($declaredLength !== null && $copied < $declaredLength) {
                 throw new ResponseTransferException(
                     'Response body ended before the declared Content-Length was reached',
                     $request,

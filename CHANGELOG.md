@@ -39,6 +39,9 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Send absolute-form request targets to proxies from the stream handler
 - Stop applying the origin's TLS options to a stream handler TLS proxy
 - Require TLS 1.2 or newer for `ssl://` and `tls://` stream handler proxies
+- Decode stacked `Content-Encoding` codings in the stream handler
+- Reject stream handler gzip and deflate bodies that end early
+- Apply `timeout` to every read of a decoded stream handler body
 
 ### Removed
 

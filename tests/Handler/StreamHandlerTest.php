@@ -2686,6 +2686,33 @@ class StreamHandlerTest extends TestCase
     }
 
     /**
+     * @dataProvider contentCodingListProvider
+     */
+    public function testDecodesEveryContentCoding(string $codings, string $content): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(200, [
+                'Content-Encoding' => $codings,
+                'Content-Length' => (string) \strlen($content),
+            ], $content),
+        ]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $response = $handler($request, ['decode_content' => true])->wait();
+        self::assertSame('test', (string) $response->getBody());
+        self::assertFalse($response->hasHeader('content-encoding'));
+        self::assertSame([$codings], $response->getHeader('x-encoded-content-encoding'));
+    }
+
+    public static function contentCodingListProvider(): iterable
+    {
+        // Only a decoder for "deflate" accepts raw deflate data.
+        yield 'raw deflate, then gzip' => ['deflate, gzip', \gzencode(\gzdeflate('test'))];
+        yield 'five codings' => ['gzip, gzip, gzip, gzip, gzip', \gzencode(\gzencode(\gzencode(\gzencode(\gzencode('test')))))];
+    }
+
+    /**
      * @dataProvider undecodedContentCodingProvider
      */
     public function testLeavesOtherContentCodingsEncoded(string $coding): void
@@ -2709,7 +2736,9 @@ class StreamHandlerTest extends TestCase
     public static function undecodedContentCodingProvider(): iterable
     {
         yield 'br' => ['br'];
-        yield 'list' => ['gzip, identity'];
+        yield 'br first in a list' => ['br, gzip'];
+        yield 'br last in a list' => ['gzip, br'];
+        yield 'six codings' => ['gzip, gzip, gzip, gzip, gzip, gzip'];
     }
 
     /**
@@ -7590,6 +7619,30 @@ class StreamHandlerTest extends TestCase
             self::assertSame('Timed out while transferring the response body', $e->getMessage());
             self::assertInstanceOf(Psr7\Exception\TimeoutException::class, $e->getPrevious());
         }
+    }
+
+    public function testTimeoutAbortsDrainingWhileStackedCodingsAreDecoded(): void
+    {
+        // The only transport read decodes to every byte that is left to drain.
+        $body = \gzencode(\gzencode(\str_repeat('.', 16384)));
+        Server::flush();
+        Server::enqueue([new Response(200, ['Content-Encoding' => 'gzip, gzip', 'Content-Length' => (string) \strlen($body)], $body)]);
+        $sink = FnStream::decorate(Psr7\Utils::streamFor(), [
+            'write' => static function (string $string): int {
+                \usleep(1500000);
+
+                return \strlen($string);
+            },
+        ]);
+
+        $this->expectException(ResponseTimeoutException::class);
+        $this->expectExceptionMessage('Timed out while transferring the response body');
+
+        (new StreamHandler())(new Request('GET', Server::$url), [
+            'decode_content' => true,
+            'sink' => $sink,
+            RequestOptions::TIMEOUT => 1.5,
+        ])->wait();
     }
 
     public function testTimeoutDoesNotApplyToStreamedResponseBody(): void

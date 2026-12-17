@@ -814,15 +814,17 @@ This option can be used to control how content-encoded response bodies are
 handled. By default, `decode_content` is set to true, meaning a response is
 decoded when the handler supports its content coding. The cURL handlers decode
 every coding the installed libcurl supports and fail the request on any other.
-The stream handler decodes `gzip`, `x-gzip`, and `deflate` and returns a
-response with any other coding as it was received. A decoded response has no
-`Content-Encoding` or `Content-Length` header; the original values are kept in
-the `x-encoded-content-encoding` and `x-encoded-content-length` headers. A
-response that cannot have a body, such as a response to a `HEAD` request or a
-`204` or `304` response, is not decoded and keeps both headers.
+The stream handler decodes up to five `gzip`, `x-gzip`, and `deflate` codings,
+ignores `identity`, and returns a response with more codings, or any other, as
+it was received. A decoded response has no `Content-Encoding` or
+`Content-Length` header; the original values are kept in the
+`x-encoded-content-encoding` and `x-encoded-content-length` headers. A response
+that cannot have a body, such as a response to a `HEAD` request or a `204` or
+`304` response, is not decoded and keeps both headers.
 
 When set to `false`, the body of a response is never decoded, meaning the bytes
-pass through the handler unchanged.
+pass through the handler unchanged. Do this for a `Range` request whose response
+may be compressed, because only a whole compressed body can be decoded.
 
 ```php
 // Request gzipped data, but do not decode it while downloading
@@ -2173,13 +2175,13 @@ response body resources where practical. Request bodies that already implement
 > metadata: a stream that snapshots metadata, or omits the `timed_out` key,
 > silently disables read-timeout detection, so a stalled read is reported as a
 > successful but truncated response instead of a timeout — with no error at all
-> for chunked or `Connection: close` bodies. It must also **close the underlying
-> resource** when closed, or each request leaks a socket or file descriptor
-> (including `HEAD` and `stream => true` responses, which are not drained),
-> eventually exhausting the descriptor limit. The stream must be readable for
-> gzip/deflate decoding, and should stream the resource rather than buffer it
-> entirely into memory. The full contract is described under *Creating Streams*
-> in the
+> for chunked, compressed, or `Connection: close` bodies. It must also **close
+> the underlying resource** when closed, or each request leaks a socket or file
+> descriptor (including `HEAD` and `stream => true` responses, which are not
+> drained), eventually exhausting the descriptor limit. The stream must be
+> readable for gzip/deflate decoding, and should stream the resource rather than
+> buffer it entirely into memory. The full contract is described under *Creating
+> Streams* in the
 > [PSR-7 stream documentation](https://github.com/guzzle/psr7/blob/4.0/docs/streams-and-decorators.md#creating-streams).
 > Supply a stream implementation you trust.
 

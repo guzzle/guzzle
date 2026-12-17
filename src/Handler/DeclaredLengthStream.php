@@ -9,7 +9,7 @@ use GuzzleHttp\Psr7\StreamDecoratorTrait;
 use Psr\Http\Message\StreamInterface;
 
 /**
- * Ends a streamed response body at its declared Content-Length.
+ * Ends a response body at its declared Content-Length.
  *
  * Reads never consume bytes beyond the response message, and the body reaches
  * EOF without waiting for the server to close the connection. A transport that

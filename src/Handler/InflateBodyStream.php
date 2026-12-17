@@ -14,9 +14,9 @@ use Psr\Http\Message\StreamInterface;
  *
  * Unlike the zlib.inflate stream filter, a read returns the bytes decoded so
  * far instead of waiting to fill the requested length, and invalid compressed
- * data always fails the read. As with libcurl, data after the compressed
- * stream, beyond up to 4 bytes after raw deflate data, fails the read that
- * follows the last decoded byte.
+ * data always fails the read. As with libcurl 8.24.0 and newer, the read that
+ * follows the last decoded byte fails when the compressed stream ended early or
+ * has data after it, beyond up to 4 bytes after raw deflate data.
  *
  * @internal
  */
@@ -25,6 +25,8 @@ final class InflateBodyStream implements StreamInterface
     use NonSerializableTrait;
 
     private const CHUNK_SIZE = 8192;
+
+    private const INCOMPLETE_DATA = 'Unable to decode the response body: incomplete gzip or deflate data';
 
     private const INVALID_DATA = 'Unable to decode the response body: invalid gzip or deflate data';
 
@@ -44,6 +46,8 @@ final class InflateBodyStream implements StreamInterface
     private int $offset = 0;
 
     private int $position = 0;
+
+    private bool $incomplete = false;
 
     private bool $finished = false;
 
@@ -115,9 +119,9 @@ final class InflateBodyStream implements StreamInterface
     {
         $stream = $this->attached();
 
-        // A failed body never ends, so resource readers see the failure
-        // instead of a clean end of the stream.
-        return $this->error === null && $this->offset === \strlen($this->buffer) && $stream->eof();
+        // An incomplete or failed body never ends, so resource readers see the
+        // failure instead of a clean end of the stream.
+        return $this->error === null && !$this->incomplete && $this->offset === \strlen($this->buffer) && $stream->eof();
     }
 
     public function isSeekable(): bool
@@ -169,6 +173,10 @@ final class InflateBodyStream implements StreamInterface
 
             $encoded = $stream->read(self::CHUNK_SIZE);
             if ($encoded === '') {
+                if ($this->incomplete && $stream->eof()) {
+                    throw $this->fail(self::INCOMPLETE_DATA);
+                }
+
                 return '';
             }
 
@@ -182,6 +190,7 @@ final class InflateBodyStream implements StreamInterface
 
             $this->buffer = $this->inflate($encoded);
             $this->offset = 0;
+            $this->incomplete = !$this->finished;
         }
 
         // Slice by offset, since a single inflate_add() call can return
@@ -220,6 +229,9 @@ final class InflateBodyStream implements StreamInterface
         return $metadata;
     }
 
+    /**
+     * @phpstan-impure
+     */
     private function inflate(string $encoded, ?int $encoding = null): string
     {
         $retry = false;

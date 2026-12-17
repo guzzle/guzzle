@@ -22,11 +22,12 @@ class InflateBodyStreamTest extends TestCase
         $context = \deflate_init(\ZLIB_ENCODING_GZIP);
         $first = (string) \deflate_add($context, 'first', \ZLIB_SYNC_FLUSH);
         $second = (string) \deflate_add($context, 'second', \ZLIB_FINISH);
-        $stream = new InflateBodyStream(self::pieces([\substr($first, 0, 1), \substr($first, 1), $second], $reads));
+        $stream = new InflateBodyStream(self::pieces([\substr($first, 0, 1), \substr($first, 1), '', $second], $reads));
 
         self::assertSame('first', $stream->read(8192));
         self::assertSame(2, $reads);
         self::assertSame(5, $stream->tell());
+        self::assertSame('', $stream->read(8192));
         self::assertSame('second', $stream->read(8192));
         self::assertSame('', $stream->read(8192));
         self::assertTrue($stream->eof());
@@ -52,7 +53,6 @@ class InflateBodyStreamTest extends TestCase
         yield 'gzip' => [(string) \gzencode($decoded), $decoded];
         yield 'zlib' => [(string) \gzcompress($decoded), $decoded];
         yield 'empty' => ['', ''];
-        yield 'truncated trailer' => [\substr((string) \gzencode($decoded), 0, -8), $decoded];
     }
 
     /**
@@ -120,6 +120,33 @@ class InflateBodyStreamTest extends TestCase
         yield 'zlib labelled deflate with trailing CRLF' => [[\gzcompress($decoded)."\r\n"], true, $decoded];
         yield 'raw deflate with 5 trailing bytes' => [[$raw.'12345'], true, $decoded];
         yield 'raw deflate with 5 trailing bytes in later reads' => [[$raw.'12', '3', '45'], true, $decoded];
+    }
+
+    /**
+     * @dataProvider incompleteEncodedBodyProvider
+     */
+    public function testRejectsIncompleteCompressedStream(string $encoded, string $decoded): void
+    {
+        $stream = new InflateBodyStream(Utils::streamFor($encoded));
+        $sink = Utils::streamFor();
+
+        try {
+            Utils::copyToStream($stream, $sink);
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Unable to decode the response body: incomplete gzip or deflate data', $e->getMessage());
+        }
+
+        self::assertSame($decoded, (string) $sink);
+        self::assertFalse($stream->eof());
+    }
+
+    public static function incompleteEncodedBodyProvider(): iterable
+    {
+        $decoded = \str_repeat('payload-', 2000);
+
+        yield 'missing trailer' => [\substr((string) \gzencode($decoded), 0, -8), $decoded];
+        yield 'first byte only' => ["\x1f", ''];
     }
 
     /**
