@@ -43,6 +43,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Reject stream handler gzip and deflate bodies that end early
 - Apply `timeout` to every read of a decoded stream handler body
 - Stop trusting the default CA directory beside a `verify` file
+- Stop the retry middleware resending consumed non-seekable request bodies
 
 ### Removed
 

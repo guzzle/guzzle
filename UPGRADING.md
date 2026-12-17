@@ -320,6 +320,25 @@ exception now fails with a `\TypeError`, which also stops a `Pool`.
 The stream handler no longer invokes `on_stats` for a request that fails before
 its transfer starts, such as one with an unsupported URI scheme.
 
+#### Retries of Request Bodies That Cannot Be Rewound
+
+The retry middleware no longer retries a request when the failed attempt has
+read a request body that is not seekable, such as a pipe, a socket, or a
+generator. Guzzle 8 sent what was left of the body, often nothing, and a server
+could answer that request with a success. The request now fails with "Retry
+failed because the request body could not be rewound", as a
+`GuzzleHttp\Exception\ResponseException` when the attempt received a response
+and a `GuzzleHttp\Exception\RequestException` otherwise.
+
+A body that the failed attempt did not read is still retried, as is one that
+cannot report its position, such as a `GuzzleHttp\Psr7\BufferStream`. To retry a
+request with a body that is not seekable, make the body repeatable:
+
+```php
+$stream = \GuzzleHttp\Psr7\Utils::streamFor($body);
+$body = new \GuzzleHttp\Psr7\CachingStream($stream);
+```
+
 #### Removed Utils Helper APIs
 
 The deprecated `Utils::defaultUserAgent()`, `Utils::headersFromLines()`,
