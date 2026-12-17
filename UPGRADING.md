@@ -241,11 +241,11 @@ usually the bytes waiting to be read on macOS, where the body could be cut
 short. A multipart body with such a part was cut short in the same way.
 
 A server that does not accept chunked request bodies may now reject these
-requests. If you know the size of the body, pass it when you create the stream,
-and Guzzle sends a `Content-Length` as before.
+requests. If you know the size of the body, add a `Content-Length` header to the
+request.
 
 ```php
-$body = \GuzzleHttp\Psr7\Utils::streamFor($resource, ['size' => $size]);
+$request = $request->withHeader('Content-Length', (string) $size);
 ```
 
 #### Proxied Requests With the Stream Handler
