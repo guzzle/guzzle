@@ -69,11 +69,7 @@ what changed between the major versions.
 3.  Guzzle has a minimum PHP version requirement of PHP 8.0. Pull requests must
     not require a PHP version greater than PHP 8.0 unless the feature is only
     utilized conditionally and the file can be parsed by PHP 8.0.
-4.  Guzzle does not support PHP's deprecated `mbstring.func_overload` setting.
-    It replaces string functions such as `strlen()` with multibyte versions,
-    which breaks byte handling throughout Guzzle and its dependencies, so pull
-    requests must not add code to accommodate it.
-5.  All pull requests must include unit tests to ensure the change works as
+4.  All pull requests must include unit tests to ensure the change works as
     expected and to prevent regressions.
 
 ### Running the tests

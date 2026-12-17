@@ -5,9 +5,6 @@
 - All code must remain compatible with PHP 8.0. Run PHPStan and PHP-CS-Fixer
   only under a PHP 8.0.x runtime; never run either tool under any other PHP
   major.minor version.
-- Do not accommodate PHP's deprecated `mbstring.func_overload` setting, which
-  Guzzle does not support. Count and slice bytes with plain `strlen()` and
-  `substr()`.
 - Use fully qualified `#[\SensitiveParameter]` on concrete executable
   parameters when their established role normally carries a secret,
   credential-bearing aggregate, or confidential Guzzle-owned container, and
