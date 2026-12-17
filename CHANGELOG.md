@@ -57,6 +57,8 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 - Adjusted `guzzlehttp/psr7` version constraint to `^3.7`
 - Redact the URL credentials in the cURL handlers' `sink` directory error
+- Redact the URL credentials in `FileCookieJar` error messages
+- Redact the URL credentials in the stream handler's missing CA bundle error
 
 
 ## 8.8.1 - 2026-12-17

@@ -4518,6 +4518,29 @@ class StreamHandlerTest extends TestCase
         $this->getSendResult(['verify' => '/does/not/exist']);
     }
 
+    public function testRedactsUrlUserInfoInMissingVerifyError(): void
+    {
+        $wrapper = new class {
+            /** @var resource */
+            public $context;
+
+            public function url_stat(): bool
+            {
+                return false;
+            }
+        };
+        \stream_wrapper_register('guzzle-test', \get_class($wrapper));
+
+        try {
+            $this->getSendResult(['verify' => 'guzzle-test://user:secret@example.com/does/not/exist']);
+            self::fail('Expected InvalidArgumentException');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame('SSL CA bundle not found: guzzle-test://***@example.com/does/not/exist', $e->getMessage());
+        } finally {
+            \stream_wrapper_unregister('guzzle-test');
+        }
+    }
+
     public function testVerifyCanBeDisabled(): void
     {
         $handler = $this->getSendResult(['verify' => false]);

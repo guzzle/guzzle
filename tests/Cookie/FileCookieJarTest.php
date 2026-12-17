@@ -113,6 +113,48 @@ class FileCookieJarTest extends TestCase
         }
     }
 
+    /**
+     * @dataProvider unloadableCookieFileProvider
+     */
+    public function testRedactsUrlUserInfoInLoadErrors(string $filename, string $expected): void
+    {
+        $wrapper = new class {
+            /** @var resource */
+            public $context;
+
+            private bool $eof = false;
+
+            public function stream_open(string $path): bool
+            {
+                return \strpos($path, 'missing') === false;
+            }
+
+            public function stream_read(): string
+            {
+                $contents = $this->eof ? '' : 'null';
+                $this->eof = true;
+
+                return $contents;
+            }
+
+            public function stream_eof(): bool
+            {
+                return $this->eof;
+            }
+        };
+        $jar = new FileCookieJar($this->file);
+        \stream_wrapper_register('guzzle-test', \get_class($wrapper));
+
+        try {
+            @$jar->load($filename);
+            self::fail('Expected RuntimeException was not thrown');
+        } catch (\RuntimeException $e) {
+            self::assertSame($expected, $e->getMessage());
+        } finally {
+            \stream_wrapper_unregister('guzzle-test');
+        }
+    }
+
     public function testLoadDoesNotExtendMaxAgeCookies(): void
     {
         \file_put_contents($this->file, \json_encode([[
@@ -150,6 +192,19 @@ class FileCookieJarTest extends TestCase
             self::assertInstanceOf(\JsonException::class, $e->getPrevious());
         } finally {
             $jar->clear();
+        }
+    }
+
+    public function testRedactsUrlUserInfoInSaveError(): void
+    {
+        $jar = new FileCookieJar($this->file);
+
+        try {
+            // PHP refuses an exclusive lock on a URL.
+            @$jar->save('guzzle-test://user:secret@example.com/cookies.json?a=b#c');
+            self::fail('Expected RuntimeException was not thrown');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Unable to save file guzzle-test://***@example.com/cookies.json?a=b#c', $e->getMessage());
         }
     }
 
@@ -395,6 +450,16 @@ class FileCookieJarTest extends TestCase
             'missing HostOnly marker' => ['[{"Name":"foo","Value":"bar"}]'],
             'invalid HostOnly marker' => ['[{"Name":"foo","Value":"bar","HostOnly":"false"}]'],
             'invalid field type' => ['[{"Name":false,"Value":"bar","HostOnly":false}]'],
+        ];
+    }
+
+    public static function unloadableCookieFileProvider(): array
+    {
+        return [
+            'unreadable URL' => ['guzzle-test://user:secret@example.com/missing.json?a=b#c', 'Unable to load file guzzle-test://***@example.com/missing.json?a=b#c'],
+            'invalid URL contents' => ['guzzle-test://user:secret@example.com/cookies.json?a=b#c', 'Invalid cookie file: guzzle-test://***@example.com/cookies.json?a=b#c'],
+            'control byte in the path' => ["guzzle-test://user:secret@example.com/co\x01okies.json", 'Invalid cookie file: guzzle-test://***@example.com/co\x01okies.json'],
+            'relative path' => ['user@does/not/exist/cookies.json', 'Unable to load file user@does/not/exist/cookies.json'],
         ];
     }
 
