@@ -2401,16 +2401,13 @@ class CurlMultiHandlerTest extends TestCase
     public function testCanCancelFromProgressCallback(): void
     {
         Server::flush();
-        Server::enqueue([
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-        ]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
         $promise = null;
         $progressCalls = 0;
         $cancelled = false;
 
-        $promise = $handler(new Request('GET', Server::$url), [
+        $promise = $handler(new Request('GET', Server::$url.'guzzle-server/read-timeout'), [
             'timeout' => 5,
             'progress' => static function (
                 $downloadSize,
@@ -2450,16 +2447,13 @@ class CurlMultiHandlerTest extends TestCase
     public function testCanCancelFromProgressCallbackAfterNestedTick(): void
     {
         Server::flush();
-        Server::enqueue([
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-            new Response(200),
-        ]);
+        Server::enqueue([new Response(200)]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
         $promise = null;
         $cancelled = false;
 
-        $promise = $handler(new Request('GET', Server::$url), [
+        $promise = $handler(new Request('GET', Server::$url.'guzzle-server/read-timeout'), [
             'timeout' => 5,
             'progress' => static function () use ($handler, &$promise, &$cancelled): void {
                 if (!$cancelled) {
@@ -2497,15 +2491,12 @@ class CurlMultiHandlerTest extends TestCase
     public function testCanCloseFromProgressCallback(): void
     {
         Server::flush();
-        Server::enqueue([
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-        ]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
         $progressCalls = 0;
         $closed = false;
 
-        $request = new Request('GET', Server::$url);
+        $request = new Request('GET', Server::$url.'guzzle-server/read-timeout');
         $promise = $handler($request, [
             'timeout' => 5,
             'progress' => static function (
@@ -2561,14 +2552,11 @@ class CurlMultiHandlerTest extends TestCase
     public function testCanCloseFromProgressCallbackAfterNestedTick(): void
     {
         Server::flush();
-        Server::enqueue([
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-        ]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
         $closed = false;
 
-        $request = new Request('GET', Server::$url);
+        $request = new Request('GET', Server::$url.'guzzle-server/read-timeout');
         $promise = $handler($request, [
             'timeout' => 5,
             'progress' => static function () use ($handler, &$closed): void {
@@ -2738,10 +2726,7 @@ class CurlMultiHandlerTest extends TestCase
     public function testCanCloseFromNestedProgressCallbackDuringOnStats(): void
     {
         Server::flush();
-        Server::enqueue([
-            new Response(200),
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-        ]);
+        Server::enqueue([new Response(200)]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
         $closed = false;
@@ -2751,7 +2736,7 @@ class CurlMultiHandlerTest extends TestCase
         $promise = $handler(new Request('GET', Server::$url), [
             'timeout' => 5,
             'on_stats' => static function () use ($handler, &$closed, &$spawned, &$spawnedRequest): void {
-                $spawnedRequest = new Request('GET', Server::$url);
+                $spawnedRequest = new Request('GET', Server::$url.'guzzle-server/read-timeout');
                 $spawned = $handler($spawnedRequest, [
                     'timeout' => 5,
                     'progress' => static function () use ($handler, &$closed): void {
@@ -2911,7 +2896,7 @@ class CurlMultiHandlerTest extends TestCase
         // delay), but the connection cap keeps it queued behind the first
         // transfer, so it is still attached and unprocessed when the
         // on_stats close runs.
-        $sibling = new Request('GET', Server::$url);
+        $sibling = new Request('GET', Server::$url.'guzzle-server/read-timeout');
         $siblingPromise = $handler($sibling, ['timeout' => 5]);
 
         self::assertSame([], self::readMultiProperty($handler, 'delays'));
@@ -2947,15 +2932,12 @@ class CurlMultiHandlerTest extends TestCase
     public function testCanCloseFromProgressCallbackWithDelayedTransfer(): void
     {
         Server::flush();
-        Server::enqueue([
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-        ]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
         $progressCalls = 0;
         $closed = false;
 
-        $activeRequest = new Request('GET', Server::$url);
+        $activeRequest = new Request('GET', Server::$url.'guzzle-server/read-timeout');
         $delayedRequest = new Request('GET', Server::$url);
         $activePromise = $handler($activeRequest, [
             'timeout' => 5,
@@ -3210,10 +3192,7 @@ class CurlMultiHandlerTest extends TestCase
     public function testRequestCreatedDuringPrematureRemovalIsDeferred(): void
     {
         Server::flush();
-        Server::enqueue([
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-            new Response(200),
-        ]);
+        Server::enqueue([new Response(200)]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
         $nested = null;
@@ -3221,7 +3200,7 @@ class CurlMultiHandlerTest extends TestCase
         $depthDuringRemoval = null;
         $canceling = false;
 
-        $promise = $handler(new Request('GET', Server::$url), [
+        $promise = $handler(new Request('GET', Server::$url.'guzzle-server/read-timeout'), [
             'timeout' => 5,
             'progress' => static function () use ($handler, &$nested, &$deferredDuringRemoval, &$depthDuringRemoval, &$canceling): void {
                 if ($canceling && $nested === null) {
@@ -3262,15 +3241,12 @@ class CurlMultiHandlerTest extends TestCase
     public function testCloseFromPrematureRemovalCallbackDefersClose(): void
     {
         Server::flush();
-        Server::enqueue([
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-        ]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
         $closedDuringRemoval = false;
         $canceling = false;
 
-        $promise = $handler(new Request('GET', Server::$url), [
+        $promise = $handler(new Request('GET', Server::$url.'guzzle-server/read-timeout'), [
             'timeout' => 5,
             'progress' => static function () use ($handler, &$closedDuringRemoval, &$canceling): void {
                 if ($canceling && !$closedDuringRemoval) {
@@ -3310,10 +3286,6 @@ class CurlMultiHandlerTest extends TestCase
     public function testCancelChainedFromPrematureRemovalIsDrained(): void
     {
         Server::flush();
-        Server::enqueue([
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-        ]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
         $first = null;
@@ -3321,7 +3293,7 @@ class CurlMultiHandlerTest extends TestCase
         $cancelStarted = false;
         $chained = false;
 
-        $first = $handler(new Request('GET', Server::$url), [
+        $first = $handler(new Request('GET', Server::$url.'guzzle-server/read-timeout'), [
             'timeout' => 5,
             'progress' => static function () use ($handler, &$first, &$second, &$cancelStarted, &$chained): void {
                 if (!$cancelStarted) {
@@ -3341,7 +3313,7 @@ class CurlMultiHandlerTest extends TestCase
             },
         ]);
 
-        $second = $handler(new Request('GET', Server::$url), ['timeout' => 5]);
+        $second = $handler(new Request('GET', Server::$url.'guzzle-server/read-timeout'), ['timeout' => 5]);
 
         try {
             $deadline = \microtime(true) + 5;
@@ -3368,10 +3340,6 @@ class CurlMultiHandlerTest extends TestCase
     public function testCloseChainedFromPrematureRemovalDisposesRemainingTransfer(): void
     {
         Server::flush();
-        Server::enqueue([
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-            new Response(200, ['Content-Length' => '1048576'], \str_repeat('x', 1048576)),
-        ]);
 
         $handler = new CurlMultiHandler(['select_timeout' => 0]);
         $first = null;
@@ -3379,7 +3347,7 @@ class CurlMultiHandlerTest extends TestCase
         $closedDuringRemoval = false;
         $secondRemovedDuringFlush = false;
 
-        $first = $handler(new Request('GET', Server::$url), [
+        $first = $handler(new Request('GET', Server::$url.'guzzle-server/read-timeout'), [
             'timeout' => 5,
             'progress' => static function () use ($handler, &$first, &$cancelStarted, &$closedDuringRemoval): void {
                 if (!$cancelStarted) {
@@ -3399,7 +3367,7 @@ class CurlMultiHandlerTest extends TestCase
             },
         ]);
 
-        $second = $handler(new Request('GET', Server::$url), [
+        $second = $handler(new Request('GET', Server::$url.'guzzle-server/read-timeout'), [
             'timeout' => 5,
             'progress' => static function () use ($handler, &$secondRemovedDuringFlush): void {
                 if (self::readMultiProperty($handler, 'finishingDeferredWork')) {
