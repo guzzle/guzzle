@@ -7638,7 +7638,8 @@ class StreamHandlerTest extends TestCase
         Server::enqueue([new Response(200, ['Content-Encoding' => 'gzip, gzip', 'Content-Length' => (string) \strlen($body)], $body)]);
         $sink = FnStream::decorate(Psr7\Utils::streamFor(), [
             'write' => static function (string $string): int {
-                \usleep(1500000);
+                // Windows can wake a little early.
+                \usleep(1600000);
 
                 return \strlen($string);
             },
