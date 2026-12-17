@@ -8652,6 +8652,45 @@ class CurlFactoryTest extends TestCase
         ]);
     }
 
+    /**
+     * @dataProvider missingSinkDirectoryProvider
+     */
+    public function testRedactsUrlUserInfoInMissingSinkDirectoryError(string $sink, string $expected): void
+    {
+        $wrapper = new class {
+            /** @var resource */
+            public $context;
+
+            public function url_stat(): bool
+            {
+                return false;
+            }
+        };
+        $f = new CurlFactory(3);
+        \stream_wrapper_register('guzzle-test', \get_class($wrapper));
+
+        try {
+            $f->create(new Psr7\Request('GET', Server::$url), [
+                'sink' => $sink,
+            ]);
+            self::fail('Expected a RequestException');
+        } catch (RequestException $e) {
+            self::assertSame($expected, $e->getMessage());
+        } finally {
+            \stream_wrapper_unregister('guzzle-test');
+        }
+    }
+
+    public static function missingSinkDirectoryProvider(): iterable
+    {
+        yield 'user and password' => ['guzzle-test://user:secret@example.com/so/error.txt?a=b#c', 'Directory guzzle-test://***@example.com/so does not exist for sink value of guzzle-test://***@example.com/so/error.txt?a=b#c'];
+        yield 'control byte in the path' => ["guzzle-test://user:secret@example.com/s\x01o/error.txt", 'Directory guzzle-test://***@example.com/s\x01o does not exist for sink value of guzzle-test://***@example.com/s\x01o/error.txt'];
+        yield 'slash in the password' => ['guzzle-test://user:se/cret@example.com', 'Directory guzzle-test: does not exist for sink value of guzzle-test://***@example.com'];
+        yield 'no authority' => ['guzzle-test:///does/not/user@exist/error.txt', 'Directory guzzle-test:///does/not/user@exist does not exist for sink value of guzzle-test:///does/not/user@exist/error.txt'];
+        yield 'drive letter' => ['C://user@does/not/exist/error.txt', 'Directory C://user@does/not/exist does not exist for sink value of C://user@does/not/exist/error.txt'];
+        yield 'relative path' => ['user@does/not/exist/error.txt', 'Directory user@does/not/exist does not exist for sink value of user@does/not/exist/error.txt'];
+    }
+
     public function testClosesIdleHandles(): void
     {
         $f = new CurlFactory(3);
