@@ -479,12 +479,14 @@ class StreamHandlerTest extends TestCase
             $response = $handler(new Request('GET', 'http://example.test/'), [
                 'proxy' => 'http://proxy.example.test:8126',
                 'force_ip_resolve' => 'v4',
+                'stream' => true,
             ])->wait();
         } finally {
             unset($_SERVER['gethostbynamel']);
         }
 
         self::assertSame(200, $response->getStatusCode());
+        self::assertSame('http://example.test/', $response->getBody()->getMetadata('uri'));
         self::assertSame('example.test', Server::received()[0]->getHeaderLine('Host'));
     }
 
