@@ -2926,7 +2926,9 @@ final class CurlFactory implements CurlFactoryInterface
             $sink = Psr7\Utils::streamFor($sink);
         } elseif (!\is_dir(\dirname($sink))) {
             // Ensure that the directory exists before failing in curl.
-            throw new RequestException(\sprintf('Directory %s does not exist for sink value of %s', Psr7\DiagnosticValue::escape(\dirname($sink)), Psr7\DiagnosticValue::escape($sink)), $easy->request);
+            $safeSink = Psr7\UriRedactor::redactUserInfoInFilename($sink, $sink);
+
+            throw new RequestException(\sprintf('Directory %s does not exist for sink value of %s', Psr7\DiagnosticValue::escape(\dirname($safeSink)), Psr7\DiagnosticValue::escape($safeSink)), $easy->request);
         } else {
             $sink = new LazyOpenStream($sink, 'w+');
         }

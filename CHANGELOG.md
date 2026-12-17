@@ -51,6 +51,14 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Removed `Utils::headersFromLines()`, `Utils::normalizeHeaderKeys()`, `Utils::debugResource()`, and `Utils::normalizeProtocols()`
 
 
+## 8.9.0 - Upcoming
+
+### Changed
+
+- Adjusted `guzzlehttp/psr7` version constraint to `^3.7`
+- Redact the URL credentials in the cURL handlers' `sink` directory error
+
+
 ## 8.8.1 - 2026-12-17
 
 ### Security
