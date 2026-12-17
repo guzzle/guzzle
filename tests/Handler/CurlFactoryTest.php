@@ -1833,7 +1833,7 @@ class CurlFactoryTest extends TestCase
     {
         self::skipIfWindows();
 
-        unset($_SERVER['HTTP_PROXY'], $_SERVER['HTTPS_PROXY'], $_SERVER['NO_PROXY']);
+        unset($_SERVER['HTTP_PROXY'], $_SERVER['HTTPS_PROXY'], $_SERVER['NO_PROXY'], $_ENV['HTTP_PROXY']);
 
         self::withProxyEnvironment([
             'https_proxy' => 'http://env.example.com:8125',

@@ -1807,9 +1807,12 @@ instead.
 
 Separately from the handler-level resolution above, a `GuzzleHttp\Client` maps
 the uppercase `HTTP_PROXY` (CLI SAPI only), `HTTPS_PROXY`, and `NO_PROXY`
-environment variables into a default for the `proxy` request option. The client
-mapping reads `$_SERVER` first, so it does honor SAPI-provided values such as
-those set with `fastcgi_param` or `SetEnv`. See
+environment variables into a default for the `proxy` request option. For
+`HTTPS_PROXY` and `NO_PROXY`, the client mapping reads `$_SERVER` first, so it
+does honor SAPI-provided values such as those set with `fastcgi_param` or
+`SetEnv`. `HTTP_PROXY` is read from `$_ENV` first and then the process
+environment, never from `$_SERVER`, because a `Proxy` request header can reach
+it under that name. See
 [Environment Variables](quick-start.md#environment-variables).
 
 > [!NOTE]
