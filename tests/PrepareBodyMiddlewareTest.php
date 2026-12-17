@@ -116,9 +116,10 @@ class PrepareBodyMiddlewareTest extends TestCase
             },
         ]);
         $h = new MockHandler([
-            static function (RequestInterface $request) {
+            static function (RequestInterface $request, array $options) {
                 self::assertFalse($request->hasHeader('Content-Length'));
                 self::assertSame('chunked', $request->getHeaderLine('Transfer-Encoding'));
+                self::assertTrue($options['_provisional_transfer_encoding']);
 
                 return new Response(200);
             },
@@ -128,6 +129,42 @@ class PrepareBodyMiddlewareTest extends TestCase
         $stack->push($m);
         $comp = $stack->resolve();
         $p = $comp(new Request('PUT', 'http://www.google.com', [], $body), []);
+        self::assertInstanceOf(PromiseInterface::class, $p);
+        $response = $p->wait();
+        self::assertSame(200, $response->getStatusCode());
+    }
+
+    public static function callerFramingProvider()
+    {
+        return [
+            'known size' => [[], 3],
+            'Content-Length' => [['Content-Length' => '3'], null],
+            'Transfer-Encoding' => [['Transfer-Encoding' => 'chunked'], null],
+        ];
+    }
+
+    /**
+     * @dataProvider callerFramingProvider
+     */
+    public function testMarksOnlyTransferEncodingItAdds(array $headers, $size)
+    {
+        $body = FnStream::decorate(Psr7\Utils::streamFor('foo'), [
+            'getSize' => static function () use ($size) {
+                return $size;
+            },
+        ]);
+        $h = new MockHandler([
+            static function (RequestInterface $request, array $options) {
+                self::assertArrayNotHasKey('_provisional_transfer_encoding', $options);
+
+                return new Response(200);
+            },
+        ]);
+        $m = Middleware::prepareBody();
+        $stack = new HandlerStack($h);
+        $stack->push($m);
+        $comp = $stack->resolve();
+        $p = $comp(new Request('PUT', 'http://www.google.com', $headers, $body), []);
         self::assertInstanceOf(PromiseInterface::class, $p);
         $response = $p->wait();
         self::assertSame(200, $response->getStatusCode());

@@ -460,7 +460,7 @@ class StreamHandler
         }
 
         $params = [];
-        $context = $this->getDefaultContext($request);
+        $context = $this->getDefaultContext($request, $options);
 
         if (isset($options['on_headers']) && !\is_callable($options['on_headers'])) {
             throw new \InvalidArgumentException('on_headers must be callable');
@@ -706,8 +706,14 @@ class StreamHandler
         return $value;
     }
 
-    private function getDefaultContext(RequestInterface $request): array
+    private function getDefaultContext(RequestInterface $request, array $options): array
     {
+        $http = \is_array($options['stream_context'] ?? null) ? ($options['stream_context']['http'] ?? null) : null;
+        $raw = \is_array($http) && (\array_key_exists('header', $http) || \array_key_exists('content', $http));
+        // PHP sends the buffered body as is and cannot chunk it.
+        $provisional = !$raw && !empty($options['_provisional_transfer_encoding']) && 'chunked' === $request->getHeaderLine('Transfer-Encoding');
+        $managed = !$raw && ($provisional || !$request->hasHeader('Transfer-Encoding'));
+
         $headers = '';
         foreach ($request->getHeaders() as $name => $value) {
             // A first-class Proxy-Authorization header is proxy-scoped. Keep
@@ -721,6 +727,9 @@ class StreamHandler
                 continue;
             }
 
+            $omitted = ($managed && Psr7\Utils::caselessEquals((string) $name, 'Content-Length'))
+                || ($provisional && Psr7\Utils::caselessEquals((string) $name, 'Transfer-Encoding'));
+
             foreach ($value as $val) {
                 $val = (string) $val;
                 if (\strpbrk("$name$val", "\r\n\0") !== false) {
@@ -731,7 +740,9 @@ class StreamHandler
                     throw new RequestException('Request header names must be valid HTTP tokens.', $request);
                 }
 
-                $headers .= "$name: $val\r\n";
+                if (!$omitted) {
+                    $headers .= "$name: $val\r\n";
+                }
             }
         }
 
@@ -749,6 +760,27 @@ class StreamHandler
         ];
 
         $body = (string) $request->getBody();
+
+        if ($managed) {
+            $size = \strlen($body);
+
+            // A server reads no more of the body than its Content-Length.
+            if (1 === \preg_match('/^(\d+)(?:[ \t]*,[ \t]*\1)*$/D', $request->getHeaderLine('Content-Length'), $matches) && (float) $matches[1] < $size) {
+                $size = (int) $matches[1];
+                $body = \substr($body, 0, $size);
+            }
+
+            if (
+                '' !== $body
+                || $request->hasHeader('Content-Length')
+                || Psr7\Utils::caselessEquals('PUT', $request->getMethod())
+                || Psr7\Utils::caselessEquals('POST', $request->getMethod())
+            ) {
+                // PHP before 7.3.16 and 7.4.4 takes this text in a later
+                // header value for the length.
+                $context['http']['header'] = "Content-Length: $size\r\n".$context['http']['header'];
+            }
+        }
 
         if ('' !== $body) {
             $context['http']['content'] = $body;
