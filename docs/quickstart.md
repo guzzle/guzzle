@@ -516,7 +516,7 @@ Controls the duration in seconds that a `curl_multi_*` handler will use when sel
 `HTTP_PROXY`
 Defines the proxy to use when sending requests using the "http" protocol.
 
-Note: because the HTTP_PROXY variable may contain arbitrary user input on some (CGI) environments, the variable is only used on the CLI SAPI. See <https://httpoxy.org> for more information.
+Note: because the HTTP_PROXY variable may contain arbitrary user input on some (CGI) environments, the variable is only used on the CLI SAPI. It is read from `$_ENV` and the process environment, never from `$_SERVER`, because HTTP servers that run on the CLI SAPI put the `Proxy` request header there under the same name. See <https://httpoxy.org> for more information.
 
 `HTTPS_PROXY`
 Defines the proxy to use when sending requests using the "https" protocol.
