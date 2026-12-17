@@ -1413,13 +1413,31 @@ class CurlFactoryTest extends TestCase
         $f->create(new Psr7\Request('GET', Server::$url), ['verify' => '/does/not/exist']);
     }
 
-    public function testCanSetVerifyToFile(): void
+    public static function verifyFileProvider(): array
     {
-        $f = new CurlFactory(3);
-        $f->create(new Psr7\Request('GET', 'http://foo.com'), ['verify' => __FILE__]);
-        self::assertEquals(__FILE__, $_SERVER['_curl'][\CURLOPT_CAINFO]);
-        self::assertEquals(2, $_SERVER['_curl'][\CURLOPT_SSL_VERIFYHOST]);
-        self::assertTrue($_SERVER['_curl'][\CURLOPT_SSL_VERIFYPEER]);
+        return [
+            'TLS backend that takes a lone separator' => ['(wolfSSL/5.8.0) OpenSSL/3.5.0 (Schannel)', \PATH_SEPARATOR],
+            'TLS backend that does not' => ['(OpenSSL/3.5.0) mbedTLS/3.6.4', null],
+        ];
+    }
+
+    /**
+     * @dataProvider verifyFileProvider
+     */
+    public function testCanSetVerifyToFile(string $tlsBackend, ?string $caPath): void
+    {
+        $previousVersionInfo = self::setCurlVersionInfo(['version' => '8.14.1', 'features' => self::curlSslFeature(), 'ssl_version' => $tlsBackend]);
+
+        try {
+            $f = new CurlFactory(3);
+            $f->create(new Psr7\Request('GET', 'http://foo.com'), ['verify' => __FILE__]);
+            self::assertEquals(__FILE__, $_SERVER['_curl'][\CURLOPT_CAINFO]);
+            self::assertSame($caPath, $_SERVER['_curl'][\CURLOPT_CAPATH] ?? null);
+            self::assertEquals(2, $_SERVER['_curl'][\CURLOPT_SSL_VERIFYHOST]);
+            self::assertTrue($_SERVER['_curl'][\CURLOPT_SSL_VERIFYPEER]);
+        } finally {
+            self::setCurlVersionInfo($previousVersionInfo);
+        }
     }
 
     public function testCanSetVerifyToDir(): void
@@ -2018,7 +2036,7 @@ class CurlFactoryTest extends TestCase
     public static function proxyTlsVerifyProvider(): array
     {
         return [
-            'file' => [__FILE__, 2, true, __FILE__, null],
+            'file' => [__FILE__, 2, true, __FILE__, \PATH_SEPARATOR],
             'directory' => [__DIR__, 2, true, null, __DIR__],
             'default store' => [true, 2, true, null, null],
             'disabled' => [false, 0, false, null, null],

@@ -42,6 +42,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Decode stacked `Content-Encoding` codings in the stream handler
 - Reject stream handler gzip and deflate bodies that end early
 - Apply `timeout` to every read of a decoded stream handler body
+- Stop trusting the default CA directory beside a `verify` file
 
 ### Removed
 

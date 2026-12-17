@@ -184,6 +184,14 @@ A `verify`, `cert`, or `ssl_key` path that does not exist, the `verify` path of
 `GuzzleHttp\Exception\InvalidArgumentException` on the stream handler, as on the
 cURL handlers, and no longer with `RequestException`. Correct the path.
 
+#### CA Certificates Beside a Verify File
+
+A `verify` file, the one in `proxy_tls` included, is now the only source of CA
+certificates. With Guzzle 8, the cURL handlers also trusted libcurl's built-in
+CA directory, such as `/etc/ssl/certs` on Debian, and the stream handler the one
+in the `openssl.capath` ini setting. Add every CA that the client needs to the
+file, such as one installed on the host, or set `verify` to `true`.
+
 #### Sink Contents After Redirects
 
 While `allow_redirects` is enabled, the built-in handlers now keep the body of a

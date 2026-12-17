@@ -2516,7 +2516,9 @@ Describes the SSL certificate verification behavior of a request.
 > - Set to `false` to disable certificate verification (this is insecure!).
 > - Set to a string to provide the path to a CA bundle, or to a directory of CA
 >   certificates named by their subject hash, to enable verification using a
->   custom certificate.
+>   custom certificate. A file replaces the default CA certificates. A directory
+>   does not replace a default CA file, such as libcurl's built-in one or the
+>   one in the `openssl.cafile` PHP ini setting.
 
 Types
 - bool

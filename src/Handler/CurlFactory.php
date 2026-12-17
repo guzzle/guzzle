@@ -2890,24 +2890,7 @@ final class CurlFactory implements CurlFactoryInterface
                 $conf[\CURLOPT_SSL_VERIFYHOST] = 2;
                 $conf[\CURLOPT_SSL_VERIFYPEER] = true;
                 if (\is_string($options['verify'])) {
-                    // Throw an error if the file/folder/link path is not valid or doesn't exist.
-                    if (!\file_exists($options['verify'])) {
-                        throw new InvalidArgumentException(\sprintf('SSL CA bundle not found: %s', Psr7\DiagnosticValue::escape($options['verify'])));
-                    }
-                    // If it's a directory or a link to a directory use CURLOPT_CAPATH.
-                    // If not, it's probably a file, or a link to a file, so use CURLOPT_CAINFO.
-                    if (
-                        \is_dir($options['verify'])
-                        || (
-                            \is_link($options['verify']) === true
-                            && ($verifyLink = \readlink($options['verify'])) !== false
-                            && \is_dir($verifyLink)
-                        )
-                    ) {
-                        $conf[\CURLOPT_CAPATH] = $options['verify'];
-                    } else {
-                        $conf[\CURLOPT_CAINFO] = $options['verify'];
-                    }
+                    $conf += self::caOptions($options['verify'], \CURLOPT_CAINFO, \CURLOPT_CAPATH);
                 }
             }
         }
@@ -3173,6 +3156,23 @@ final class CurlFactory implements CurlFactoryInterface
     }
 
     /**
+     * @return array<int, string>
+     */
+    private static function caOptions(string $path, int $fileOption, int $directoryOption): array
+    {
+        if (!\file_exists($path)) {
+            throw new InvalidArgumentException(\sprintf('SSL CA bundle not found: %s', Psr7\DiagnosticValue::escape($path)));
+        }
+
+        return match (true) {
+            \is_dir($path) => [$directoryOption => $path],
+            // Otherwise libcurl also trusts its built-in CA directory.
+            CurlVersion::supportsEmptyCaPath() => [$fileOption => $path, $directoryOption => \PATH_SEPARATOR],
+            default => [$fileOption => $path],
+        };
+    }
+
+    /**
      * libcurl uses the proxy's TLS options for the connection to an HTTPS proxy
      * only.
      *
@@ -3214,11 +3214,7 @@ final class CurlFactory implements CurlFactoryInterface
         $conf[(int) \constant('CURLOPT_PROXY_SSL_VERIFYHOST')] = 2;
         $conf[(int) \constant('CURLOPT_PROXY_SSL_VERIFYPEER')] = true;
         if (\is_string($verify)) {
-            if (!\file_exists($verify)) {
-                throw new InvalidArgumentException(\sprintf('SSL CA bundle not found: %s', Psr7\DiagnosticValue::escape($verify)));
-            }
-
-            $conf[(int) \constant(\is_dir($verify) ? 'CURLOPT_PROXY_CAPATH' : 'CURLOPT_PROXY_CAINFO')] = $verify;
+            $conf += self::caOptions($verify, (int) \constant('CURLOPT_PROXY_CAINFO'), (int) \constant('CURLOPT_PROXY_CAPATH'));
         }
     }
 

@@ -162,6 +162,12 @@ final class CurlVersion
             && 0 !== (\CURL_VERSION_SSL & $versionInfo['features']);
     }
 
+    public static function supportsEmptyCaPath(): bool
+    {
+        // These TLS backends skip a lone separator; others may fail.
+        return 1 === \preg_match('#^(?:\([^()]+\) )*(?:OpenSSL|LibreSSL|BoringSSL|AWS-LC|quictls|GnuTLS)#', self::getVersionInfo()['ssl_version'] ?? '');
+    }
+
     public static function supportsTls13(): bool
     {
         return \defined('CURL_SSLVERSION_TLSv1_3');

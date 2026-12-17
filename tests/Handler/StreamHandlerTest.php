@@ -4323,6 +4323,7 @@ class StreamHandlerTest extends TestCase
             self::assertSame('ok', (string) $response->getBody());
             self::assertSame([
                 'cafile' => $certificate,
+                'capath' => \PATH_SEPARATOR,
                 'verify_peer' => true,
                 'verify_peer_name' => true,
                 'allow_self_signed' => false,
@@ -4544,6 +4545,14 @@ class StreamHandlerTest extends TestCase
         $res = $this->getSendResult(['verify' => true]);
         $opts = \stream_context_get_options($res->getBody()->detach());
         self::assertArrayNotHasKey('cafile', $opts['ssl']);
+    }
+
+    public function testCanSetVerifyToFile(): void
+    {
+        $res = $this->getSendResult(['verify' => __FILE__]);
+        $opts = \stream_context_get_options($res->getBody()->detach());
+        self::assertSame(__FILE__, $opts['ssl']['cafile']);
+        self::assertSame(\PATH_SEPARATOR, $opts['ssl']['capath']);
     }
 
     public function testCanSetVerifyToDir(): void
