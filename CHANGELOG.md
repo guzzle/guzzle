@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.8.1 - 2026-12-17
+
+### Security
+
+- Stop reading `HTTP_PROXY` from `$_SERVER`, where CLI servers put the `Proxy` header (GHSA-jxpx-53gf-mvvw)
+
+
 ## 8.8.0 - 2026-12-15
 
 ### Added

@@ -908,8 +908,9 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
 
         // We can only trust the HTTP_PROXY environment variable in a CLI
         // process due to the fact that PHP has no reliable mechanism to
-        // get environment variables that start with "HTTP_".
-        if (\PHP_SAPI === 'cli' && ($proxy = Env::get('HTTP_PROXY'))) {
+        // get environment variables that start with "HTTP_". $_SERVER is not
+        // read, as HTTP servers running on the CLI put request headers there.
+        if (\PHP_SAPI === 'cli' && \is_string($proxy = $_ENV['HTTP_PROXY'] ?? \getenv('HTTP_PROXY', true)) && $proxy) {
             $defaults['proxy']['http'] = $proxy;
         }
 
