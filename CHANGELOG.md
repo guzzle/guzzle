@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.9.0 - Upcoming
+
+### Changed
+
+- Adjusted `guzzlehttp/psr7` version constraint to `^3.7`
+
+
 ## 8.8.1 - 2026-12-17
 
 ### Security
