@@ -4240,7 +4240,10 @@ class StreamHandlerTest extends TestCase
         }
     }
 
-    public function testVerifiesTlsProxyWhenVerifyIsDisabled(): void
+    /**
+     * @dataProvider originVerifyProvider
+     */
+    public function testVerifiesTlsProxyWhateverVerifyIs(array $options): void
     {
         $this->skipIfTlsHttpServerIsUnavailable();
         [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer();
@@ -4249,14 +4252,20 @@ class StreamHandlerTest extends TestCase
             $this->expectException(TlsException::class);
             $this->expectExceptionMessage('certificate verify failed');
 
-            (new StreamHandler())(new Request('GET', 'http://example.com/'), [
+            (new StreamHandler())(new Request('GET', 'http://example.com/'), $options + [
                 RequestOptions::PROXY => 'tls://'.$address,
                 RequestOptions::TIMEOUT => 10,
-                RequestOptions::VERIFY => false,
+                RequestOptions::VERIFY => $certificate,
             ])->wait();
         } finally {
             $this->stopTlsHttpServer($process, $pipes, $certificate);
         }
+    }
+
+    public static function originVerifyProvider(): iterable
+    {
+        yield 'disabled' => [[RequestOptions::VERIFY => false]];
+        yield 'proxy certificate' => [[]];
     }
 
     /**

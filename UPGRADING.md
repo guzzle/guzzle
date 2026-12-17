@@ -254,10 +254,11 @@ alone, set the option to `false` on the requests that use the stream handler.
 The `verify`, `cert`, `ssl_key`, `crypto_method`, and `crypto_method_max`
 request options no longer configure the stream handler's connection to a proxy
 given as an SSL/TLS-family transport, such as `tls://`. If you set `verify` for
-the proxy, set it in the `proxy_tls` request option instead. `ssl://` and
-`tls://` now negotiate TLS 1.2 or newer; to use another version or to require
-TLS 1.3, name it in the transport, as in `tlsv1.1://` or `tlsv1.3://`. A client
-certificate can no longer be sent to the proxy.
+the proxy, set it in the `proxy_tls` request option instead; without it, PHP's
+default CA certificates decide. `ssl://` and `tls://` now negotiate TLS 1.2 or
+newer; to use another version or to require TLS 1.3, name it in the transport,
+as in `tlsv1.1://` or `tlsv1.3://`. A client certificate can no longer be sent
+to the proxy.
 
 #### Transfer-Encoding and No-Content Response Headers
 
