@@ -3065,6 +3065,17 @@ class ClientTest extends TestCase
                 $config['proxy']
             );
 
+            // No request header reaches $_SERVER under this name.
+            $_SERVER['HTTPS_PROXY'] = '127.0.0.7';
+            $client = new Client();
+            $config = $client->getConfig();
+            self::assertArrayHasKey('proxy', $config);
+            self::assertSame(
+                ['http' => '127.0.0.1', 'https' => '127.0.0.7', 'no' => ['127.0.0.3', '127.0.0.4', '[::1]:8080']],
+                $config['proxy']
+            );
+            unset($_SERVER['HTTPS_PROXY']);
+
             \putenv('HTTP_PROXY=');
             \putenv('HTTPS_PROXY=');
             \putenv('NO_PROXY=0');
