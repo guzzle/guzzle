@@ -349,6 +349,9 @@ $response = $client->request('GET', 'https://example.com');
 The decider is not asked about an `\Error` or a
 `GuzzleHttp\Exception\InvalidArgumentException`.
 
+When the failed attempt has moved the position of a request body that is not
+seekable, the request fails with a `RequestException` instead of being retried.
+
 The retry middleware keeps track of the current retry count in the `retries`
 request option. The option is initialized to `0` before the first attempt and
 incremented before each retry. You can read this option in custom middleware or

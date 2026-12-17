@@ -224,6 +224,10 @@ final class Middleware
      * The decider is not asked about an \Error or a
      * GuzzleHttp\Exception\InvalidArgumentException.
      *
+     * When the failed attempt has moved the position of a request body that is
+     * not seekable, the request fails with a RequestException instead of being
+     * retried.
+     *
      * If no delay function is provided, a simple implementation of exponential
      * backoff will be utilized.
      *

@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace GuzzleHttp\Tests;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\InvalidArgumentException;
+use GuzzleHttp\Exception\NetworkException;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\ResponseException;
+use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Promise\Create;
@@ -13,11 +18,13 @@ use GuzzleHttp\Promise\Promise;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Promise\State;
 use GuzzleHttp\Promise\Utils;
+use GuzzleHttp\Psr7;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamInterface;
 
 class RetryMiddlewareTest extends TestCase
 {
@@ -193,6 +200,232 @@ class RetryMiddlewareTest extends TestCase
     {
         yield 'error' => [new \Error('bug')];
         yield 'invalid option' => [new InvalidArgumentException('invalid option')];
+    }
+
+    /**
+     * @dataProvider readNonSeekableBodyProvider
+     */
+    public function testFailsInsteadOfRetryingWhenAttemptReadNonSeekableBody(StreamInterface $body): void
+    {
+        $deciderCalls = 0;
+        $delayCalls = 0;
+        $decider = static function (int $retries) use (&$deciderCalls): bool {
+            ++$deciderCalls;
+
+            return 0 === $retries;
+        };
+        $delay = static function () use (&$delayCalls): int {
+            ++$delayCalls;
+
+            return 0;
+        };
+        $m = Middleware::retry($decider, $delay);
+        $h = new MockHandler([
+            static function (RequestInterface $request): ResponseInterface {
+                $request->getBody()->getContents();
+
+                return new Response(503);
+            },
+            new Response(200),
+        ]);
+        $request = new Request('PUT', 'http://test.com', [], $body);
+
+        try {
+            $m($h)($request, [])->wait();
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertSame(ResponseException::class, \get_class($e));
+            self::assertSame('Retry failed because the request body could not be rewound', $e->getMessage());
+            self::assertSame($request, $e->getRequest());
+            self::assertSame(503, $e->getResponse()->getStatusCode());
+            self::assertNull($e->getPrevious());
+        }
+
+        self::assertSame(1, $deciderCalls);
+        self::assertSame(0, $delayCalls);
+        self::assertCount(1, $h);
+    }
+
+    public static function readNonSeekableBodyProvider(): iterable
+    {
+        yield 'reports its position' => [new Psr7\NoSeekStream(Psr7\Utils::streamFor('payload'))];
+        yield 'reports no position, then 0 after its only byte' => [self::pipeLikeBody('a')];
+    }
+
+    /**
+     * @dataProvider reasonWithoutResponseProvider
+     */
+    public function testFailsWithReasonAsPreviousWhenAttemptReadNonSeekableBody(mixed $reason, ?\Throwable $previous): void
+    {
+        $decider = static function (int $retries): bool {
+            return 0 === $retries;
+        };
+        $delay = static function (): int {
+            return 0;
+        };
+        $m = Middleware::retry($decider, $delay);
+        $h = new MockHandler([
+            static function (RequestInterface $request) use ($reason): PromiseInterface {
+                $request->getBody()->read(1);
+
+                return Create::rejectionFor($reason);
+            },
+            new Response(200),
+        ]);
+        $request = new Request('PUT', 'http://test.com', [], new Psr7\NoSeekStream(Psr7\Utils::streamFor('payload')));
+
+        try {
+            $m($h)($request, [])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertSame(RequestException::class, \get_class($e));
+            self::assertSame('Retry failed because the request body could not be rewound', $e->getMessage());
+            self::assertSame($request, $e->getRequest());
+            self::assertSame(0, $e->getCode());
+            self::assertSame($previous, $e->getPrevious());
+        }
+
+        self::assertCount(1, $h);
+    }
+
+    public static function reasonWithoutResponseProvider(): iterable
+    {
+        $request = new Request('PUT', 'http://test.com');
+        $networkError = new NetworkException('Connection reset by peer', $request);
+
+        yield 'network error' => [$networkError, $networkError];
+        yield 'not an exception' => ['Connection reset by peer', null];
+    }
+
+    public function testFailsWithResponseOfTransferErrorWhenAttemptReadNonSeekableBody(): void
+    {
+        $decider = static function (int $retries): bool {
+            return 0 === $retries;
+        };
+        $delay = static function (): int {
+            return 0;
+        };
+        $m = Middleware::retry($decider, $delay);
+        $request = new Request('PUT', 'http://test.com', [], new Psr7\NoSeekStream(Psr7\Utils::streamFor('payload')));
+        $reason = new ResponseTransferException('Response body was cut off', new Request('PUT', 'http://test.com'), new Response(200));
+        $h = new MockHandler([
+            static function (RequestInterface $request) use ($reason): PromiseInterface {
+                $request->getBody()->getContents();
+
+                return Create::rejectionFor($reason);
+            },
+            new Response(200),
+        ]);
+
+        try {
+            $m($h)($request, [])->wait();
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertSame(ResponseException::class, \get_class($e));
+            self::assertSame('Retry failed because the request body could not be rewound', $e->getMessage());
+            self::assertSame($request, $e->getRequest());
+            self::assertSame($reason->getResponse(), $e->getResponse());
+            self::assertSame($reason, $e->getPrevious());
+        }
+
+        self::assertCount(1, $h);
+    }
+
+    public function testRetriesSeekableBodyThatAttemptRead(): void
+    {
+        $bodies = [];
+        $decider = static function (int $retries): bool {
+            return 0 === $retries;
+        };
+        $delay = static function (): int {
+            return 0;
+        };
+        $m = Middleware::retry($decider, $delay);
+        $h = new MockHandler([
+            static function (RequestInterface $request) use (&$bodies): ResponseInterface {
+                $bodies[] = (string) $request->getBody();
+
+                return new Response(503);
+            },
+            static function (RequestInterface $request) use (&$bodies): ResponseInterface {
+                $bodies[] = (string) $request->getBody();
+
+                return new Response(200);
+            },
+        ]);
+
+        $response = $m($h)(new Request('PUT', 'http://test.com', [], 'payload'), [])->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['payload', 'payload'], $bodies);
+    }
+
+    /**
+     * @dataProvider unreadNonSeekableBodyProvider
+     */
+    public function testRetriesNonSeekableBodyThatAttemptDidNotRead(StreamInterface $body, object $failure, string $expected): void
+    {
+        $sent = null;
+        $decider = static function (int $retries): bool {
+            return 0 === $retries;
+        };
+        $delay = static function (): int {
+            return 0;
+        };
+        $m = Middleware::retry($decider, $delay);
+        $h = new MockHandler([
+            $failure,
+            static function (RequestInterface $request) use (&$sent): ResponseInterface {
+                $sent = $request->getBody()->getContents();
+
+                return new Response(200);
+            },
+        ]);
+
+        $response = $m($h)(new Request('PUT', 'http://test.com', [], $body), [])->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame($expected, $sent);
+    }
+
+    public static function unreadNonSeekableBodyProvider(): iterable
+    {
+        $positioned = new Psr7\NoSeekStream(Psr7\Utils::streamFor('payload'));
+        $positioned->read(2);
+
+        yield 'positioned' => [$positioned, new Response(503), 'yload'];
+        yield 'reports no position until read' => [self::pipeLikeBody('payload'), new Response(503), 'payload'];
+        yield 'cannot say whether it is seekable' => [
+            new Psr7\FnStream(['getContents' => static function (): string {
+                return 'payload';
+            }]),
+            new Response(503),
+            'payload',
+        ];
+        yield 'after a transfer error' => [
+            new Psr7\NoSeekStream(Psr7\Utils::streamFor('payload')),
+            new ConnectException('Connection refused', new Request('PUT', 'http://test.com')),
+            'payload',
+        ];
+    }
+
+    /**
+     * Reports its position as a proc_open() pipe does: none until the first
+     * byte is read, then one less than the bytes read.
+     */
+    private static function pipeLikeBody(string $contents): StreamInterface
+    {
+        $stream = new Psr7\NoSeekStream(Psr7\Utils::streamFor($contents));
+
+        return Psr7\FnStream::decorate($stream, [
+            'tell' => static function () use ($stream): int {
+                if ($stream->tell() === 0) {
+                    throw new \RuntimeException('Unable to determine stream position');
+                }
+
+                return $stream->tell() - 1;
+            },
+        ]);
     }
 
     public function testCancellingRequestPromiseCancelsRetryInFlight(): void

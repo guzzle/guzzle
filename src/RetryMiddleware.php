@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace GuzzleHttp;
 
 use GuzzleHttp\Exception\InvalidArgumentException;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Promise as P;
 use GuzzleHttp\Promise\PromiseInterface;
 use Psr\Http\Message\RequestInterface;
@@ -16,6 +18,9 @@ use Psr\Http\Message\ResponseInterface;
  *
  * The decider is not asked about an \Error or a
  * GuzzleHttp\Exception\InvalidArgumentException.
+ *
+ * When the failed attempt has moved the position of a request body that is not
+ * seekable, the request fails with a RequestException instead of being retried.
  *
  * @final
  */
@@ -69,23 +74,25 @@ class RetryMiddleware
             throw new \InvalidArgumentException('retries must be an integer');
         }
 
+        $bodyPosition = self::bodyPosition($request);
+
         /** @var PromiseInterface<ResponseInterface, mixed> */
         return ($this->nextHandler)($request, $options)
             ->then(
-                $this->onFulfilled($request, $options),
-                $this->onRejected($request, $options)
+                $this->onFulfilled($request, $options, $bodyPosition),
+                $this->onRejected($request, $options, $bodyPosition)
             );
     }
 
     /**
      * Execute fulfilled closure
      */
-    private function onFulfilled(RequestInterface $request, array $options): callable
+    private function onFulfilled(RequestInterface $request, array $options, ?int $bodyPosition): callable
     {
         return function (
             #[\SensitiveParameter]
             $value
-        ) use ($request, $options) {
+        ) use ($request, $options, $bodyPosition) {
             if (!($this->decider)(
                 $options['retries'],
                 $request,
@@ -95,19 +102,19 @@ class RetryMiddleware
                 return $value;
             }
 
-            return $this->doRetry($request, $options, $value);
+            return $this->doRetry($request, $options, $bodyPosition, $value);
         };
     }
 
     /**
      * Execute rejected closure
      */
-    private function onRejected(RequestInterface $req, array $options): callable
+    private function onRejected(RequestInterface $req, array $options, ?int $bodyPosition): callable
     {
         return function (
             #[\SensitiveParameter]
             mixed $reason
-        ) use ($req, $options): PromiseInterface {
+        ) use ($req, $options, $bodyPosition): PromiseInterface {
             if ($reason instanceof \Error || $reason instanceof InvalidArgumentException || !($this->decider)(
                 $options['retries'],
                 $req,
@@ -118,21 +125,57 @@ class RetryMiddleware
             }
 
             /** @var PromiseInterface<mixed, mixed> */
-            return $this->doRetry($req, $options);
+            return $this->doRetry($req, $options, $bodyPosition, null, $reason);
         };
     }
 
     /**
+     * Position of a non-seekable request body, if it reports one.
+     */
+    private static function bodyPosition(
+        #[\SensitiveParameter]
+        RequestInterface $request
+    ): ?int {
+        $body = $request->getBody();
+
+        try {
+            return $body->isSeekable() ? null : $body->tell();
+        } catch (\Exception $e) {
+            // A proc_open() pipe has no position until its first byte is read.
+            return null;
+        }
+    }
+
+    /**
      * @return PromiseInterface<ResponseInterface, mixed>
+     *
+     * @throws RequestException when the body cannot be rewound
      */
     private function doRetry(
         #[\SensitiveParameter]
         RequestInterface $request,
         #[\SensitiveParameter]
         array $options,
+        ?int $bodyPosition,
         #[\SensitiveParameter]
-        ?ResponseInterface $response = null
+        ?ResponseInterface $response,
+        #[\SensitiveParameter]
+        mixed $reason = null
     ): PromiseInterface {
+        if (self::bodyPosition($request) !== $bodyPosition) {
+            $message = 'Retry failed because the request body could not be rewound';
+
+            if ($reason instanceof ResponseException) {
+                throw new ResponseException($message, $request, $reason->getResponse(), $reason);
+            }
+
+            if ($response !== null) {
+                throw new ResponseException($message, $request, $response);
+            }
+
+            throw new RequestException($message, $request, 0, $reason instanceof \Exception ? $reason : null);
+        }
+
         ++$options['retries'];
         $options['delay'] = ($this->delay)($options['retries'], $response, $request);
 
