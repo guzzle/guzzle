@@ -8,6 +8,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 ### Changed
 
 - Adjusted `guzzlehttp/psr7` version constraint to `^3.7`
+- Redact the URL credentials in the cURL handlers' `sink` directory error
 
 
 ## 8.8.1 - 2026-12-17
