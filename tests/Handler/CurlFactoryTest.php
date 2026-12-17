@@ -1416,7 +1416,7 @@ class CurlFactoryTest extends TestCase
     public static function verifyFileProvider(): array
     {
         return [
-            'TLS backend that takes a file as a directory' => ['(wolfSSL/5.8.0) OpenSSL/3.5.0 (Schannel)', __FILE__],
+            'TLS backend that takes a lone separator' => ['(wolfSSL/5.8.0) OpenSSL/3.5.0 (Schannel)', \PATH_SEPARATOR],
             'TLS backend that does not' => ['(OpenSSL/3.5.0) mbedTLS/3.6.4', null],
         ];
     }
@@ -2036,7 +2036,7 @@ class CurlFactoryTest extends TestCase
     public static function proxyTlsVerifyProvider(): array
     {
         return [
-            'file' => [__FILE__, 2, true, __FILE__, __FILE__],
+            'file' => [__FILE__, 2, true, __FILE__, \PATH_SEPARATOR],
             'directory' => [__DIR__, 2, true, null, __DIR__],
             'default store' => [true, 2, true, null, null],
             'disabled' => [false, 0, false, null, null],

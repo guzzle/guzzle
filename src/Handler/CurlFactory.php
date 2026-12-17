@@ -3167,7 +3167,7 @@ final class CurlFactory implements CurlFactoryInterface
         return match (true) {
             \is_dir($path) => [$directoryOption => $path],
             // Otherwise libcurl also trusts its built-in CA directory.
-            CurlVersion::supportsFileAsCaPath() => [$fileOption => $path, $directoryOption => $path],
+            CurlVersion::supportsEmptyCaPath() => [$fileOption => $path, $directoryOption => \PATH_SEPARATOR],
             default => [$fileOption => $path],
         };
     }

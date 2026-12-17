@@ -162,9 +162,9 @@ final class CurlVersion
             && 0 !== (\CURL_VERSION_SSL & $versionInfo['features']);
     }
 
-    public static function supportsFileAsCaPath(): bool
+    public static function supportsEmptyCaPath(): bool
     {
-        // To these TLS backends a file is an empty directory; others may fail.
+        // These TLS backends skip a lone separator; others may fail.
         return 1 === \preg_match('#^(?:\([^()]+\) )*(?:OpenSSL|LibreSSL|BoringSSL|AWS-LC|quictls|GnuTLS)#', self::getVersionInfo()['ssl_version'] ?? '');
     }
 

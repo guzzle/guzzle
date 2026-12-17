@@ -523,7 +523,8 @@ final class RequestOptions
      * disk, or to a directory of CA certificates named by their subject hash,
      * to enable verification using a custom certificate. A file replaces the
      * default CA certificates. A directory does not replace a default CA file,
-     * such as one set with the openssl.cafile PHP ini setting.
+     * such as libcurl's built-in one or the one in the openssl.cafile PHP ini
+     * setting.
      */
     public const VERIFY = 'verify';
 
