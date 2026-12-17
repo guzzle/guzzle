@@ -2,10 +2,12 @@
 
 namespace GuzzleHttp\Tests\Handler;
 
+use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\Handler\TlsVersion;
+use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Multiplexing;
 use GuzzleHttp\Psr7;
 use GuzzleHttp\Psr7\FnStream;
@@ -19,6 +21,7 @@ use GuzzleHttp\Utils;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UriInterface;
 
 /**
@@ -144,6 +147,7 @@ class StreamHandlerTest extends TestCase
         yield 'value with line feed' => ['X-Foo', "bar\nX-Injected: value"];
         yield 'value with carriage return' => ['X-Foo', "bar\rX-Injected: value"];
         yield 'value with nul' => ['X-Foo', "bar\0baz"];
+        yield 'content-length with nul' => ['Content-Length', "3\0"];
     }
 
     /**
@@ -1038,7 +1042,7 @@ class StreamHandlerTest extends TestCase
         return $options;
     }
 
-    private function getDefaultContext(Request $request): array
+    private function getDefaultContext(Request $request, array $options = []): array
     {
         $handler = new StreamHandler();
         $method = new \ReflectionMethod(StreamHandler::class, 'getDefaultContext');
@@ -1046,7 +1050,7 @@ class StreamHandlerTest extends TestCase
             $method->setAccessible(true);
         }
 
-        return $method->invoke($handler, $request);
+        return $method->invoke($handler, $request, $options);
     }
 
     private function addProxyToContext(RequestInterface $request, array &$context, $proxy): void
@@ -2324,7 +2328,7 @@ class StreamHandlerTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('stream_context must be an array');
 
-        $this->getSendResult(['stream_context' => 'foo']);
+        $this->getSendResult(['stream_context' => new \stdClass()]);
     }
 
     public function testDoesNotAddContentTypeByDefault()
@@ -2346,6 +2350,147 @@ class StreamHandlerTest extends TestCase
         $handler($request, []);
         $req = Server::received()[0];
         self::assertEquals(3, $req->getHeaderLine('Content-Length'));
+    }
+
+    /**
+     * @dataProvider mismatchedContentLengthProvider
+     *
+     * @param string|StreamInterface $body
+     */
+    public function testSendsContentLengthMatchingBody(string $method, array $headers, $body, string $sent): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $request = new Request($method, Server::$url, $headers + ['X-Note' => 'Content-Length: recorded'], $body);
+        $handler($request, [])->wait();
+        $req = Server::received()[0];
+        self::assertSame((string) \strlen($sent), $req->getHeaderLine('Content-Length'));
+        self::assertSame('Content-Length: recorded', $req->getHeaderLine('X-Note'));
+        self::assertSame($sent, (string) $req->getBody());
+    }
+
+    public static function mismatchedContentLengthProvider(): iterable
+    {
+        yield 'equal to the body' => ['PUT', ['Content-Length' => '3'], 'foo', 'foo'];
+        yield 'smaller than the body' => ['PUT', ['Content-Length' => '1'], 'foo', 'f'];
+        yield 'larger than the body' => ['PUT', ['Content-Length' => '9'], 'foo', 'foo'];
+        yield 'lower-case name' => ['PUT', ['content-length' => '9'], 'foo', 'foo'];
+        yield 'without a body' => ['GET', ['Content-Length' => '3'], '', ''];
+        yield 'body reporting zero size' => ['PUT', [], FnStream::decorate(Psr7\Utils::streamFor('foo'), [
+            'getSize' => static function (): ?int {
+                return 0;
+            },
+        ]), ''];
+    }
+
+    /**
+     * @dataProvider contentLengthBoundProvider
+     *
+     * @param string|StreamInterface $body
+     */
+    public function testSendsBodyWithinContentLength(array $headers, $body, string $content): void
+    {
+        $context = $this->getDefaultContext(new Request('GET', 'http://example.com', $headers, $body));
+
+        self::assertSame($content, $context['http']['content'] ?? '');
+        self::assertSame('Content-Length: '.\strlen($content)."\r\nHost: example.com".('' === $content ? '' : "\r\nContent-Type:"), $context['http']['header']);
+    }
+
+    public static function contentLengthBoundProvider(): iterable
+    {
+        yield 'smaller than the body' => [['Content-Length' => '1'], 'foo', 'f'];
+        yield 'zero' => [['Content-Length' => '0'], 'foo', ''];
+        yield 'repeated' => [['Content-Length' => ['1', '1']], 'foo', 'f'];
+        yield 'repeated in one value' => [['Content-Length' => '1, 1'], 'foo', 'f'];
+        yield 'repeated with another value' => [['Content-Length' => ['0', '1']], 'foo', 'foo'];
+        yield 'larger than the body' => [['Content-Length' => '9'], 'foo', 'foo'];
+        yield 'larger than a float' => [['Content-Length' => \str_repeat('9', 400)], 'foo', 'foo'];
+        yield 'none' => [[], 'foo', 'foo'];
+        yield 'signed' => [['Content-Length' => '+1'], 'foo', 'foo'];
+        yield 'not a number' => [['Content-Length' => '1x'], 'foo', 'foo'];
+
+        $body = Psr7\Utils::streamFor('foo');
+        $body->read(1);
+        yield 'seekable body read before sending' => [['Content-Length' => '2'], $body, 'fo'];
+
+        $body = new Psr7\NoSeekStream(Psr7\Utils::streamFor('foo'));
+        $body->read(1);
+        yield 'non-seekable body read before sending' => [['Content-Length' => '1'], $body, 'o'];
+    }
+
+    /**
+     * @dataProvider provisionalTransferEncodingProvider
+     */
+    public function testSendsContentLengthInsteadOfProvisionalTransferEncoding(string $method, string $contents): void
+    {
+        $this->queueRes();
+        $body = FnStream::decorate(Psr7\Utils::streamFor($contents), [
+            'getSize' => static function (): ?int {
+                return null;
+            },
+        ]);
+        $client = new Client(['handler' => HandlerStack::create(new StreamHandler())]);
+        $client->request($method, Server::$url, ['body' => $body]);
+        $req = Server::received()[0];
+        self::assertSame((string) \strlen($contents), $req->getHeaderLine('Content-Length'));
+        self::assertFalse($req->hasHeader('Transfer-Encoding'));
+        self::assertSame($contents, (string) $req->getBody());
+    }
+
+    public static function provisionalTransferEncodingProvider(): array
+    {
+        return [
+            'PUT' => ['PUT', 'foo'],
+            'empty PUT' => ['PUT', ''],
+            'empty POST' => ['POST', ''],
+        ];
+    }
+
+    /**
+     * @dataProvider transferEncodingProvider
+     */
+    public function testDropsOnlyProvisionalTransferEncoding(array $headers, string $contents, array $options, string $header): void
+    {
+        $context = $this->getDefaultContext(new Request('PUT', 'http://example.com', $headers, $contents), $options);
+
+        self::assertSame($contents, $context['http']['content'] ?? '');
+        self::assertSame($header, $context['http']['header']);
+    }
+
+    public static function transferEncodingProvider(): iterable
+    {
+        $provisional = ['_provisional_transfer_encoding' => true];
+
+        yield 'supplied by the caller' => [['Transfer-Encoding' => 'chunked'], "3\r\nfoo\r\n0\r\n\r\n", [], "Host: example.com\r\nTransfer-Encoding: chunked\r\nContent-Type:"];
+        yield 'beside Content-Length' => [['Content-Length' => '1', 'Transfer-Encoding' => 'chunked'], 'foo', [], "Host: example.com\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\nContent-Type:"];
+        yield 'without a body' => [['Transfer-Encoding' => 'chunked'], '', [], "Host: example.com\r\nTransfer-Encoding: chunked"];
+        yield 'rewritten after prepare_body' => [['Transfer-Encoding' => 'gzip, chunked'], 'foo', $provisional, "Host: example.com\r\nTransfer-Encoding: gzip, chunked\r\nContent-Type:"];
+        yield 'provisional beside raw content' => [['Transfer-Encoding' => 'chunked'], 'foo', $provisional + ['stream_context' => ['http' => ['content' => 'bar']]], "Host: example.com\r\nTransfer-Encoding: chunked\r\nContent-Type:"];
+        yield 'provisional beside another stream context option' => [['Transfer-Encoding' => 'chunked'], 'foo', $provisional + ['stream_context' => ['http' => ['request_fulluri' => true]]], "Content-Length: 3\r\nHost: example.com\r\nContent-Type:"];
+        yield 'provisional with a lower-case name' => [['transfer-encoding' => 'chunked', 'Foo' => 'Bar'], 'foo', $provisional, "Content-Length: 3\r\nHost: example.com\r\nFoo: Bar\r\nContent-Type:"];
+    }
+
+    /**
+     * @dataProvider rawStreamContextProvider
+     */
+    public function testSendsRawStreamContextOverridesUnchanged(string $method, string $body, string $contentLength, array $http): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $request = new Request($method, Server::$url, ['Content-Length' => $contentLength], $body);
+        $deprecation = self::captureDeprecation(static function () use ($handler, $request, $http): void {
+            $handler($request, ['stream_context' => ['http' => $http]])->wait();
+        });
+        $req = Server::received()[0];
+        self::assertNotNull($deprecation);
+        self::assertSame('3', $req->getHeaderLine('Content-Length'));
+        self::assertSame('foo', (string) $req->getBody());
+    }
+
+    public static function rawStreamContextProvider(): iterable
+    {
+        yield 'content' => ['PATCH', '', '3', ['content' => 'foo']];
+        yield 'header' => ['PUT', 'foo', '1', ['header' => 'Host: 127.0.0.1:'.Server::$port."\r\nContent-Length: 3"]];
     }
 
     public function testAddsContentLengthForPUTEvenWhenEmpty()

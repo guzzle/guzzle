@@ -3,6 +3,15 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 7.19.2 - Upcoming
+
+### Fixed
+
+- Stop the stream handler sending body bytes beyond the `Content-Length`
+- Fix the stream handler sending a `Content-Length` larger than the body
+- Stop the stream handler sending the `Transfer-Encoding` that Guzzle adds
+
+
 ## 7.19.1 - 2026-12-17
 
 ### Security
