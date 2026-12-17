@@ -20,8 +20,11 @@ final class Env
 
     public static function get(string $name): ?string
     {
-        if (isset($_SERVER[$name])) {
-            return (string) $_SERVER[$name];
+        // HTTP servers put request headers in $_SERVER under "HTTP_" names.
+        $source = \str_starts_with($name, 'HTTP_') ? $_ENV : $_SERVER;
+
+        if (isset($source[$name])) {
+            return (string) $source[$name];
         }
 
         if (\PHP_SAPI === 'cli' && ($value = \getenv($name)) !== false && $value !== null) {
