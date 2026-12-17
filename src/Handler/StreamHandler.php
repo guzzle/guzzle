@@ -1098,6 +1098,9 @@ final class StreamHandler
         $started = true;
         // With "request_fulluri" PHP sends the URI as it is given.
         $uri = $this->resolveHost($request)->withUserInfo('');
+        if ($uri->getPath() === '') {
+            $uri = $uri->withPath('/');
+        }
 
         // PHP connects to the proxy when there is one.
         $matched = \preg_match('~^(.+://)(\[.+\]|[^:/]+)(.*)$~D', $context['http']['proxy'] ?? '', $match);
@@ -2163,6 +2166,8 @@ final class StreamHandler
         }
 
         $context['http']['proxy'] = $parsed['proxy'];
+        // The target of an "https" request goes to the origin, not to the proxy.
+        $context['http']['request_fulluri'] = 'http' === $request->getUri()->getScheme();
 
         if ($parsed['auth']) {
             if (!isset($context['http']['header'])) {
@@ -2185,24 +2190,25 @@ final class StreamHandler
         #[\SensitiveParameter]
         array $options
     ): void {
-        if (!isset($options['proxy_tls'])) {
-            return;
-        }
-
-        $proxyTls = ProxyTls::normalize($options['proxy_tls']);
+        $proxyTls = ProxyTls::normalize($options['proxy_tls'] ?? []);
 
         $proxy = $context['http']['proxy'] ?? null;
         if (
-            !\array_key_exists('verify', $proxyTls)
-            || 'https' === $request->getUri()->getScheme()
+            'https' === $request->getUri()->getScheme()
             || !\is_string($proxy)
             || ProxyOptions::proxyScheme($proxy) === 'tcp'
         ) {
             return;
         }
 
-        unset($context['ssl']['cafile'], $context['ssl']['capath']);
-        $this->applyVerifyOption($context, $proxyTls['verify']);
+        // The other TLS request options are meant for the origin.
+        $context['ssl'] = [];
+        $this->applyVerifyOption($context, $proxyTls['verify'] ?? true);
+
+        // A transport such as tlsv1.1:// names its own version.
+        if (!\str_starts_with($proxy, 'tlsv')) {
+            $context['ssl']['min_proto_version'] = \STREAM_CRYPTO_PROTO_TLSv1_2;
+        }
     }
 
     /**
