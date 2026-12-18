@@ -9331,7 +9331,7 @@ class CurlFactoryTest extends TestCase
                 },
             ])->wait();
             self::fail('Expected NetworkTimeoutException');
-        } catch (NetworkTimeoutException $e) {
+        } catch (NetworkTimeoutException) {
             self::assertFalse($stats->hasResponse());
         }
 
@@ -10211,7 +10211,7 @@ class CurlFactoryTest extends TestCase
         try {
             $promise->wait();
             self::fail('Expected ResponseException');
-        } catch (ResponseException $e) {
+        } catch (ResponseException) {
             self::assertInstanceOf(TransferStats::class, $gotStats);
             self::assertTrue($gotStats->hasResponse());
             self::assertSame($req, $gotStats->getRequest());
@@ -10238,7 +10238,7 @@ class CurlFactoryTest extends TestCase
         try {
             self::finishEasy($easy, $factory);
             self::fail('Expected ResponseTransferException');
-        } catch (ResponseTransferException $e) {
+        } catch (ResponseTransferException) {
             self::assertFalse($called, 'on_trailers must not fire for failed transfers');
         }
     }

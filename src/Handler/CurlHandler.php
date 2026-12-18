@@ -138,7 +138,7 @@ final class CurlHandler
 
             try {
                 $this->factory->release($easy);
-            } catch (\Throwable $releaseFailure) {
+            } catch (\Throwable) {
                 // Preserve the original failure.
             }
 
@@ -164,7 +164,7 @@ final class CurlHandler
     {
         try {
             $this->doClose(false);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // Destructors must not throw.
         }
     }

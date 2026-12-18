@@ -23,7 +23,7 @@ final class HostIdentity
         if (\str_starts_with($host, '[') && \str_ends_with($host, ']')) {
             try {
                 return '['.Psr7\Rfc3986::canonicalizeIpv6(\substr($host, 1, -1)).']';
-            } catch (\InvalidArgumentException $e) {
+            } catch (\InvalidArgumentException) {
                 // Fall back to case folding below.
             }
         }
@@ -43,7 +43,7 @@ final class HostIdentity
         if (!\str_starts_with($domain, '[') && \strpos($domain, ':') !== false) {
             try {
                 return Psr7\Rfc3986::canonicalizeIpv6($domain);
-            } catch (\InvalidArgumentException $e) {
+            } catch (\InvalidArgumentException) {
                 return Psr7\Utils::asciiToLower($domain);
             }
         }

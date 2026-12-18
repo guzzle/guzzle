@@ -118,7 +118,7 @@ final class CurlShareHandleState
     {
         try {
             return self::createHandlerShare($mode);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return null;
         }
     }
@@ -154,7 +154,7 @@ final class CurlShareHandleState
         if (self::supportsPersistentShare()) {
             try {
                 return self::createPersistentShare(TransportSharing::PERSISTENT_PREFER);
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 // Fall back to handler-lifetime best effort below.
             }
         }

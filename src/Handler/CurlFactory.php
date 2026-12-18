@@ -2429,7 +2429,7 @@ final class CurlFactory implements CurlFactoryInterface
                 // Best effort: a cleanup hiccup on a superseded idle handle
                 // must not abort the unrelated request that triggered the purge.
                 $this->discardHandle($handle);
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 // Ignored.
             } finally {
                 unset($this->handles[$id]);
@@ -3581,7 +3581,7 @@ final class CurlFactory implements CurlFactoryInterface
     {
         try {
             $this->doClose(false);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // Destructors must not throw.
         }
     }

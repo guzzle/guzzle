@@ -107,7 +107,7 @@ class DigestAuthIntegrationTest extends TestCase
             ]);
 
             self::fail('Expected ResponseException.');
-        } catch (ResponseException $e) {
+        } catch (ResponseException) {
             self::assertSame('earlier', \file_get_contents($sink));
         } finally {
             \unlink($sink);

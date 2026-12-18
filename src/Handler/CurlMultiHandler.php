@@ -261,7 +261,7 @@ final class CurlMultiHandler
     {
         try {
             $this->doClose(false);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // Destructors must not throw.
         }
     }
@@ -312,7 +312,7 @@ final class CurlMultiHandler
         } catch (\Throwable $e) {
             try {
                 $this->factory->release($easy);
-            } catch (\Throwable $releaseFailure) {
+            } catch (\Throwable) {
                 // Preserve the original failure.
             }
 
@@ -1094,7 +1094,7 @@ final class CurlMultiHandler
 
         try {
             $this->disposeEasyHandle($entry['easy']);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // Preserve the original attach failure.
         }
 
@@ -1338,7 +1338,7 @@ final class CurlMultiHandler
     {
         try {
             $this->cancel($id, $waitToken);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // Preserve the original failure.
         }
 

@@ -257,7 +257,7 @@ final class AuthMiddleware
             if ($request->getBody()->getSize() !== 0) {
                 return null;
             }
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return null;
         }
 
@@ -307,7 +307,7 @@ final class AuthMiddleware
 
         try {
             $size = $probe->getBody()->getSize();
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             $size = null;
         }
 
@@ -631,7 +631,7 @@ final class AuthMiddleware
 
         try {
             $uri = new Psr7\Uri($space);
-        } catch (\InvalidArgumentException $e) {
+        } catch (\InvalidArgumentException) {
             return null;
         }
 
@@ -664,7 +664,7 @@ final class AuthMiddleware
             }
 
             return $uri->withHost($authority->getHost())->withPort($authority->getPort());
-        } catch (\InvalidArgumentException $e) {
+        } catch (\InvalidArgumentException) {
             return $uri;
         }
     }
@@ -687,7 +687,7 @@ final class AuthMiddleware
                 if ($body->getSize() === 0) {
                     return;
                 }
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 // Fall through to the standard rewind path.
             }
 

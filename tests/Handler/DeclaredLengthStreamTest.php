@@ -113,7 +113,7 @@ class DeclaredLengthStreamTest extends TestCase
         try {
             $stream->read(4);
             self::fail('Expected TimeoutException');
-        } catch (TimeoutException $e) {
+        } catch (TimeoutException) {
             self::assertFalse($stream->eof());
         }
 

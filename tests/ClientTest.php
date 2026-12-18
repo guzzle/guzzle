@@ -834,7 +834,7 @@ class ClientTest extends TestCase
         try {
             $client->get('example.com:8080/path');
             self::fail('Expected InvalidArgumentException was not thrown');
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException) {
             self::assertSame([], $factory->uriCalls());
         }
     }

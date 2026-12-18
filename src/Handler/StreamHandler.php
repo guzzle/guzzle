@@ -596,7 +596,7 @@ final class StreamHandler
         } catch (\Throwable $e) {
             try {
                 $stream->close();
-            } catch (\Exception $closeFailure) {
+            } catch (\Exception) {
                 // Best-effort release; a failing transport close must not
                 // mask the rejection.
             }
@@ -647,7 +647,7 @@ final class StreamHandler
             } catch (\Throwable $e) {
                 try {
                     $stream->close();
-                } catch (\Exception $closeFailure) {
+                } catch (\Exception) {
                     // Best-effort release; a failing transport close must
                     // not mask the callback failure.
                 }
@@ -1314,7 +1314,7 @@ final class StreamHandler
         while (true) {
             try {
                 [, $status] = HeaderProcessor::parseHeaders($block);
-            } catch (\RuntimeException $e) {
+            } catch (\RuntimeException) {
                 // Left for createResponse() to reject.
                 return $block;
             }

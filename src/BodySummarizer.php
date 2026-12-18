@@ -22,7 +22,7 @@ final class BodySummarizer implements BodySummarizerInterface
     {
         try {
             return Psr7\Message::bodySummary($message, $this->truncateAt);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return null;
         }
     }

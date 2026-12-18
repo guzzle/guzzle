@@ -460,7 +460,7 @@ class StreamHandlerTest extends TestCase
         try {
             $handler(new Request('GET', 'http://example.test:8126/'), ['force_ip_resolve' => 'v4'])->wait();
             self::fail('Expected NetworkException');
-        } catch (NetworkException $e) {
+        } catch (NetworkException) {
             self::assertCount(1, Server::received());
         } finally {
             unset($_SERVER['gethostbynamel']);
@@ -7078,7 +7078,7 @@ class StreamHandlerTest extends TestCase
                 if ($data !== '') {
                     return $data;
                 }
-            } catch (Psr7\Exception\TimeoutException $e) {
+            } catch (Psr7\Exception\TimeoutException) {
             }
         }
 
@@ -7314,7 +7314,7 @@ class StreamHandlerTest extends TestCase
             try {
                 $body->read(8192);
                 self::fail('Expected TimeoutException');
-            } catch (Psr7\Exception\TimeoutException $e) {
+            } catch (Psr7\Exception\TimeoutException) {
             }
 
             self::assertSame('b', self::readAfterTimeouts($body));
@@ -7363,7 +7363,7 @@ class StreamHandlerTest extends TestCase
             try {
                 $body->read(8192);
                 self::fail('Expected TimeoutException');
-            } catch (Psr7\Exception\TimeoutException $e) {
+            } catch (Psr7\Exception\TimeoutException) {
             }
 
             // PHP's TLS streams keep reporting the earlier timeout, which must

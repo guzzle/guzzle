@@ -263,7 +263,7 @@ class CurlMultiHandlerTest extends TestCase
             try {
                 $target->wait();
                 self::fail('Expected the canceled target to reject.');
-            } catch (P\CancellationException $e) {
+            } catch (P\CancellationException) {
                 $elapsed = \microtime(true) - $start;
             }
 
@@ -324,7 +324,7 @@ class CurlMultiHandlerTest extends TestCase
             try {
                 $target->wait();
                 self::fail('Expected the interrupting throwable.');
-            } catch (\RuntimeException $e) {
+            } catch (\RuntimeException) {
             }
 
             $handler->execute();
@@ -783,7 +783,7 @@ class CurlMultiHandlerTest extends TestCase
             try {
                 $target->wait();
                 self::fail('Expected the canceled target to reject.');
-            } catch (P\CancellationException $e) {
+            } catch (P\CancellationException) {
                 $elapsed = \microtime(true) - $start;
             }
 
@@ -850,7 +850,7 @@ class CurlMultiHandlerTest extends TestCase
             try {
                 $target->wait();
                 self::fail('Expected the canceled target to reject.');
-            } catch (P\CancellationException $e) {
+            } catch (P\CancellationException) {
             }
 
             self::assertLessThan(2.5, \microtime(true) - $start, 'The delayed wait slept over a queued cancellation.');

@@ -140,7 +140,7 @@ class RetryMiddleware
 
         try {
             return $body->isSeekable() ? null : $body->tell();
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             // A proc_open() pipe has no position until its first byte is read.
             return null;
         }

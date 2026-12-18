@@ -81,7 +81,7 @@ class ChunkedBodyStreamTest extends TestCase
         while (!$stream->eof()) {
             try {
                 $body .= $stream->read(8192);
-            } catch (TimeoutException $e) {
+            } catch (TimeoutException) {
                 ++$timeouts;
             }
         }
