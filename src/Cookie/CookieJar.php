@@ -282,7 +282,7 @@ class CookieJar implements CookieJarInterface
                 } else {
                     $sc->setHostOnly(false);
                 }
-                if (0 !== \strpos($sc->getPath(), '/') || !self::hasPathAttribute($cookie)) {
+                if (!\str_starts_with($sc->getPath(), '/') || !self::hasPathAttribute($cookie)) {
                     $sc->setPath($this->getCookiePathFromRequest($request));
                 }
                 if (!$sc->matchesDomain($requestHost)) {
@@ -367,7 +367,7 @@ class CookieJar implements CookieJarInterface
         if ('' === $uriPath) {
             return '/';
         }
-        if (0 !== \strpos($uriPath, '/')) {
+        if (!\str_starts_with($uriPath, '/')) {
             return '/';
         }
         if ('/' === $uriPath) {

@@ -696,7 +696,7 @@ final class CurlFactory implements CurlFactoryInterface
         if (null === $names) {
             $names = [];
             foreach (\get_defined_constants(true)['curl'] ?? [] as $name => $value) {
-                if (\is_int($value) && \strpos($name, 'CURLOPT_') === 0 && !isset($names[$value])) {
+                if (\is_int($value) && \str_starts_with($name, 'CURLOPT_') && !isset($names[$value])) {
                     $names[$value] = $name;
                 }
             }

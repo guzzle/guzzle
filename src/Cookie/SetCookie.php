@@ -425,7 +425,7 @@ class SetCookie
         }
 
         // Ensure that the cookie-path is a prefix of the request path.
-        if (0 !== \strpos($requestPath, $cookiePath)) {
+        if (!\str_starts_with($requestPath, $cookiePath)) {
             return false;
         }
 
