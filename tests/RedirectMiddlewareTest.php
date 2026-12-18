@@ -956,10 +956,8 @@ class RedirectMiddlewareTest extends TestCase
 
     /**
      * @dataProvider returnedResponseProvider
-     *
-     * @param bool|array $allowRedirects
      */
-    public function testWritesReturnedResponseBodyToSink(Response $response, $allowRedirects): void
+    public function testWritesReturnedResponseBodyToSink(Response $response, bool|array $allowRedirects): void
     {
         $stack = new HandlerStack(new MockHandler([$response]));
         $stack->push(Middleware::redirect());

@@ -88,10 +88,8 @@ class MiddlewareTest extends TestCase
 
     /**
      * @dataProvider getHistoryUseCases
-     *
-     * @param array|\ArrayObject $container
      */
-    public function testTracksHistory($container): void
+    public function testTracksHistory(array|\ArrayObject $container): void
     {
         $m = Middleware::history($container);
         $h = new MockHandler([new Response(200), new Response(201)]);

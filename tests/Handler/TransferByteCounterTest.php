@@ -62,10 +62,8 @@ class TransferByteCounterTest extends TestCase
 
     /**
      * @dataProvider nonNumericProgressValueProvider
-     *
-     * @param mixed $value
      */
-    public function testProgressValueRejectsNonNumericValues($value): void
+    public function testProgressValueRejectsNonNumericValues(string|array|bool|\stdClass|null $value): void
     {
         $this->expectException(\UnexpectedValueException::class);
         $this->expectExceptionMessage('Progress byte count must be an integer or float');

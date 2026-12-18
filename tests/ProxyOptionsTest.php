@@ -37,10 +37,8 @@ class ProxyOptionsTest extends TestCase
 
     /**
      * @dataProvider proxySelectionProvider
-     *
-     * @param mixed $proxy
      */
-    public function testResolvesProxySelection(string $uri, $proxy, ?string $expectedProxy, bool $expectedBypassed, bool $expectedDisabled): void
+    public function testResolvesProxySelection(string $uri, string|array|null $proxy, ?string $expectedProxy, bool $expectedBypassed, bool $expectedDisabled): void
     {
         $selection = ProxyOptions::resolve(Psr7\Utils::uriFor($uri), $proxy);
 

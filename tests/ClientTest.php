@@ -500,10 +500,8 @@ class ClientTest extends TestCase
 
     /**
      * @dataProvider invalidConnectionCapClientOptionProvider
-     *
-     * @param mixed $value
      */
-    public function testRejectsInvalidConnectionCapClientOptionsWhenCurlCannotApplyThem(string $option, $value): void
+    public function testRejectsInvalidConnectionCapClientOptionsWhenCurlCannotApplyThem(string $option, int|float|string $value): void
     {
         $previousVersionInfo = self::setCurlVersionInfo(['version' => '7.29.0', 'features' => 0]);
 
@@ -519,10 +517,8 @@ class ClientTest extends TestCase
 
     /**
      * @dataProvider invalidMaxIdleHandlesClientOptionProvider
-     *
-     * @param mixed $value
      */
-    public function testRejectsInvalidMaxIdleHandlesClientOptionWhenCurlIsUnavailable($value): void
+    public function testRejectsInvalidMaxIdleHandlesClientOptionWhenCurlIsUnavailable(int|float|string $value): void
     {
         $previousVersionInfo = self::setCurlVersionInfo(['version' => '7.29.0', 'features' => 0]);
 
@@ -748,10 +744,8 @@ class ClientTest extends TestCase
 
     /**
      * @dataProvider invalidTransportSharingOptions
-     *
-     * @param mixed $transportSharing
      */
-    public function testTransportSharingRejectsInvalidValues($transportSharing): void
+    public function testTransportSharingRejectsInvalidValues(bool|array|string $transportSharing): void
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('transport_sharing');
@@ -3321,10 +3315,8 @@ class ClientTest extends TestCase
 
     /**
      * @dataProvider versionProvider
-     *
-     * @param float|int|string $version
      */
-    public function testNormalizesVersionOption($version, string $expected): void
+    public function testNormalizesVersionOption(string|float|int $version, string $expected): void
     {
         $mockHandler = new MockHandler([new Response(), new Response()]);
         $client = new Client(['handler' => $mockHandler]);

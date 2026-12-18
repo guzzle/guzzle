@@ -277,10 +277,8 @@ class CurlHandlerTest extends TestCase
 
     /**
      * @dataProvider invalidMaxIdleHandlesProvider
-     *
-     * @param mixed $value
      */
-    public function testRejectsInvalidMaxIdleHandles($value): void
+    public function testRejectsInvalidMaxIdleHandles(int|float|string $value): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('max_idle_handles must be a non-negative integer.');

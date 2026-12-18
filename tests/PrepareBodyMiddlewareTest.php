@@ -202,10 +202,9 @@ class PrepareBodyMiddlewareTest extends TestCase
     /**
      * @dataProvider expectProvider
      *
-     * @param bool|int $value
      * @param string[] $result
      */
-    public function testAddsExpect($value, array $result): void
+    public function testAddsExpect(bool|int $value, array $result): void
     {
         $bd = Psr7\Utils::streamFor(\fopen(__DIR__.'/../composer.json', 'r'));
 

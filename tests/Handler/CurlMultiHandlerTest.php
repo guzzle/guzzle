@@ -885,10 +885,8 @@ class CurlMultiHandlerTest extends TestCase
 
     /**
      * @dataProvider invalidConnectionCapOptionProvider
-     *
-     * @param mixed $value
      */
-    public function testRejectsInvalidConnectionCapOptions(string $option, $value): void
+    public function testRejectsInvalidConnectionCapOptions(string $option, int|float|string $value): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage($option.' must be a positive integer.');
@@ -1115,10 +1113,8 @@ class CurlMultiHandlerTest extends TestCase
 
     /**
      * @dataProvider rawPipeliningProvider
-     *
-     * @param mixed $pipelining
      */
-    public function testRejectsRawPipeliningCurlMultiOption($pipelining): void
+    public function testRejectsRawPipeliningCurlMultiOption(int|array $pipelining): void
     {
         try {
             new CurlMultiHandler(['options' => [\CURLMOPT_PIPELINING => $pipelining]]);
@@ -1726,10 +1722,8 @@ class CurlMultiHandlerTest extends TestCase
 
     /**
      * @dataProvider invalidMaxIdleHandlesProvider
-     *
-     * @param mixed $value
      */
-    public function testRejectsInvalidMaxIdleHandles($value): void
+    public function testRejectsInvalidMaxIdleHandles(int|float|string $value): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('max_idle_handles must be a non-negative integer.');

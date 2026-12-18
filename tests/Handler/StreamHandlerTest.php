@@ -164,10 +164,8 @@ class StreamHandlerTest extends TestCase
 
     /**
      * @dataProvider invalidConnectionCapOptionProvider
-     *
-     * @param mixed $value
      */
-    public function testRejectsInvalidConnectionCapOptions(string $option, $value): void
+    public function testRejectsInvalidConnectionCapOptions(string $option, int|float|string $value): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage($option.' must be a positive integer.');
@@ -258,7 +256,7 @@ class StreamHandlerTest extends TestCase
      *
      * @param string|string[] $contentLength
      */
-    public function testRejectsInvalidRequestContentLength($contentLength): void
+    public function testRejectsInvalidRequestContentLength(string|array $contentLength): void
     {
         $handler = new StreamHandler();
         $request = new Request('GET', Server::$url, [
@@ -1130,10 +1128,8 @@ class StreamHandlerTest extends TestCase
 
     /**
      * @dataProvider invalidMultiplexProvider
-     *
-     * @param mixed $value
      */
-    public function testRejectsInvalidMultiplexValues($value): void
+    public function testRejectsInvalidMultiplexValues(bool|int|string $value): void
     {
         $handler = new StreamHandler();
 
@@ -3735,10 +3731,8 @@ class StreamHandlerTest extends TestCase
 
     /**
      * @dataProvider invalidProxyOptionProvider
-     *
-     * @param mixed $proxy
      */
-    public function testEnsuresProxyOptionShapeIsValid($proxy): void
+    public function testEnsuresProxyOptionShapeIsValid(\stdClass|array $proxy): void
     {
         $this->expectException(\InvalidArgumentException::class);
 
@@ -3800,10 +3794,8 @@ class StreamHandlerTest extends TestCase
 
     /**
      * @dataProvider rejectedProxySchemeProvider
-     *
-     * @param string|array $proxy
      */
-    public function testRejectsUnsupportedProxySchemes($proxy, string $message): void
+    public function testRejectsUnsupportedProxySchemes(string|array $proxy, string $message): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage($message);
@@ -4490,10 +4482,8 @@ class StreamHandlerTest extends TestCase
 
     /**
      * @dataProvider invalidStreamTimeoutProvider
-     *
-     * @param mixed $value
      */
-    public function testRejectsInvalidStreamTimeouts(string $option, $value): void
+    public function testRejectsInvalidStreamTimeouts(string $option, float|int $value): void
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage($option.' must be 0 or greater than or equal to 0.001 seconds');
@@ -5094,10 +5084,8 @@ class StreamHandlerTest extends TestCase
 
     /**
      * @dataProvider invalidCertOptionProvider
-     *
-     * @param mixed $cert
      */
-    public function testEnsuresCertOptionShapeIsValid($cert): void
+    public function testEnsuresCertOptionShapeIsValid(array|\stdClass $cert): void
     {
         $handler = new StreamHandler();
 
@@ -5119,10 +5107,8 @@ class StreamHandlerTest extends TestCase
 
     /**
      * @dataProvider invalidSslKeyOptionProvider
-     *
-     * @param mixed $sslKey
      */
-    public function testEnsuresSslKeyOptionShapeIsValid($sslKey): void
+    public function testEnsuresSslKeyOptionShapeIsValid(array|\stdClass $sslKey): void
     {
         $handler = new StreamHandler();
 

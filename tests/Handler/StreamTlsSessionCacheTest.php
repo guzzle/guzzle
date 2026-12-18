@@ -434,7 +434,7 @@ class StreamTlsSessionCacheTest extends TestCase
     /**
      * @dataProvider pathSslOptionProvider
      */
-    public function testUnsupportedContextReasonRejectsFinalPathOptions(string $option, $value): void
+    public function testUnsupportedContextReasonRejectsFinalPathOptions(string $option, array|string $value): void
     {
         self::assertSame(
             \sprintf('the SSL context option "%s" uses file or path state that cannot be safely shared.', $option),
@@ -517,10 +517,8 @@ class StreamTlsSessionCacheTest extends TestCase
 
     /**
      * @dataProvider invalidPeerFingerprintProvider
-     *
-     * @param mixed $value
      */
-    public function testUnsupportedContextReasonRejectsInvalidPeerFingerprint($value): void
+    public function testUnsupportedContextReasonRejectsInvalidPeerFingerprint(int|array $value): void
     {
         self::assertSame(
             'the SSL context option "peer_fingerprint" must be a string or a non-empty, flat array with string algorithm names and string fingerprints.',

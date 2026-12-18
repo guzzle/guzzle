@@ -270,10 +270,8 @@ class CurlShareHandleStateTest extends TestCase
 
     /**
      * @dataProvider invalidShareOptions
-     *
-     * @param mixed $share
      */
-    public function testRejectsInvalidShareOptions($share): void
+    public function testRejectsInvalidShareOptions(bool|array|string $share): void
     {
         $this->expectException(\InvalidArgumentException::class);
 

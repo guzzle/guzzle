@@ -1340,10 +1340,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider invalidProtocolsProvider
-     *
-     * @param mixed $protocols
      */
-    public function testProtocolsOptionRejectsInvalidValues($protocols): void
+    public function testProtocolsOptionRejectsInvalidValues(array|string $protocols): void
     {
         $f = new CurlFactory(3);
 
@@ -1836,10 +1834,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider rejectedHttpsProxyOptionProvider
-     *
-     * @param string|array $proxy
      */
-    public function testRejectsHttpsProxyFormsWhenLibcurlLacksSupport($proxy): void
+    public function testRejectsHttpsProxyFormsWhenLibcurlLacksSupport(string|array $proxy): void
     {
         $previousVersionInfo = self::setCurlVersionInfo(['version' => '7.52.1', 'features' => self::curlSslFeature()]);
 
@@ -1931,10 +1927,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider rejectedCurlProxySchemeProvider
-     *
-     * @param string|array $proxy
      */
-    public function testRejectsUnsupportedCurlProxySchemes($proxy): void
+    public function testRejectsUnsupportedCurlProxySchemes(string|array $proxy): void
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('proxy scheme is not supported by the cURL handler');
@@ -2078,10 +2072,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider invalidProxyTlsProvider
-     *
-     * @param mixed $proxyTls
      */
-    public function testValidatesProxyTls($proxyTls, string $message): void
+    public function testValidatesProxyTls(string|array $proxyTls, string $message): void
     {
         $f = new CurlFactory(3);
 
@@ -2281,10 +2273,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider undecodableProxyCredentialsProvider
-     *
-     * @param string|array $proxy
      */
-    public function testRejectsProxyCredentialsWithEncodedControlCharacters($proxy): void
+    public function testRejectsProxyCredentialsWithEncodedControlCharacters(string|array $proxy): void
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Proxy credentials must not contain percent-encoded control characters.');
@@ -3735,10 +3725,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider invalidProxyOptionProvider
-     *
-     * @param mixed $proxy
      */
-    public function testValidatesProxyOption($proxy): void
+    public function testValidatesProxyOption(\stdClass|array $proxy): void
     {
         $f = new CurlFactory(3);
 
@@ -4182,10 +4170,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider invalidCryptoGroupsProvider
-     *
-     * @param mixed $groups
      */
-    public function testValidatesCryptoGroups($groups, string $message): void
+    public function testValidatesCryptoGroups(string|array $groups, string $message): void
     {
         $f = new CurlFactory(3);
 
@@ -4392,10 +4378,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider invalidSslKeyTypeProvider
-     *
-     * @param mixed $sslKeyType
      */
-    public function testValidatesSslKeyType($sslKeyType): void
+    public function testValidatesSslKeyType(array|string|bool $sslKeyType): void
     {
         $f = new CurlFactory(3);
 
@@ -4415,10 +4399,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider invalidSslKeyOptionProvider
-     *
-     * @param mixed $sslKey
      */
-    public function testValidatesSslKeyOptionShape($sslKey): void
+    public function testValidatesSslKeyOptionShape(array|\stdClass $sslKey): void
     {
         $f = new CurlFactory(3);
 
@@ -4483,10 +4465,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider invalidCertTypeProvider
-     *
-     * @param mixed $certType
      */
-    public function testValidatesCertType($certType): void
+    public function testValidatesCertType(array|string|bool $certType): void
     {
         $f = new CurlFactory(3);
 
@@ -4506,10 +4486,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider invalidCertOptionProvider
-     *
-     * @param mixed $cert
      */
-    public function testValidatesCertOptionShape($cert): void
+    public function testValidatesCertOptionShape(array|\stdClass $cert): void
     {
         $f = new CurlFactory(3);
 
@@ -5194,10 +5172,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider invalidMultiplexProvider
-     *
-     * @param mixed $value
      */
-    public function testRejectsInvalidMultiplexValues($value): void
+    public function testRejectsInvalidMultiplexValues(bool|int|string $value): void
     {
         $factory = new CurlFactory(3);
 
@@ -8278,10 +8254,8 @@ class CurlFactoryTest extends TestCase
 
     /**
      * @dataProvider invalidCurlTimeoutProvider
-     *
-     * @param mixed $value
      */
-    public function testRejectsInvalidCurlTimeouts(string $option, $value): void
+    public function testRejectsInvalidCurlTimeouts(string $option, float|int $value): void
     {
         $f = new CurlFactory(3);
 
@@ -8329,7 +8303,7 @@ class CurlFactoryTest extends TestCase
      *
      * @param string|string[] $contentLength
      */
-    public function testUsesParsedRequestContentLengthForCurlUpload($contentLength): void
+    public function testUsesParsedRequestContentLengthForCurlUpload(string|array $contentLength): void
     {
         $factory = new CurlFactory(3);
         $request = new Psr7\Request('PUT', Server::$url, [
@@ -8473,7 +8447,7 @@ class CurlFactoryTest extends TestCase
      *
      * @param string|string[] $contentLength
      */
-    public function testRejectsInvalidCurlRequestContentLength($contentLength): void
+    public function testRejectsInvalidCurlRequestContentLength(string|array $contentLength): void
     {
         $factory = new CurlFactory(3);
         $request = new Psr7\Request('PUT', Server::$url, [

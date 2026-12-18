@@ -28,10 +28,8 @@ class SessionCookieJarTest extends TestCase
 
     /**
      * @dataProvider invalidCookieSessionProvider
-     *
-     * @param mixed $sessionData
      */
-    public function testRejectsInvalidCookieSession($sessionData): void
+    public function testRejectsInvalidCookieSession(array|string $sessionData): void
     {
         $_SESSION[$this->sessionVar] = $sessionData;
 

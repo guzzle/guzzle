@@ -606,10 +606,8 @@ class SetCookieTest extends TestCase
 
     /**
      * @dataProvider cookieValidateProvider
-     *
-     * @param bool|string $result
      */
-    public function testValidatesCookies(string $name, ?string $value, ?string $domain, $result): void
+    public function testValidatesCookies(string $name, ?string $value, ?string $domain, bool|string $result): void
     {
         $cookie = new SetCookie([
             'Name' => $name,
@@ -912,7 +910,7 @@ class SetCookieTest extends TestCase
      * @param string|string[] $cookie
      * @param mixed[]         $parsed
      */
-    public function testParseCookie($cookie, array $parsed): void
+    public function testParseCookie(string|array $cookie, array $parsed): void
     {
         foreach ((array) $cookie as $v) {
             $before = \time();

@@ -594,10 +594,8 @@ class CookieJarTest extends TestCase
 
     /**
      * @dataProvider changedAttributeProvider
-     *
-     * @param int|bool|null $expected
      */
-    public function testReplacesCookieWhenAttributeChanges(string $header, string $attribute, $expected): void
+    public function testReplacesCookieWhenAttributeChanges(string $header, string $attribute, int|bool|null $expected): void
     {
         $request = new Request('GET', 'https://example.com/');
         $this->jar->extractCookies($request, new Response(200, ['Set-Cookie' => 'sid=abc; Expires=Wed, 21 Oct 2037 07:28:00 GMT; Path=/']));
