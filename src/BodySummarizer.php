@@ -8,11 +8,9 @@ use Psr\Http\Message\MessageInterface;
 
 final class BodySummarizer implements BodySummarizerInterface
 {
-    private ?int $truncateAt;
-
-    public function __construct(?int $truncateAt = null)
-    {
-        $this->truncateAt = $truncateAt;
+    public function __construct(
+        private ?int $truncateAt = null
+    ) {
     }
 
     /**

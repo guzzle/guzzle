@@ -11,16 +11,13 @@ use Psr\Http\Message\RequestInterface;
  */
 class TransferException extends \RuntimeException implements GuzzleException
 {
-    private RequestInterface $request;
-
     public function __construct(
         string $message,
-        RequestInterface $request,
+        private RequestInterface $request,
         int $code = 0,
         ?\Throwable $previous = null
     ) {
         parent::__construct($message, $code, $previous);
-        $this->request = $request;
     }
 
     /**

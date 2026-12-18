@@ -3674,14 +3674,9 @@ class ClientTest extends TestCase
 
 final class ClientTestRequestWithProtocolVersion extends Request
 {
-    /** @var string */
-    private $protocolVersion;
-
-    public function __construct(string $protocolVersion)
+    public function __construct(private string $protocolVersion)
     {
         parent::__construct('GET', 'http://example.com');
-
-        $this->protocolVersion = $protocolVersion;
     }
 
     public function getProtocolVersion(): string

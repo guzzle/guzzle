@@ -13,16 +13,10 @@ use Psr\Http\Message\UriInterface;
  */
 final class UnvalidatedUriRequest implements RequestInterface
 {
-    /** @var RequestInterface */
-    private $request;
-
-    /** @var UriInterface */
-    private $uri;
-
-    public function __construct(RequestInterface $request, UriInterface $uri)
-    {
-        $this->request = $request;
-        $this->uri = $uri;
+    public function __construct(
+        private RequestInterface $request,
+        private UriInterface $uri
+    ) {
     }
 
     public function getUri(): UriInterface

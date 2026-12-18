@@ -11,24 +11,12 @@ use Psr\Http\Message\UriInterface;
  */
 final class UnvalidatedUri implements UriInterface
 {
-    /** @var string */
-    private $scheme;
-
-    /** @var string */
-    private $host;
-
-    /** @var int|null */
-    private $port;
-
-    /** @var string */
-    private $path;
-
-    public function __construct(string $scheme, string $host, ?int $port = null, string $path = '/')
-    {
-        $this->scheme = $scheme;
-        $this->host = $host;
-        $this->port = $port;
-        $this->path = $path;
+    public function __construct(
+        private string $scheme,
+        private string $host,
+        private ?int $port = null,
+        private string $path = '/'
+    ) {
     }
 
     public function getScheme(): string

@@ -28,22 +28,16 @@ final class DeadlineSourceStream implements StreamInterface
 
     private const POLL_INTERVAL = 0.05;
 
-    private StreamInterface $stream;
-
-    private float $deadline;
-
-    private ?float $readTimeout;
-
     /**
      * @param StreamInterface $stream      Transport stream in non-blocking mode, or a decoder of it.
      * @param float           $deadline    Deadline based on Clock::now().
      * @param float|null      $readTimeout Optional idle timeout per read, in seconds.
      */
-    public function __construct(StreamInterface $stream, float $deadline, ?float $readTimeout)
-    {
-        $this->stream = $stream;
-        $this->deadline = $deadline;
-        $this->readTimeout = $readTimeout;
+    public function __construct(
+        private StreamInterface $stream,
+        private float $deadline,
+        private ?float $readTimeout
+    ) {
     }
 
     public function read(int $length): string

@@ -6,17 +6,11 @@ namespace GuzzleHttp;
 
 final class ProxySelection
 {
-    private ?string $proxy;
-
-    private bool $bypassed;
-
-    private bool $disabled;
-
-    private function __construct(?string $proxy, bool $bypassed, bool $disabled)
-    {
-        $this->proxy = $proxy;
-        $this->bypassed = $bypassed;
-        $this->disabled = $disabled;
+    private function __construct(
+        private ?string $proxy,
+        private bool $bypassed,
+        private bool $disabled
+    ) {
     }
 
     public static function none(): self

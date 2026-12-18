@@ -31,14 +31,10 @@ final class TransportStream implements StreamInterface
     use NonSerializableTrait;
     use StreamDecoratorTrait;
 
-    private StreamInterface $stream;
-
-    private int $offset;
-
-    public function __construct(StreamInterface $stream, int $offset = 0)
-    {
-        $this->stream = $stream;
-        $this->offset = $offset;
+    public function __construct(
+        private StreamInterface $stream,
+        private int $offset = 0
+    ) {
     }
 
     public function __clone()

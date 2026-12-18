@@ -8325,14 +8325,9 @@ class StreamHandlerTest extends TestCase
     private static function requestWithMethod(string $method): RequestInterface
     {
         return new class($method) extends Request {
-            /** @var string */
-            private $unvalidatedMethod;
-
-            public function __construct(string $method)
+            public function __construct(private string $unvalidatedMethod)
             {
                 parent::__construct('GET', Server::$url);
-
-                $this->unvalidatedMethod = $method;
             }
 
             public function getMethod(): string
@@ -8345,14 +8340,9 @@ class StreamHandlerTest extends TestCase
     private static function requestWithProtocolVersion(string $protocolVersion): RequestInterface
     {
         return new class($protocolVersion) extends Request {
-            /** @var string */
-            private $protocolVersion;
-
-            public function __construct(string $protocolVersion)
+            public function __construct(private string $protocolVersion)
             {
                 parent::__construct('GET', Server::$url);
-
-                $this->protocolVersion = $protocolVersion;
             }
 
             public function getProtocolVersion(): string
