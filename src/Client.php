@@ -1476,7 +1476,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
             return;
         }
 
-        $path = $path ?? $option;
+        $path ??= $option;
 
         if (!\is_array($options[$option]) || $options[$option] === []) {
             self::invalidRequestOptionType($path, 'non-empty-array<array-key, "http"|"https">', $options[$option]);

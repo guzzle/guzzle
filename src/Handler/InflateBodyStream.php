@@ -239,7 +239,7 @@ final class InflateBodyStream implements StreamInterface
             // inflate_init() has no automatic header detection, so pick the
             // format the way zlib does for the window bits 15 + 32 that the
             // zlib.inflate filter is given.
-            $encoding = $encoding ?? (\strncmp($encoded, "\x1f\x8b", 2) === 0 ? \ZLIB_ENCODING_GZIP : \ZLIB_ENCODING_DEFLATE);
+            $encoding ??= (\strncmp($encoded, "\x1f\x8b", 2) === 0 ? \ZLIB_ENCODING_GZIP : \ZLIB_ENCODING_DEFLATE);
             $retry = $this->deflate && $encoding === \ZLIB_ENCODING_DEFLATE;
             $context = \inflate_init($encoding);
             if ($context === false) {

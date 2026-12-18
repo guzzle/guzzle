@@ -1158,7 +1158,7 @@ final class CurlFactory implements CurlFactoryInterface
 
         if ($easy->errno === self::CURLE_SEND_FAIL_REWIND) {
             // A later header block may have cleared the response by now.
-            $easy->response = $easy->response ?? $easy->clearedResponse;
+            $easy->response ??= $easy->clearedResponse;
         }
 
         // libcurl restarted the request after this response if its redirect
@@ -3097,7 +3097,7 @@ final class CurlFactory implements CurlFactoryInterface
                 $sslKey = $options['ssl_key'][0];
             }
 
-            $sslKey = $sslKey ?? $options['ssl_key'];
+            $sslKey ??= $options['ssl_key'];
 
             if (!\is_string($sslKey)) {
                 throw new InvalidArgumentException('Invalid ssl_key request option');
