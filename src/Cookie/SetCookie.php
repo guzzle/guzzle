@@ -510,7 +510,7 @@ class SetCookie
         $domain = Psr7\Utils::asciiToLower($domain);
 
         // Treat trailing-dot domains as host-only, but keep pure-dot domains invalid.
-        if ($domain !== '' && \substr($domain, -1) === '.' && \trim($domain, '.') !== '') {
+        if ($domain !== '' && \str_ends_with($domain, '.') && \trim($domain, '.') !== '') {
             return '';
         }
 

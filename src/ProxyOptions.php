@@ -378,7 +378,7 @@ final class ProxyOptions
     private static function parseNoProxyHost(string $host, ?int $port): ?array
     {
         if ($host !== '' && $host[0] === '[') {
-            if (\substr($host, -1) !== ']') {
+            if (!\str_ends_with($host, ']')) {
                 return null;
             }
 
@@ -404,7 +404,7 @@ final class ProxyOptions
         }
 
         // Normalize a single DNS root dot for no-proxy domain matching.
-        if (\substr($host, -1) === '.') {
+        if (\str_ends_with($host, '.')) {
             $host = \substr($host, 0, -1);
             if ($host === '') {
                 return null;
@@ -492,7 +492,7 @@ final class ProxyOptions
         $prefix = \substr($area, $slash + 1);
 
         $network = \substr($area, 0, $slash);
-        if ($network !== '' && $network[0] === '[' && \substr($network, -1) === ']') {
+        if ($network !== '' && $network[0] === '[' && \str_ends_with($network, ']')) {
             $network = \substr($network, 1, -1);
         }
 
@@ -573,7 +573,7 @@ final class ProxyOptions
 
         $suffix = '.'.$rule['value'];
 
-        return \substr($target['value'], -\strlen($suffix)) === $suffix;
+        return \str_ends_with($target['value'], $suffix);
     }
 
     private static function packIpAddress(string $ip): string|false
