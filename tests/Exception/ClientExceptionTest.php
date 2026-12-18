@@ -19,7 +19,7 @@ use Psr\Http\Client\RequestExceptionInterface;
  */
 class ClientExceptionTest extends TestCase
 {
-    public function testHasRequestAndResponse()
+    public function testHasRequestAndResponse(): void
     {
         $req = new Request('GET', '/');
         $res = new Response(404);

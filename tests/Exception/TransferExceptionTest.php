@@ -15,7 +15,7 @@ use Psr\Http\Client\ClientExceptionInterface;
  */
 class TransferExceptionTest extends TestCase
 {
-    public function testIsGuzzleException()
+    public function testIsGuzzleException(): void
     {
         $req = new Request('GET', '/');
         $prev = new \Exception();

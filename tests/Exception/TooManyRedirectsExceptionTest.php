@@ -18,7 +18,7 @@ use Psr\Http\Client\RequestExceptionInterface;
  */
 class TooManyRedirectsExceptionTest extends TestCase
 {
-    public function testHasRequestAndResponse()
+    public function testHasRequestAndResponse(): void
     {
         $req = new Request('GET', '/');
         $res = new Response(302);

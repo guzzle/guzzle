@@ -14,7 +14,7 @@ use Psr\Http\Client\ClientExceptionInterface;
  */
 class InvalidArgumentExceptionTest extends TestCase
 {
-    public function testIsGuzzleException()
+    public function testIsGuzzleException(): void
     {
         $prev = new \Exception();
         $e = new InvalidArgumentException('foo', 123, $prev);
