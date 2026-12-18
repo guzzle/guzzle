@@ -66,7 +66,7 @@ final class HostValidator
     ): void {
         self::assertPrintableAscii($host, 'The request URI host "%s" must contain only printable ASCII characters, because a handler can otherwise connect to a host that differs from the one the request names. An internationalized host name has an A-label form that this rule accepts.', $request);
 
-        if (\strpos($host, '%') !== false) {
+        if (\str_contains($host, '%')) {
             throw new RequestException(\sprintf('The request URI host "%s" must not contain a percent escape, because a handler decodes it and can then connect to a host that differs from the one the request names.', self::escape($host)), $request);
         }
 

@@ -269,7 +269,7 @@ final class CurlFactory implements CurlFactoryInterface
         self::validateRequestUriScheme($request);
 
         // A method with a NUL byte and no line break keeps the exception the failed curl_setopt() call throws.
-        if (\strpbrk($request->getMethod(), "\r\n") !== false || (\strpos($request->getMethod(), "\0") === false && 1 !== \preg_match('/^[a-zA-Z0-9\'`#$%&*+.^_|~!-]+$/D', $request->getMethod()))) {
+        if (\strpbrk($request->getMethod(), "\r\n") !== false || (!\str_contains($request->getMethod(), "\0") && 1 !== \preg_match('/^[a-zA-Z0-9\'`#$%&*+.^_|~!-]+$/D', $request->getMethod()))) {
             throw new RequestException('HTTP method must be a valid HTTP token.', $request);
         }
 
@@ -1603,7 +1603,7 @@ final class CurlFactory implements CurlFactoryInterface
 
         if ('' !== $sanitizedError) {
             $safeUri = Psr7\UriRedactor::redactUriForMessage($uri);
-            if ($safeUri !== '' && false === \strpos($sanitizedError, $safeUri)) {
+            if ($safeUri !== '' && !\str_contains($sanitizedError, $safeUri)) {
                 $message .= \sprintf(' for %s', $safeUri);
             }
         }
@@ -1742,7 +1742,7 @@ final class CurlFactory implements CurlFactoryInterface
             return $error;
         }
 
-        $authority = \strpos($proxy, '://') === false ? $proxy : \substr($proxy, \strpos($proxy, '://') + 3);
+        $authority = !\str_contains($proxy, '://') ? $proxy : \substr($proxy, \strpos($proxy, '://') + 3);
         $userInfo = \substr($authority, 0, (int) \strrpos($authority, '@'));
         $error = self::redactTruncatedProxyUserInfo($error, $userInfo);
         $error = self::redactProxyUserInfoNamedAsHost($error, $userInfo);
@@ -1753,7 +1753,7 @@ final class CurlFactory implements CurlFactoryInterface
     private static function redactTruncatedProxyUserInfo(string $error, string $userInfo): string
     {
         // libcurl cuts errors at 255 bytes, which can drop the userinfo's "@".
-        if (\strlen($error) !== 255 || \strpos($error, $userInfo.'@') !== false) {
+        if (\strlen($error) !== 255 || \str_contains($error, $userInfo.'@')) {
             return $error;
         }
 
@@ -1772,7 +1772,7 @@ final class CurlFactory implements CurlFactoryInterface
         $head = (string) \strstr($userInfo, '@', true);
         $rest = \ltrim((string) \strstr($userInfo, '@'), '@');
 
-        if ($rest === '' || \strpos($error, '://') !== false || \strpos($error, $head.'@') !== false) {
+        if ($rest === '' || \str_contains($error, '://') || \str_contains($error, $head.'@')) {
             return $error;
         }
 
@@ -1864,7 +1864,7 @@ final class CurlFactory implements CurlFactoryInterface
             return false;
         }
 
-        $proxyForParsing = \strpos($proxy, '://') === false ? 'http://'.$proxy : $proxy;
+        $proxyForParsing = !\str_contains($proxy, '://') ? 'http://'.$proxy : $proxy;
         $proxyParts = \parse_url($proxyForParsing);
         if (
             \is_array($proxyParts)
@@ -1949,7 +1949,7 @@ final class CurlFactory implements CurlFactoryInterface
             return false;
         }
 
-        $proxyForParsing = \strpos($proxy, '://') === false ? 'http://'.$proxy : $proxy;
+        $proxyForParsing = !\str_contains($proxy, '://') ? 'http://'.$proxy : $proxy;
         $proxyParts = \parse_url($proxyForParsing);
         if (!\is_array($proxyParts)) {
             return false;
@@ -2057,7 +2057,7 @@ final class CurlFactory implements CurlFactoryInterface
      */
     private static function isHttpProxyForConnectionReuse(string $proxy, array $conf): bool
     {
-        if (\strpos($proxy, '://') !== false) {
+        if (\str_contains($proxy, '://')) {
             $proxyParts = \parse_url($proxy);
             if (!\is_array($proxyParts) || !isset($proxyParts['scheme'])) {
                 return false;
@@ -2808,7 +2808,7 @@ final class CurlFactory implements CurlFactoryInterface
 
             foreach ($values as $value) {
                 $value = (string) $value;
-                if (\strpos("$name$value", "\0") !== false) {
+                if (\str_contains("$name$value", "\0")) {
                     throw new RequestException('Request header fields must not contain a NUL byte.', $easy->request);
                 }
 

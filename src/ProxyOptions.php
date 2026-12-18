@@ -143,7 +143,7 @@ final class ProxyOptions
 
                 [, $port] = \explode(':', $remainder, 2);
             }
-        } elseif (\strpos($authority, ':') !== false) {
+        } elseif (\str_contains($authority, ':')) {
             [$host, $port] = \explode(':', $authority, 2);
         } else {
             $host = $authority;
@@ -350,7 +350,7 @@ final class ProxyOptions
             }
         }
 
-        if (\strpos($area, '/') !== false) {
+        if (\str_contains($area, '/')) {
             return self::parseNoProxyCidrRule($area);
         }
 
@@ -399,7 +399,7 @@ final class ProxyOptions
             ];
         }
 
-        if ($host === '' || \strpos($host, ':') !== false) {
+        if ($host === '' || \str_contains($host, ':')) {
             return null;
         }
 

@@ -57,7 +57,7 @@ class TestLogger extends AbstractLogger
     public function hasRecordThatContains(string $message, string $level): bool
     {
         return $this->hasRecordThatPasses(static function (array $rec) use ($message): bool {
-            return strpos($rec['message'], $message) !== false;
+            return str_contains($rec['message'], $message);
         }, $level);
     }
 

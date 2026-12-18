@@ -37,7 +37,7 @@ final class StrictReadableResourceStreamFactory implements StreamFactoryInterfac
         ++$this->createStreamFromResourceCalls;
 
         $mode = \stream_get_meta_data($resource)['mode'] ?? '';
-        if (\strpos($mode, 'r') === false && \strpos($mode, '+') === false) {
+        if (!\str_contains($mode, 'r') && !\str_contains($mode, '+')) {
             throw new \RuntimeException('resource is not readable');
         }
 

@@ -160,7 +160,7 @@ final class AuthMiddleware
         #[\SensitiveParameter]
         string $password
     ): PromiseInterface {
-        if (\strpos($username, ':') !== false) {
+        if (\str_contains($username, ':')) {
             throw new InvalidArgumentException('Basic authentication username must not contain a colon');
         }
 

@@ -126,7 +126,7 @@ class FileCookieJarTest extends TestCase
 
             public function stream_open(string $path): bool
             {
-                return \strpos($path, 'missing') === false;
+                return !\str_contains($path, 'missing');
             }
 
             public function stream_read(): string

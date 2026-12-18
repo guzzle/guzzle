@@ -40,7 +40,7 @@ final class HostIdentity
      */
     public static function canonicalCookieDomain(string $domain): string
     {
-        if (!\str_starts_with($domain, '[') && \strpos($domain, ':') !== false) {
+        if (!\str_starts_with($domain, '[') && \str_contains($domain, ':')) {
             try {
                 return Psr7\Rfc3986::canonicalizeIpv6($domain);
             } catch (\InvalidArgumentException $e) {
@@ -68,7 +68,7 @@ final class HostIdentity
         // A percent-escaped cookie domain can decode to another host spelling.
         // Keep it exact-match-only; decoding a request host cannot create a
         // suffix match that its original text lacked.
-        if (\strpos($cookieDomain, '%') !== false) {
+        if (\str_contains($cookieDomain, '%')) {
             return false;
         }
 

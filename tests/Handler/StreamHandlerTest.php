@@ -3361,7 +3361,7 @@ class StreamHandlerTest extends TestCase
         $nested = false;
         $debug = \fopen('guzzle-test://debug', 'w', false, \stream_context_create(['guzzle-test' => [
             'write' => static function (string $data) use ($handler, &$nested): void {
-                if (!$nested && \strpos($data, '[CONNECT]') !== false) {
+                if (!$nested && \str_contains($data, '[CONNECT]')) {
                     $nested = true;
                     \ini_set('from', 'other@example.com');
                     $handler(new Request('GET', Server::$url.'b'), [])->wait();

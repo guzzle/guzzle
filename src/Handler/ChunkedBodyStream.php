@@ -419,7 +419,7 @@ final class ChunkedBodyStream implements StreamInterface
             return;
         }
 
-        if (\strpos($this->line, "\0") !== false || \strpos($this->line, ':') === false) {
+        if (\str_contains($this->line, "\0") || !\str_contains($this->line, ':')) {
             throw new \RuntimeException('Invalid chunked response body: invalid trailer section');
         }
 

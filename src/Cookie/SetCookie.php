@@ -53,7 +53,7 @@ class SetCookie
             return \trim($piece, " \t");
         }, \explode(';', $cookie)));
         // The name of the cookie (first kvp) must exist and include an equal sign.
-        if (!isset($pieces[0]) || \strpos($pieces[0], '=') === false) {
+        if (!isset($pieces[0]) || !\str_contains($pieces[0], '=')) {
             return new self($data);
         }
 

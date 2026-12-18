@@ -1783,7 +1783,7 @@ final class StreamHandler
 
         $userInfo = $request->getUri()->getUserInfo();
         if ($userInfo !== '' && !$request->hasHeader('Authorization')) {
-            $credentials = \strpos($userInfo, ':') === false ? $userInfo.':' : $userInfo;
+            $credentials = !\str_contains($userInfo, ':') ? $userInfo.':' : $userInfo;
             $headers .= 'Authorization: Basic '.\base64_encode(\rawurldecode($credentials))."\r\n";
         }
 
@@ -2144,7 +2144,7 @@ final class StreamHandler
         }
 
         // PHP reads the credentials of a raw transport as its host and port.
-        if ($scheme !== 'http' && \strpos($proxyUri, '@') !== false) {
+        if ($scheme !== 'http' && \str_contains($proxyUri, '@')) {
             throw new InvalidArgumentException(\sprintf('The "%s" proxy transport does not support credentials in the proxy URL.', Psr7\DiagnosticValue::escape($scheme)));
         }
 
@@ -2249,7 +2249,7 @@ final class StreamHandler
             ];
         }
 
-        $parsed = \parse_url(\strpos($url, '://') === false ? 'http://'.$url : $url);
+        $parsed = \parse_url(!\str_contains($url, '://') ? 'http://'.$url : $url);
         if (\is_array($parsed) && isset($parsed['host'])) {
             $port = $parsed['port'] ?? 1080;
             // Each part is percent-decoded on its own, to match libcurl.

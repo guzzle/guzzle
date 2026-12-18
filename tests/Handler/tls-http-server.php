@@ -56,7 +56,7 @@ if ($server === false) {
 
 $readHead = static function ($connection): string {
     $head = '';
-    while (\strpos($head, "\r\n\r\n") === false) {
+    while (!\str_contains($head, "\r\n\r\n")) {
         $chunk = @\fread($connection, 8192);
         if ($chunk === false || $chunk === '') {
             break;
