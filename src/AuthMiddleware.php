@@ -596,9 +596,7 @@ final class AuthMiddleware
         #[\SensitiveParameter]
         string $password
     ): string {
-        if ($this->credentialHashSecret === null) {
-            $this->credentialHashSecret = \random_bytes(32);
-        }
+        $this->credentialHashSecret ??= \random_bytes(32);
 
         return \hash_hmac('sha256', $username."\0".$password, $this->credentialHashSecret);
     }

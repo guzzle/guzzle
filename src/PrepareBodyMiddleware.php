@@ -108,9 +108,7 @@ class PrepareBodyMiddleware
         }
 
         // By default, send the expect header when the payload is > 1mb
-        if ($expect === null) {
-            $expect = 1048576;
-        }
+        $expect ??= 1048576;
 
         // Always add if the body cannot be rewound, the size cannot be
         // determined, or the size is greater than the cutoff threshold

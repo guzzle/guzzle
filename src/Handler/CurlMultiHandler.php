@@ -1073,9 +1073,7 @@ final class CurlMultiHandler
         try {
             $callback();
         } catch (\Throwable $e) {
-            if ($failure === null) {
-                $failure = $e;
-            }
+            $failure ??= $e;
         }
     }
 
@@ -1403,9 +1401,7 @@ final class CurlMultiHandler
                 \curl_close($handle);
             }
         } catch (\Throwable $e) {
-            if ($failure === null) {
-                $failure = $e;
-            }
+            $failure ??= $e;
         }
 
         if ($failure !== null) {

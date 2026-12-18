@@ -1014,9 +1014,7 @@ final class StreamHandler
         array &$headers
     ) {
         // Ensure SSL is verified by default
-        if (!isset($options['verify'])) {
-            $options['verify'] = true;
-        }
+        $options['verify'] ??= true;
 
         $params = [];
         $context = $this->getDefaultContext($request, $body);
@@ -2135,9 +2133,7 @@ final class StreamHandler
         $context['http']['proxy'] = $parsed['proxy'];
 
         if ($parsed['auth']) {
-            if (!isset($context['http']['header'])) {
-                $context['http']['header'] = '';
-            }
+            $context['http']['header'] ??= '';
             // PHP only strips this line from a tunneled request if it is first.
             $context['http']['header'] = "Proxy-Authorization: {$parsed['auth']}\r\n".$context['http']['header'];
         }

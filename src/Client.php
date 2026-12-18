@@ -218,21 +218,13 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
 
         $factory = new HttpFactory();
 
-        if (!isset($config[RequestOptions::REQUEST_FACTORY])) {
-            $config[RequestOptions::REQUEST_FACTORY] = $factory;
-        }
+        $config[RequestOptions::REQUEST_FACTORY] ??= $factory;
 
-        if (!isset($config[RequestOptions::URI_FACTORY])) {
-            $config[RequestOptions::URI_FACTORY] = $factory;
-        }
+        $config[RequestOptions::URI_FACTORY] ??= $factory;
 
-        if (!isset($config[RequestOptions::STREAM_FACTORY])) {
-            $config[RequestOptions::STREAM_FACTORY] = $factory;
-        }
+        $config[RequestOptions::STREAM_FACTORY] ??= $factory;
 
-        if (!isset($config[RequestOptions::RESPONSE_FACTORY])) {
-            $config[RequestOptions::RESPONSE_FACTORY] = $factory;
-        }
+        $config[RequestOptions::RESPONSE_FACTORY] ??= $factory;
 
         self::requireRequestFactory($config[RequestOptions::REQUEST_FACTORY]);
         self::requireResponseFactory($config[RequestOptions::RESPONSE_FACTORY]);

@@ -7511,11 +7511,9 @@ class StreamHandlerTest extends TestCase
                 RequestOptions::TIMEOUT => 0.7,
                 RequestOptions::STREAM => true,
                 'progress' => static function () use ($handler, &$nestedResponse): void {
-                    if ($nestedResponse === null) {
-                        $nestedResponse = $handler(new Request('GET', Server::$url), [
-                            RequestOptions::TIMEOUT => 0,
-                        ])->wait();
-                    }
+                    $nestedResponse ??= $handler(new Request('GET', Server::$url), [
+                        RequestOptions::TIMEOUT => 0,
+                    ])->wait();
                 },
             ])->wait();
             self::fail('Expected ResponseTimeoutException');

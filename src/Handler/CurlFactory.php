@@ -1054,9 +1054,7 @@ final class CurlFactory implements CurlFactoryInterface
                 try {
                     $this->discardHandle($handle);
                 } catch (\Throwable $e) {
-                    if ($failure === null) {
-                        $failure = $e;
-                    }
+                    $failure ??= $e;
                 } finally {
                     unset($this->handles[$id]);
                 }
@@ -1091,9 +1089,7 @@ final class CurlFactory implements CurlFactoryInterface
                 \curl_close($handle);
             }
         } catch (\Throwable $e) {
-            if ($failure === null) {
-                $failure = $e;
-            }
+            $failure ??= $e;
         }
 
         if ($failure !== null) {

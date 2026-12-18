@@ -65,9 +65,7 @@ final class DeadlineSourceStream implements StreamInterface
             }
 
             $now = Clock::now();
-            if ($idleStart === null) {
-                $idleStart = $now;
-            }
+            $idleStart ??= $now;
             if ($this->readTimeout !== null && $now - $idleStart >= $this->readTimeout) {
                 throw new TimeoutException('Unable to read from stream: timed out');
             }

@@ -19,9 +19,7 @@ class SessionCookieJarTest extends TestCase
     {
         $this->sessionVar = 'sessionKey';
 
-        if (!isset($_SESSION)) {
-            $_SESSION = [];
-        }
+        $_SESSION ??= [];
 
         unset($_SESSION[$this->sessionVar]);
     }

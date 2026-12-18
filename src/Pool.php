@@ -137,9 +137,7 @@ class Pool implements PromisorInterface
         #[\SensitiveParameter]
         array $config = []
     ) {
-        if (!isset($config['concurrency'])) {
-            $config['concurrency'] = 25;
-        }
+        $config['concurrency'] ??= 25;
 
         if (isset($config['options'])) {
             $opts = $config['options'];
