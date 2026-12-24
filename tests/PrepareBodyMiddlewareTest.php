@@ -61,6 +61,18 @@ class PrepareBodyMiddlewareTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
     }
 
+    public function testRestoresMissingHostWhenAddingContentLength(): void
+    {
+        $mock = new MockHandler([new Response()]);
+        $handler = Middleware::prepareBody()($mock);
+        $request = (new Request('POST', 'http://example.com:8080', [], 'payload'))->withoutHeader('Host');
+
+        $handler($request, [])->wait();
+
+        self::assertSame('example.com:8080', $mock->getLastRequest()->getHeaderLine('Host'));
+        self::assertSame('7', $mock->getLastRequest()->getHeaderLine('Content-Length'));
+    }
+
     public function testPreservesCustomRequestWhenAddingContentLength(): void
     {
         $h = new MockHandler([

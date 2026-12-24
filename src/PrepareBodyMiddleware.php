@@ -74,7 +74,15 @@ class PrepareBodyMiddleware
         // Add the expect header if needed.
         $this->addExpectHeader($request, $options, $modify, $bodySize);
 
-        return $fn(Psr7\Utils::modifyRequest($request, $modify), $options);
+        if (!$request->hasHeader('Host')) {
+            return $fn(Psr7\Utils::modifyRequest($request, $modify), $options);
+        }
+
+        foreach ($modify['set_headers'] ?? [] as $name => $value) {
+            $request = $request->withHeader($name, $value);
+        }
+
+        return $fn($request, $options);
     }
 
     /**

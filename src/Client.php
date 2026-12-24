@@ -587,9 +587,9 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
             $builtUri = self::createUri((string) $builtUri, $uriFactory);
         }
 
-        $uri = $builtUri;
-        $request = $requestFactory->createRequest($method, $uri);
-        $request = Psr7\Utils::modifyRequest($request, ['version' => $version]);
+        $request = $requestFactory instanceof HttpFactory
+            ? new Psr7\Request($method, $builtUri, [], null, $version)
+            : Psr7\Utils::modifyRequest($requestFactory->createRequest($method, $builtUri), ['version' => $version]);
 
         return $this->transfer($request, $options);
     }
@@ -1647,15 +1647,17 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
 
         // Merge in conditional headers if they are not present.
         if (isset($options['_conditional'])) {
-            // Build up the changes so it's in a single clone of the message.
-            $modify = [];
-            foreach ($options['_conditional'] as $k => $v) {
-                $name = (string) $k;
-                if (!$request->hasHeader($name)) {
-                    $modify['set_headers'][$name] = $v;
+            $added = [];
+            foreach ($options['_conditional'] as $name => $value) {
+                $name = (string) $name;
+                $normalized = Psr7\Utils::asciiToLower($name);
+                if (isset($added[$normalized])) {
+                    $request = $request->withAddedHeader($added[$normalized], $value);
+                } elseif (!$request->hasHeader($name)) {
+                    $request = $request->withHeader($name, $value);
+                    $added[$normalized] = $name;
                 }
             }
-            $request = Psr7\Utils::modifyRequest($request, $modify);
             // Don't pass this internal value along to middleware/handlers.
             unset($options['_conditional']);
         }

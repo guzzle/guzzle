@@ -1901,6 +1901,21 @@ class ClientTest extends TestCase
         self::assertSame('bar', $mock->getLastRequest()->getHeaderLine('User-Agent'));
     }
 
+    public function testMixedCaseDefaultsOnlyCombineWhenTheRequestOmitsTheHeader(): void
+    {
+        $mock = new MockHandler([new Response(), new Response()]);
+        $client = new Client([
+            'handler' => $mock,
+            'headers' => ['X-Tag' => 'first', 'x-tag' => ['second', 'third']],
+        ]);
+
+        $client->get(Server::$url);
+        self::assertSame(['first', 'second', 'third'], $mock->getLastRequest()->getHeader('X-Tag'));
+
+        $client->get(Server::$url, ['headers' => ['X-TAG' => 'explicit']]);
+        self::assertSame(['explicit'], $mock->getLastRequest()->getHeader('X-Tag'));
+    }
+
     public function testDoesOverwriteHeaderWithSetRequestOption(): void
     {
         $mock = new MockHandler([new Response()]);
