@@ -568,6 +568,40 @@ class PoolTest extends TestCase
         self::assertSame($reason, $results['fail']);
     }
 
+    public function testBatchKeepsRequestOrderWhenResponsesArriveInReverse(): void
+    {
+        $response = new Response();
+        $failure = new \RuntimeException('failed');
+        $client = new Client();
+
+        foreach ([false, true] as $useIterator) {
+            $second = new Promise();
+            $first = new Promise(static function () use (&$first, $second, $response, $failure): void {
+                $second->reject($failure);
+                $first->resolve($response);
+            });
+            $requests = ['z' => static fn () => $first, 'a' => static fn () => $second];
+
+            $results = Pool::batch($client, $useIterator ? new \ArrayIterator($requests) : $requests);
+            self::assertSame(['z' => $response, 'a' => $failure], $results);
+        }
+    }
+
+    public function testBatchWaitsForCapacityBeforePullingTheNextRequest(): void
+    {
+        $first = new Promise(static function () use (&$first): void {
+            $first->resolve(new Response());
+        });
+        $requests = (static function () use ($first): \Generator {
+            yield 'z' => static fn () => $first;
+            self::assertSame(PromiseInterface::FULFILLED, $first->getState());
+            yield 3 => static fn () => new Response();
+        })();
+
+        $results = Pool::batch(new Client(), $requests, ['concurrency' => 1]);
+        self::assertSame(['z', 3], \array_keys($results));
+    }
+
     public function testBatchesResults(): void
     {
         $requests = [

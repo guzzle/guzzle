@@ -280,11 +280,18 @@ class Pool implements PromisorInterface
         array $options = []
     ): array {
         $res = [];
+        $requests = (static function () use ($requests, &$res): \Generator {
+            foreach ($requests as $key => $request) {
+                // Reserve the key so results keep the request order.
+                $res[$key] = null;
+                yield $key => $request;
+            }
+        })();
+
         self::cmpCallback($options, 'fulfilled', $res);
         self::cmpCallback($options, 'rejected', $res);
         $pool = new static($client, $requests, $options);
         $pool->promise()->wait();
-        \ksort($res);
 
         return $res;
     }
