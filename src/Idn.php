@@ -57,8 +57,11 @@ final class Idn
     /**
      * @throws InvalidArgumentException
      */
-    public static function convertUri(UriInterface $uri, int|bool $options): UriInterface
-    {
+    public static function convertUri(
+        #[\SensitiveParameter]
+        UriInterface $uri,
+        int|bool $options
+    ): UriInterface {
         if ($options === false) {
             return $uri;
         }
