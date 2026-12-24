@@ -153,8 +153,6 @@ final class StreamHandler
      */
     private static $fromToRestore = false;
 
-    private ?\Throwable $onStatsException = null;
-
     private string $transportSharingMode;
 
     private bool $connectionCapsConfigured = false;
@@ -223,8 +221,6 @@ final class StreamHandler
         try {
             return $this->transfer($request, $options);
         } catch (\Throwable $e) {
-            $this->onStatsException = null;
-
             /** @var PromiseInterface<ResponseInterface, mixed> */
             return P\Create::rejectionFor($e);
         }
@@ -281,7 +277,22 @@ final class StreamHandler
             throw new InvalidArgumentException('on_stats must be callable');
         }
 
-        $startTime = isset($options['on_stats']) ? Clock::now() : null;
+        $startTime = null;
+        /** @var \Throwable|null $onStatsException Set by reference. */
+        $onStatsException = null;
+        if (isset($options['on_stats'])) {
+            $startTime = Clock::now();
+            $onStats = $options['on_stats'];
+            $options['on_stats'] = static function (TransferStats $stats) use ($onStats, &$onStatsException): void {
+                try {
+                    $onStats($stats);
+                } catch (\Throwable $e) {
+                    $onStatsException = $e;
+
+                    throw $e;
+                }
+            };
+        }
 
         self::rejectUnsupportedRequestOptions($request, $options);
         $this->rejectStreamingWithConnectionCaps($options);
@@ -320,7 +331,7 @@ final class StreamHandler
                 \fclose($stream);
             }
 
-            if ($e === $this->onStatsException) {
+            if ($e === $onStatsException) {
                 throw $e;
             }
 
@@ -497,13 +508,7 @@ final class StreamHandler
     ): void {
         if (isset($options['on_stats'])) {
             $stats = new TransferStats($request, $response, Clock::now() - $startTime, $error, []);
-            try {
-                ($options['on_stats'])($stats);
-            } catch (\Throwable $e) {
-                $this->onStatsException = $e;
-
-                throw $e;
-            }
+            ($options['on_stats'])($stats);
         }
     }
 

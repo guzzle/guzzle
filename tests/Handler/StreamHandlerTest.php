@@ -6391,6 +6391,56 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testNestedRequestDuringStreamCleanupPreservesStatsFailure(): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(), new Response()]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $nestedFailure = new \RuntimeException('nested stats failed');
+        $nestedCaught = null;
+        $factory = $this->createMock(StreamFactoryInterface::class);
+        $factory->method('createStreamFromResource')->willReturnCallback(static function ($resource) use ($handler, $request, $nestedFailure, &$nestedCaught): StreamInterface {
+            $stream = Psr7\Utils::streamFor($resource);
+
+            return FnStream::decorate($stream, [
+                'close' => static function () use ($stream, $handler, $request, $nestedFailure, &$nestedCaught): void {
+                    $stream->close();
+                    try {
+                        $handler($request, [
+                            'on_stats' => static function () use ($nestedFailure): void {
+                                throw $nestedFailure;
+                            },
+                        ])->wait();
+                    } catch (\RuntimeException $e) {
+                        $nestedCaught = $e;
+                    }
+                },
+            ]);
+        });
+        $failure = new \RuntimeException('stats failed');
+        $calls = 0;
+
+        try {
+            $handler($request, [
+                'stream' => true,
+                'stream_factory' => $factory,
+                'on_stats' => static function () use (&$calls, $failure): void {
+                    if (++$calls === 1) {
+                        throw $failure;
+                    }
+                },
+            ])->wait();
+
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame($failure, $e);
+        }
+
+        self::assertSame($nestedFailure, $nestedCaught);
+        self::assertSame(1, $calls);
+    }
+
     public function testOnStatsErrorEscapesWhenOnHeadersFails(): void
     {
         Server::flush();
