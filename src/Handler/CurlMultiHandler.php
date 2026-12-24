@@ -899,11 +899,7 @@ final class CurlMultiHandler
         $queue = P\Utils::queue();
 
         while (!$this->closed && !$this->closing && ($this->handles || !$queue->isEmpty())) {
-            // If there are no transfers, then sleep for the next delay,
-            // unless ready queue work could change what is pending.
-            if (!$this->active && $this->delays && $queue->isEmpty()) {
-                Clock::sleep($this->timeToNext());
-            }
+            $this->waitForDelay($queue);
             $this->tick();
         }
     }
@@ -931,11 +927,7 @@ final class CurlMultiHandler
             && !$this->closing
             && $this->hasRequest($id, $waitToken)
         ) {
-            // If the transfer is delayed, then sleep until it is due, unless
-            // ready queue work could cancel or replace it first.
-            if (!$this->active && isset($this->delays[$id]) && $queue->isEmpty()) {
-                Clock::sleep($this->timeToNext());
-            }
+            $this->waitForDelay($queue);
             $this->tickFor($id, $waitToken);
         }
 
@@ -1622,6 +1614,15 @@ final class CurlMultiHandler
         } finally {
             --$this->messageProcessingDepth;
             $this->finishDeferredWork();
+        }
+    }
+
+    private function waitForDelay(P\TaskQueueInterface $queue): void
+    {
+        // Sleep only when every tracked handle is delayed and no queued task
+        // can run first; $this->active misses newly attached transfers.
+        if ($this->delays && \count($this->delays) === \count($this->handles) && $queue->isEmpty()) {
+            Clock::sleep($this->timeToNext());
         }
     }
 

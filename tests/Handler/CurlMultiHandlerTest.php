@@ -830,6 +830,46 @@ class CurlMultiHandlerTest extends TestCase
         }
     }
 
+    /**
+     * @dataProvider delayedWaitModes
+     */
+    public function testReadyTransferCanCancelADelayedSiblingBeforeItIsSent(bool $execute): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(), new Response()]);
+        $handler = new CurlMultiHandler();
+
+        try {
+            $delayed = $handler(new Request('GET', Server::$url.'delayed'), ['delay' => 5000]);
+            $ready = $handler(new Request('GET', Server::$url.'ready'), []);
+            $ready->then(static function () use ($delayed): void {
+                $delayed->cancel();
+            });
+
+            $start = \microtime(true);
+            if ($execute) {
+                $handler->execute();
+            } else {
+                $delayed->wait(false);
+            }
+
+            self::assertLessThan(2.5, \microtime(true) - $start);
+            self::assertTrue(P\State::isFulfilled($ready));
+            self::assertTrue(P\State::isRejected($delayed));
+            self::assertCount(1, Server::received());
+        } finally {
+            $handler->close();
+            Server::enqueue([]);
+            Server::flush();
+        }
+    }
+
+    public static function delayedWaitModes(): iterable
+    {
+        yield 'execute' => [true];
+        yield 'wait' => [false];
+    }
+
     public function testDelayedSynchronousWaitRunsQueuedCancellationBeforeSleeping(): void
     {
         Server::flush();
