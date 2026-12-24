@@ -341,6 +341,20 @@ $stream = \GuzzleHttp\Psr7\Utils::streamFor($body);
 $body = new \GuzzleHttp\Psr7\CachingStream($stream);
 ```
 
+#### Pool::batch() Result Order
+
+`Pool::batch()` now returns results in the order the requests were provided
+instead of sorting them by key with `ksort()`. Guzzle 8 sorted non-sequential
+keys such as `['z' => ..., 'a' => ...]` alphabetically in the returned array.
+Code that relied on key-sorted results should sort the returned array itself.
+
+#### Prepared Request Header Order
+
+Default headers such as `User-Agent`, and the `Content-Type`, `Content-Length`,
+`Transfer-Encoding`, and `Expect` headers added for a body, now follow the
+headers already on the request instead of preceding them. This only affects code
+that depends on the order of different header names.
+
 #### Removed Utils Helper APIs
 
 The deprecated `Utils::defaultUserAgent()`, `Utils::headersFromLines()`,

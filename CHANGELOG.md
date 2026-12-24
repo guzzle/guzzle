@@ -44,6 +44,12 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Apply `timeout` to every read of a decoded stream handler body
 - Stop trusting the default CA directory beside a `verify` file
 - Stop the retry middleware resending consumed non-seekable request bodies
+- Run ready `CurlMultiHandler` transfers before sleeping for delayed requests
+- Keep stream handler `on_stats` failures local to each transfer
+- Preserve request order in `Pool::batch()` results
+- Remove mutated duplicate cookies when `CookieJar::setCookie()` matches an unchanged cookie
+- Add default and body headers after the headers already on a request
+- Redact sensitive URI and response header arguments in exception traces on PHP 8.2+
 
 ### Removed
 
