@@ -11,6 +11,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Redact the URL credentials in the cURL handlers' `sink` directory error
 - Redact the URL credentials in `FileCookieJar` error messages
 - Redact the URL credentials in the stream handler's missing CA bundle error
+- Redact response headers in handler exception traces on PHP 8.2+
 
 
 ## 8.8.2 - Upcoming

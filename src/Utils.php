@@ -39,8 +39,10 @@ final class Utils
      * @deprecated Utils::headersFromLines() will be removed in
      *             guzzlehttp/guzzle:9.0.
      */
-    public static function headersFromLines(iterable $lines): array
-    {
+    public static function headersFromLines(
+        #[\SensitiveParameter]
+        iterable $lines
+    ): array {
         \trigger_deprecation(
             'guzzlehttp/guzzle',
             '8.5',
@@ -330,8 +332,10 @@ final class Utils
      * @deprecated Utils::normalizeHeaderKeys() will be removed in
      *             guzzlehttp/guzzle:9.0.
      */
-    public static function normalizeHeaderKeys(array $headers): array
-    {
+    public static function normalizeHeaderKeys(
+        #[\SensitiveParameter]
+        array $headers
+    ): array {
         \trigger_deprecation(
             'guzzlehttp/guzzle',
             '8.5',
