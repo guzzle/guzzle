@@ -9,6 +9,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 - Run ready cURL multi handler transfers before sleeping for delayed requests
 - Stop the cURL multi handler busy-waiting on a delay after a proxy change
+- Stop the stream handler keeping exceptions that `on_stats` throws
 
 
 ## 8.8.1 - 2026-12-17

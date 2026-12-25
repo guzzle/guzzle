@@ -47,6 +47,7 @@ use Psr\Http\Message\MessageInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
 
 /**
@@ -6044,6 +6045,118 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    public function testOnStatsExceptionEscapesWhenResponseFactoryFails(): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+        $req = new Request('GET', Server::$url);
+        $handler = new StreamHandler();
+        $factory = $this->createMock(ResponseFactoryInterface::class);
+        $factory->method('createResponse')->willThrowException(new \RuntimeException('factory failed'));
+        $previous = new \RuntimeException('stats failed');
+        $called = 0;
+
+        try {
+            $handler($req, [
+                RequestOptions::RESPONSE_FACTORY => $factory,
+                'on_stats' => static function (TransferStats $stats) use (&$called, $previous): void {
+                    ++$called;
+                    self::assertFalse($stats->hasResponse());
+
+                    throw $previous;
+                },
+            ])->wait();
+
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame($previous, $e);
+            self::assertSame(1, $called);
+        }
+    }
+
+    public function testDoesNotRetainOnStatsError(): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(200)]);
+        $req = new Request('GET', Server::$url);
+        $handler = new StreamHandler();
+        $reference = null;
+        $previous = \ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            $handler($req, [
+                'on_stats' => static function () use (&$reference): void {
+                    $failure = new \Error('stats failed');
+                    $reference = \WeakReference::create($failure);
+
+                    throw $failure;
+                },
+            ])->wait();
+
+            self::fail('Expected Error');
+        } catch (\Error $e) {
+            self::assertSame($reference->get(), $e);
+        } finally {
+            if ($previous !== false) {
+                \ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
+
+        unset($e);
+
+        self::assertNull($reference->get());
+    }
+
+    public function testNestedRequestDuringStreamCleanupPreservesStatsFailure(): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(), new Response()]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $nestedFailure = new \RuntimeException('nested stats failed');
+        $nestedCaught = null;
+        $factory = $this->createMock(StreamFactoryInterface::class);
+        $factory->method('createStreamFromResource')->willReturnCallback(static function ($resource) use ($handler, $request, $nestedFailure, &$nestedCaught): StreamInterface {
+            $stream = Psr7\Utils::streamFor($resource);
+
+            return FnStream::decorate($stream, [
+                'close' => static function () use ($stream, $handler, $request, $nestedFailure, &$nestedCaught): void {
+                    $stream->close();
+                    try {
+                        $handler($request, [
+                            'on_stats' => static function () use ($nestedFailure): void {
+                                throw $nestedFailure;
+                            },
+                        ])->wait();
+                    } catch (\RuntimeException $e) {
+                        $nestedCaught = $e;
+                    }
+                },
+            ]);
+        });
+        $failure = new \RuntimeException('stats failed');
+        $calls = 0;
+
+        try {
+            $handler($request, [
+                'stream' => true,
+                'stream_factory' => $factory,
+                'on_stats' => static function () use (&$calls, $failure): void {
+                    if (++$calls === 1) {
+                        throw $failure;
+                    }
+                },
+            ])->wait();
+
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            self::assertSame($failure, $e);
+        }
+
+        self::assertSame($nestedFailure, $nestedCaught);
+        self::assertSame(1, $calls);
+    }
+
     public function testInvokesOnStatsOnError(): void
     {
         $req = new Request('GET', 'http://127.0.0.1:123');
@@ -7985,7 +8098,9 @@ class StreamHandlerTest extends TestCase
             $method->setAccessible(true);
         }
 
-        return $method->invoke($handler, $request, $options, $stream, 0, $headers, Clock::now(), null);
+        $invokingStats = false;
+
+        return $method->invokeArgs($handler, [$request, $options, $stream, 0, $headers, Clock::now(), null, &$invokingStats]);
     }
 
     public function testProtocolsOptionRejectsDisallowedStreamScheme(): void
