@@ -549,6 +549,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
      */
     public function requestAsync(
         string $method,
+        #[\SensitiveParameter]
         $uri = '',
         #[\SensitiveParameter]
         array $options = []
@@ -681,6 +682,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
      */
     public function request(
         string $method,
+        #[\SensitiveParameter]
         $uri = '',
         #[\SensitiveParameter]
         array $options = []
@@ -714,6 +716,7 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
     }
 
     private function buildUri(
+        #[\SensitiveParameter]
         UriInterface $uri,
         #[\SensitiveParameter]
         array $config
@@ -827,8 +830,12 @@ class Client implements ClientInterface, \Psr\Http\Client\ClientInterface
     /**
      * @param mixed $uri
      */
-    private static function createUri($uri, UriFactoryInterface $uriFactory, ?int $idnOptions = null): UriInterface
-    {
+    private static function createUri(
+        #[\SensitiveParameter]
+        $uri,
+        UriFactoryInterface $uriFactory,
+        ?int $idnOptions = null
+    ): UriInterface {
         if ($uri instanceof UriInterface) {
             return $uri;
         }
