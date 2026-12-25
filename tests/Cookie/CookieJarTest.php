@@ -506,6 +506,20 @@ class CookieJarTest extends TestCase
         ];
     }
 
+    public function testUnchangedCookieRemovesStoredCookiesChangedIntoDuplicates(): void
+    {
+        $request = new Request('GET', 'https://example.com/');
+        $this->jar->extractCookies($request, new Response(200, ['Set-Cookie' => ['sid=abc; Path=/a', 'other=1; Path=/', 'sid=stale; Path=/b', 'sid=abc; Path=/c']]));
+        foreach ($this->jar as $cookie) {
+            $cookie->setPath('/');
+        }
+
+        self::assertFalse($this->jar->setCookie($this->jar->getCookieByName('sid')));
+
+        self::assertCount(2, $this->jar);
+        self::assertSame('sid=abc; other=1', $this->jar->withCookieHeader($request)->getHeaderLine('Cookie'));
+    }
+
     public function testStoresDistinctNumericStringCookieNames(): void
     {
         $this->jar->setCookie(new SetCookie([
