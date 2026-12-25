@@ -10,6 +10,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the stream handler sending body bytes beyond the `Content-Length`
 - Fix the stream handler sending a `Content-Length` larger than the body
 - Stop the stream handler sending the `Transfer-Encoding` that Guzzle adds
+- Preserve the URI fragment when a redirect `Location` has none
 
 
 ## 7.19.1 - 2026-12-17

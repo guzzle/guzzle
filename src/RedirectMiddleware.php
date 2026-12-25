@@ -233,10 +233,15 @@ class RedirectMiddleware
         ResponseInterface $response,
         array $protocols
     ): UriInterface {
+        $locationHeader = $response->getHeaderLine('Location');
         $location = Psr7\UriResolver::resolve(
             $request->getUri(),
-            new Psr7\Uri($response->getHeaderLine('Location'))
+            new Psr7\Uri($locationHeader)
         );
+
+        if (\strpos($locationHeader, '#') === false) {
+            $location = $location->withFragment($request->getUri()->getFragment());
+        }
 
         // Ensure that the redirect URI is allowed based on the protocols.
         if (!\in_array($location->getScheme(), $protocols)) {
