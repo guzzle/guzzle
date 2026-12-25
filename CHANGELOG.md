@@ -10,6 +10,8 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the stream handler sending body bytes beyond the `Content-Length`
 - Fix the stream handler sending a `Content-Length` larger than the body
 - Stop the stream handler sending the `Transfer-Encoding` that Guzzle adds
+- Run ready cURL multi handler transfers before sleeping for delayed requests
+- Stop the cURL multi handler busy-waiting on a delay after a proxy change
 
 
 ## 7.19.1 - 2026-12-17
