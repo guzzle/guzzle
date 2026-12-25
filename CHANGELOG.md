@@ -14,6 +14,10 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the cURL multi handler busy-waiting on a delay after a proxy change
 - Fix `CookieJar` keeping duplicates of a cookie that is set again unchanged
 
+### Changed
+
+- Adjusted `guzzlehttp/promises` version constraint to `^2.6.3`
+
 
 ## 7.19.1 - 2026-12-17
 
