@@ -153,8 +153,6 @@ final class StreamHandler
      */
     private static $fromToRestore = false;
 
-    private ?\Throwable $onStatsException = null;
-
     private string $transportSharingMode;
 
     private bool $connectionCapsConfigured = false;
@@ -223,8 +221,6 @@ final class StreamHandler
         try {
             return $this->transfer($request, $options);
         } catch (\Throwable $e) {
-            $this->onStatsException = null;
-
             /** @var PromiseInterface<ResponseInterface, mixed> */
             return P\Create::rejectionFor($e);
         }
@@ -282,6 +278,8 @@ final class StreamHandler
         }
 
         $startTime = isset($options['on_stats']) ? Clock::now() : null;
+        /** @var bool $invokingStats Set by reference. */
+        $invokingStats = false;
 
         self::rejectUnsupportedRequestOptions($request, $options);
         $this->rejectStreamingWithConnectionCaps($options);
@@ -312,7 +310,8 @@ final class StreamHandler
                 (int) \ftell($stream),
                 $headers,
                 $startTime,
-                $deadline
+                $deadline,
+                $invokingStats
             );
         } catch (\Throwable $e) {
             // The exception's trace would keep the connection open.
@@ -320,7 +319,7 @@ final class StreamHandler
                 \fclose($stream);
             }
 
-            if ($e === $this->onStatsException) {
+            if ($invokingStats) {
                 throw $e;
             }
 
@@ -329,7 +328,7 @@ final class StreamHandler
             }
 
             if ($started) {
-                $this->invokeStats($options, $request, $startTime, null, $e);
+                $this->invokeStats($options, $request, $startTime, $invokingStats, null, $e);
             }
 
             /** @var PromiseInterface<ResponseInterface, mixed> */
@@ -490,6 +489,7 @@ final class StreamHandler
         #[\SensitiveParameter]
         RequestInterface $request,
         ?float $startTime,
+        bool &$invokingStats,
         #[\SensitiveParameter]
         ?ResponseInterface $response = null,
         #[\SensitiveParameter]
@@ -497,13 +497,9 @@ final class StreamHandler
     ): void {
         if (isset($options['on_stats'])) {
             $stats = new TransferStats($request, $response, Clock::now() - $startTime, $error, []);
-            try {
-                ($options['on_stats'])($stats);
-            } catch (\Throwable $e) {
-                $this->onStatsException = $e;
-
-                throw $e;
-            }
+            $invokingStats = true;
+            ($options['on_stats'])($stats);
+            $invokingStats = false;
         }
     }
 
@@ -522,7 +518,8 @@ final class StreamHandler
         #[\SensitiveParameter]
         array $hdrs,
         ?float $startTime,
-        ?float $deadline
+        ?float $deadline,
+        bool &$invokingStats
     ): PromiseInterface {
         try {
             [$ver, $status, $reason, $headers] = HeaderProcessor::parseHeaders($hdrs);
@@ -530,7 +527,7 @@ final class StreamHandler
             // The exception's trace would keep the connection open.
             \fclose($stream);
 
-            return $this->rejectResponseCreation($options, $request, $startTime, $e);
+            return $this->rejectResponseCreation($options, $request, $startTime, $e, $invokingStats);
         }
 
         $canHaveBody = HeaderProcessor::responseCanHaveBody($request->getMethod(), $status);
@@ -601,7 +598,7 @@ final class StreamHandler
                 // mask the rejection.
             }
 
-            return $this->rejectResponseCreation($options, $request, $startTime, $e);
+            return $this->rejectResponseCreation($options, $request, $startTime, $e, $invokingStats);
         }
 
         if ($framingFailure !== null) {
@@ -615,7 +612,7 @@ final class StreamHandler
             $reason = $framingFailure instanceof \OverflowException
                 ? new ResponseException($framingFailure->getMessage(), $request, $response, $framingFailure)
                 : new ResponseTransferException($framingFailure->getMessage(), $request, $response, $framingFailure);
-            $this->invokeStats($options, $request, $startTime, $response, $reason);
+            $this->invokeStats($options, $request, $startTime, $invokingStats, $response, $reason);
 
             /** @var PromiseInterface<ResponseInterface, mixed> */
             return P\Create::rejectionFor($reason);
@@ -635,7 +632,7 @@ final class StreamHandler
             }
 
             $reason = new ResponseTimeoutException('Timed out while receiving the response headers', $request, $response);
-            $this->invokeStats($options, $request, $startTime, $response, $reason);
+            $this->invokeStats($options, $request, $startTime, $invokingStats, $response, $reason);
 
             /** @var PromiseInterface<ResponseInterface, mixed> */
             return P\Create::rejectionFor($reason);
@@ -658,7 +655,7 @@ final class StreamHandler
                 }
 
                 $reason = $e instanceof \Error ? $e : new ResponseException('An error was encountered during the on_headers event', $request, $response, $e);
-                $this->invokeStats($options, $request, $startTime, $response, $reason);
+                $this->invokeStats($options, $request, $startTime, $invokingStats, $response, $reason);
 
                 /** @var PromiseInterface<ResponseInterface, mixed> */
                 return P\Create::rejectionFor($reason);
@@ -689,14 +686,14 @@ final class StreamHandler
                     }
                 }
 
-                $this->invokeStats($options, $request, $startTime, $response, $e);
+                $this->invokeStats($options, $request, $startTime, $invokingStats, $response, $e);
 
                 /** @var PromiseInterface<ResponseInterface, mixed> */
                 return P\Create::rejectionFor($e);
             }
         }
 
-        $this->invokeStats($options, $request, $startTime, $response, null);
+        $this->invokeStats($options, $request, $startTime, $invokingStats, $response, null);
 
         /** @var PromiseInterface<ResponseInterface, mixed> */
         return P\Create::promiseFor($response);
@@ -712,7 +709,8 @@ final class StreamHandler
         RequestInterface $request,
         ?float $startTime,
         #[\SensitiveParameter]
-        \Throwable $previous
+        \Throwable $previous,
+        bool &$invokingStats
     ): PromiseInterface {
         $reason = match (true) {
             $previous instanceof \Error => $previous,
@@ -724,7 +722,7 @@ final class StreamHandler
             ),
         };
 
-        $this->invokeStats($options, $request, $startTime, null, $reason);
+        $this->invokeStats($options, $request, $startTime, $invokingStats, null, $reason);
 
         /** @var PromiseInterface<ResponseInterface, mixed> */
         return P\Create::rejectionFor($reason);
