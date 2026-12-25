@@ -12,6 +12,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Redact the URL credentials in `FileCookieJar` error messages
 - Redact the URL credentials in the stream handler's missing CA bundle error
 - Redact response headers in handler exception traces on PHP 8.2+
+- Return `Pool::batch()` results in request order instead of sorted by key
 
 
 ## 8.8.2 - Upcoming
