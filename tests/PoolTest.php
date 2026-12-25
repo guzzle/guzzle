@@ -591,6 +591,48 @@ class PoolTest extends TestCase
         self::assertInstanceOf(ClientException::class, $results[3]);
     }
 
+    public function testBatchKeepsRequestOrderWhenResponsesArriveInReverse(): void
+    {
+        $response = new Response();
+        $reason = new \RuntimeException('failed');
+        $second = new Promise();
+        $first = new Promise(static function () use (&$first, $second, $response, $reason): void {
+            $second->reject($reason);
+            $first->resolve($response);
+        });
+
+        $results = Pool::batch(new Client(), [
+            7 => static function () use ($first): PromiseInterface {
+                return $first;
+            },
+            3 => static function () use ($second): PromiseInterface {
+                return $second;
+            },
+        ]);
+
+        self::assertSame([7 => $response, 3 => $reason], $results);
+    }
+
+    public function testBatchReadsRequestsLazily(): void
+    {
+        $first = new Promise(static function () use (&$first): void {
+            $first->resolve(new Response());
+        });
+        $requests = (static function () use ($first): \Generator {
+            yield 'z' => static function () use ($first): PromiseInterface {
+                return $first;
+            };
+            self::assertSame(PromiseInterface::FULFILLED, $first->getState());
+            yield 'a' => static function (): ResponseInterface {
+                return new Response();
+            };
+        })();
+
+        $results = Pool::batch(new Client(), $requests, ['concurrency' => 1]);
+
+        self::assertSame(['z', 'a'], \array_keys($results));
+    }
+
     public function testBatchesResultsWithCallbacks(): void
     {
         $requests = [
