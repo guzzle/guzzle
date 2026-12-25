@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.8.2 - Upcoming
+
+### Fixed
+
+- Stop the cURL handlers reapplying `delay` on rewind retries
+
+
 ## 8.8.1 - 2026-12-17
 
 ### Security

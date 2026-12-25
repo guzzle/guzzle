@@ -6928,6 +6928,53 @@ class CurlFactoryTest extends TestCase
         $promise->wait(true);
     }
 
+    /**
+     * @dataProvider failedRewindErrnoProvider
+     */
+    public function testDoesNotReapplyDelayOnFailedRewindRetry(int $errno): void
+    {
+        $factory = new CurlFactory(1);
+        $optionsSeen = [];
+        $handler = static function (RequestInterface $request, array $options) use (&$handler, &$optionsSeen, $factory, $errno): P\PromiseInterface {
+            $optionsSeen[] = $options;
+
+            if (\count($optionsSeen) === 3) {
+                return P\Create::promiseFor(new Psr7\Response());
+            }
+
+            $easy = $factory->create($request, $options);
+            $easy->errno = $errno;
+            $easy->response = null;
+
+            return CurlFactory::finish($handler, $easy, $factory);
+        };
+
+        $body = Psr7\FnStream::decorate(Psr7\Utils::streamFor('test'), [
+            'getSize' => static function (): ?int {
+                return null;
+            },
+        ]);
+
+        $response = $handler(new Psr7\Request('PUT', Server::$url, [], $body), [
+            'delay' => 1,
+            'timeout' => 5,
+        ])->wait();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertCount(3, $optionsSeen);
+        self::assertSame(1, $optionsSeen[0]['delay']);
+        self::assertArrayNotHasKey('delay', $optionsSeen[1]);
+        self::assertArrayNotHasKey('delay', $optionsSeen[2]);
+        self::assertSame(5, $optionsSeen[1]['timeout']);
+        self::assertSame(5, $optionsSeen[2]['timeout']);
+    }
+
+    public static function failedRewindErrnoProvider(): iterable
+    {
+        yield 'CURLE_SEND_FAIL_REWIND' => [65];
+        yield 'no response with errno 0' => [0];
+    }
+
     public function testRetriesFailedRewindAfterCleartextHttp2Upgrade101(): void
     {
         if (!CurlVersion::supportsHttp2()) {

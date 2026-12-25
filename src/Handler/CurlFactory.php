@@ -3449,6 +3449,10 @@ final class CurlFactory implements CurlFactoryInterface
             ++$easy->options['_curl_retries'];
         }
 
+        // The caller's delay applies once, before the initial transfer, not
+        // before each rewind retry.
+        unset($easy->options['delay']);
+
         return $handler($easy->request, $easy->options);
     }
 
