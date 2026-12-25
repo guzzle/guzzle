@@ -12,6 +12,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Redact the URL credentials in `FileCookieJar` error messages
 - Redact the URL credentials in the stream handler's missing CA bundle error
 - Redact response headers in handler exception traces on PHP 8.2+
+- Redact the request URI in client exception traces on PHP 8.2+
 - Return `Pool::batch()` results in request order instead of sorted by key
 
 
@@ -23,7 +24,6 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the cURL multi handler busy-waiting on a delay after a proxy change
 - Stop the stream handler keeping exceptions that `on_stats` throws
 - Fix `CookieJar` keeping duplicates of a cookie that is set again unchanged
-- Redact the request URI in client exception traces on PHP 8.2+
 
 ### Changed
 
