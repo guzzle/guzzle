@@ -883,6 +883,77 @@ class CurlMultiHandlerTest extends TestCase
         }
     }
 
+    public static function delayedWaitModeProvider(): iterable
+    {
+        yield 'execute' => [true];
+        yield 'wait' => [false];
+    }
+
+    /**
+     * @dataProvider delayedWaitModeProvider
+     */
+    public function testReadyTransferRunsBeforeSleepingForDelayedSibling(bool $execute): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(200), new Response(200)]);
+
+        $handler = new CurlMultiHandler(['select_timeout' => 5]);
+        $delayed = $handler(new Request('GET', Server::$url), ['delay' => 5000]);
+        $ready = $handler(new Request('GET', Server::$url), []);
+        $ready->then(static function () use ($delayed): void {
+            $delayed->cancel();
+        });
+
+        try {
+            $start = \microtime(true);
+
+            if ($execute) {
+                $handler->execute();
+            } else {
+                $delayed->wait(false);
+            }
+
+            self::assertLessThan(2.5, \microtime(true) - $start, 'The handler slept over a ready transfer.');
+            self::assertTrue(P\State::isFulfilled($ready));
+            self::assertTrue(P\State::isRejected($delayed));
+            self::assertCount(1, Server::received(), 'The delayed request was sent before the ready response canceled it.');
+        } finally {
+            $handler->close();
+            Server::flush();
+        }
+    }
+
+    public function testRunningServerPushIsDrivenBeforeSleepingForDelayedRequest(): void
+    {
+        Server::flush();
+        Server::enqueue([new Response(200, [], 'pushed')]);
+
+        $handler = new CurlMultiHandler(['select_timeout' => 5]);
+        $delayed = $handler(new Request('GET', Server::$url), ['delay' => 5000]);
+
+        // Stands in for an accepted server push, which libcurl attaches itself.
+        $pushed = \curl_init(Server::$url);
+        \curl_setopt($pushed, \CURLOPT_WRITEFUNCTION, static function ($handle, string $chunk) use ($delayed): int {
+            $delayed->cancel();
+
+            return \strlen($chunk);
+        });
+        self::initMultiHandle($handler);
+        \curl_multi_add_handle(self::readMultiHandle($handler), $pushed);
+        self::setMultiProperty($handler, 'active', 1);
+
+        try {
+            $start = \microtime(true);
+            $handler->execute();
+
+            self::assertTrue(P\State::isRejected($delayed));
+            self::assertLessThan(2.5, \microtime(true) - $start, 'execute() slept over a running server push.');
+        } finally {
+            $handler->close();
+            Server::flush();
+        }
+    }
+
     /**
      * @dataProvider invalidConnectionCapOptionProvider
      *
@@ -3803,10 +3874,12 @@ class CurlMultiHandlerTest extends TestCase
         $handler = new CurlMultiHandler();
         self::setMultiProperty($handler, 'proxyTunnelOwner', 'sig-a');
         self::initMultiHandle($handler);
+        self::setMultiProperty($handler, 'active', 1);
 
         self::applyProxyTunnelOwnership($handler, self::easyWithSignature('sig-b'));
 
         self::assertSame('sig-b', self::readMultiProperty($handler, 'proxyTunnelOwner'));
+        self::assertSame(0, self::readMultiProperty($handler, 'active'));
         self::assertNull(self::readMultiHandle($handler), 'An idle owner change must release the multi handle for lazy recreation.');
     }
 
