@@ -637,6 +637,7 @@ final class CurlMultiHandler
             if ($this->multiHandle !== null) {
                 \curl_multi_close($this->multiHandle);
                 $this->multiHandle = null;
+                $this->active = 0;
             }
             $this->proxyTunnelOwner = $signature;
 
@@ -895,7 +896,7 @@ final class CurlMultiHandler
         while (!$this->closed && !$this->closing && ($this->handles || !$queue->isEmpty())) {
             // If there are no transfers, then sleep for the next delay,
             // unless ready queue work could change what is pending.
-            if (!$this->active && $this->delays && $queue->isEmpty()) {
+            if ($this->hasOnlyDelayedTransfers() && $queue->isEmpty()) {
                 Clock::sleep($this->timeToNext());
             }
             $this->tick();
@@ -925,9 +926,9 @@ final class CurlMultiHandler
             && !$this->closing
             && $this->hasRequest($id, $waitToken)
         ) {
-            // If the transfer is delayed, then sleep until it is due, unless
-            // ready queue work could cancel or replace it first.
-            if (!$this->active && isset($this->delays[$id]) && $queue->isEmpty()) {
+            // If every transfer is delayed, then sleep until the next is due,
+            // unless ready queue work could cancel or replace the target first.
+            if ($this->hasOnlyDelayedTransfers() && $queue->isEmpty()) {
                 Clock::sleep($this->timeToNext());
             }
             $this->tickFor($id, $waitToken);
@@ -1643,6 +1644,14 @@ final class CurlMultiHandler
             --$this->messageProcessingDepth;
             $this->finishDeferredWork();
         }
+    }
+
+    /**
+     * The last cURL count can include pushes and miss newly attached transfers.
+     */
+    private function hasOnlyDelayedTransfers(): bool
+    {
+        return !$this->active && $this->delays !== [] && \count($this->delays) === \count($this->handles);
     }
 
     /**
