@@ -22,6 +22,7 @@ final class ProxyOptions
      * @throws InvalidArgumentException
      */
     public static function resolve(
+        #[\SensitiveParameter]
         UriInterface $uri,
         #[\SensitiveParameter]
         $proxy
@@ -220,8 +221,11 @@ final class ProxyOptions
      *
      * @throws InvalidArgumentException
      */
-    public static function isUriInNoProxy(UriInterface $uri, array $noProxy): bool
-    {
+    public static function isUriInNoProxy(
+        #[\SensitiveParameter]
+        UriInterface $uri,
+        array $noProxy
+    ): bool {
         self::assertNoProxyList($noProxy);
 
         $target = self::parseNoProxyTarget($uri);

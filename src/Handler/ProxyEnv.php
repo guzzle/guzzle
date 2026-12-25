@@ -34,6 +34,7 @@ final class ProxyEnv
      * @param mixed $proxyOption
      */
     public static function resolveProxySelection(
+        #[\SensitiveParameter]
         UriInterface $uri,
         #[\SensitiveParameter]
         $proxyOption
