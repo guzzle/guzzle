@@ -264,6 +264,41 @@ The following placeholders are supported:
 > production unless logs are protected, or provide a custom formatter or logger
 > processor that redacts sensitive data before logs are written.
 
+A custom formatter can wrap `MessageFormatter` and mask the URI before it is
+formatted. This one keeps the query string but replaces the values of the named
+arguments, using
+[`UriRedactor::redactQueryValues()`](https://github.com/guzzle/psr7/blob/3.8/docs/uri-and-mime-helpers.md)
+from `guzzlehttp/psr7`. Only the URI is masked, so headers such as `Referer` and
+`Location`, and bodies, are still logged as they are.
+
+```php
+use GuzzleHttp\MessageFormatter;
+use GuzzleHttp\MessageFormatterInterface;
+use GuzzleHttp\Psr7\UriRedactor;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
+
+final class RedactingFormatter implements MessageFormatterInterface
+{
+    private MessageFormatterInterface $formatter;
+
+    public function __construct(MessageFormatterInterface $formatter)
+    {
+        $this->formatter = $formatter;
+    }
+
+    public function format(RequestInterface $request, ?ResponseInterface $response = null, ?\Throwable $error = null): string
+    {
+        $uri = UriRedactor::redactUserInfo($request->getUri());
+        $uri = UriRedactor::redactQueryValues($uri, ['api_key']);
+
+        return $this->formatter->format($request->withUri($uri, true), $response, $error);
+    }
+}
+
+$formatter = new RedactingFormatter(new MessageFormatter(MessageFormatter::SHORT));
+```
+
 ### Customizing Error Messages
 
 When the `http_errors` request option is enabled, the `http_errors` middleware
