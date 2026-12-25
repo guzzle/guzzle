@@ -184,6 +184,7 @@ class CookieJar implements CookieJarInterface
         }
 
         // Resolve conflicts with previously set cookies
+        $unchanged = false;
         foreach ($this->cookies as $i => $c) {
             // Two cookies are identical, when their path, and domain are
             // identical.
@@ -192,6 +193,12 @@ class CookieJar implements CookieJarInterface
                 || $c->getHostOnly() !== $cookie->getHostOnly()
                 || $c->getName() !== $cookie->getName()
             ) {
+                continue;
+            }
+
+            // A stored cookie can be mutated into a duplicate, so drop later matches
+            if ($unchanged) {
+                unset($this->cookies[$i]);
                 continue;
             }
 
@@ -206,7 +213,10 @@ class CookieJar implements CookieJarInterface
                 continue;
             }
 
-            // The cookie exists, so no need to continue
+            $unchanged = true;
+        }
+
+        if ($unchanged) {
             return false;
         }
 
