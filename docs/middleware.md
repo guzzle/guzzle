@@ -244,7 +244,7 @@ The following placeholders are supported:
 | `{res_body}` | Response body |
 | `{method}` | Method of the request |
 | `{uri}` / `{url}` | URI of the request |
-| `{target}` | Request target (path, query, and fragment) |
+| `{target}` | Request target (path and query) |
 | `{host}` | `Host` header of the request |
 | `{hostname}` | Hostname of the machine that sent the request |
 | `{version}` / `{req_version}` | Protocol version of the request |
