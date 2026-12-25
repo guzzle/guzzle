@@ -203,6 +203,7 @@ trait ClientTrait
      * @throws GuzzleException
      */
     public function get(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -300,6 +301,7 @@ trait ClientTrait
      * @throws GuzzleException
      */
     public function head(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -397,6 +399,7 @@ trait ClientTrait
      * @throws GuzzleException
      */
     public function put(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -494,6 +497,7 @@ trait ClientTrait
      * @throws GuzzleException
      */
     public function post(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -591,6 +595,7 @@ trait ClientTrait
      * @throws GuzzleException
      */
     public function patch(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -688,6 +693,7 @@ trait ClientTrait
      * @throws GuzzleException
      */
     public function delete(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -877,6 +883,7 @@ trait ClientTrait
      * @return PromiseInterface<ResponseInterface, mixed>
      */
     public function getAsync(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -974,6 +981,7 @@ trait ClientTrait
      * @return PromiseInterface<ResponseInterface, mixed>
      */
     public function headAsync(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -1071,6 +1079,7 @@ trait ClientTrait
      * @return PromiseInterface<ResponseInterface, mixed>
      */
     public function putAsync(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -1168,6 +1177,7 @@ trait ClientTrait
      * @return PromiseInterface<ResponseInterface, mixed>
      */
     public function postAsync(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -1265,6 +1275,7 @@ trait ClientTrait
      * @return PromiseInterface<ResponseInterface, mixed>
      */
     public function patchAsync(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []
@@ -1362,6 +1373,7 @@ trait ClientTrait
      * @return PromiseInterface<ResponseInterface, mixed>
      */
     public function deleteAsync(
+        #[\SensitiveParameter]
         $uri,
         #[\SensitiveParameter]
         array $options = []

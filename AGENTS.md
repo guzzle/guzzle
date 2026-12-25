@@ -8,7 +8,8 @@
 - Use fully qualified `#[\SensitiveParameter]` on concrete executable
   parameters when their established role normally carries a secret,
   credential-bearing aggregate, or confidential Guzzle-owned container, and
-  the active frame can throw or invoke throwing code.
+  the active frame can throw or invoke throwing code. A request URI and an array
+  of response headers count as credential-bearing aggregates.
 - Repeat the attribute on every qualifying owned caller, callee, concrete trait
   method, and closure parameter. Do not add it to interfaces, abstract-only
   declarations, pure/no-realistic-throw helpers, assignment-only sites,

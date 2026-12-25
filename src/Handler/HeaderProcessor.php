@@ -24,8 +24,10 @@ final class HeaderProcessor
      *
      * @throws \RuntimeException
      */
-    public static function parseHeaders(array $headers): array
-    {
+    public static function parseHeaders(
+        #[\SensitiveParameter]
+        array $headers
+    ): array {
         if ($headers === []) {
             throw new \RuntimeException('Expected a non-empty array of header data');
         }
@@ -216,6 +218,7 @@ final class HeaderProcessor
     public static function validateResponseFraming(
         string $method,
         int $status,
+        #[\SensitiveParameter]
         array $headers
     ): ?string {
         if (!self::responseCanHaveBody($method, $status)) {
@@ -252,8 +255,10 @@ final class HeaderProcessor
      * @throws \RuntimeException when a coding is unsupported or follows chunked
      *                           on the same field line
      */
-    public static function parseTransferEncoding(array $headers): bool
-    {
+    public static function parseTransferEncoding(
+        #[\SensitiveParameter]
+        array $headers
+    ): bool {
         $chunked = false;
 
         foreach ($headers as $name => $values) {
@@ -365,8 +370,10 @@ final class HeaderProcessor
      *
      * @return list<string>
      */
-    private static function getLastHeaderBlock(array $headers): array
-    {
+    private static function getLastHeaderBlock(
+        #[\SensitiveParameter]
+        array $headers
+    ): array {
         $lastStatusLine = 0;
 
         foreach ($headers as $index => $line) {

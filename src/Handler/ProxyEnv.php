@@ -32,6 +32,7 @@ final class ProxyEnv
      * list, so behavior does not depend on the installed libcurl's matcher.
      */
     public static function resolveProxySelection(
+        #[\SensitiveParameter]
         UriInterface $uri,
         #[\SensitiveParameter]
         mixed $proxyOption
