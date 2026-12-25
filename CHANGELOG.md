@@ -3,6 +3,13 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.8.2 - Upcoming
+
+### Fixed
+
+- Preserve the URI fragment when a redirect `Location` has none
+
+
 ## 8.8.1 - 2026-12-17
 
 ### Security

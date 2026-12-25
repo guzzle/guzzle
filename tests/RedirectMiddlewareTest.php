@@ -150,6 +150,50 @@ class RedirectMiddlewareTest extends TestCase
         self::assertSame('http://example.com/foo', (string) $mock->getLastRequest()->getUri());
     }
 
+    /**
+     * @dataProvider redirectFragmentProvider
+     */
+    public function testRedirectFragmentHandling(string $location, string $expected): void
+    {
+        $mock = new MockHandler([
+            new Response(302, ['Location' => $location]),
+            new Response(200),
+        ]);
+        $stack = new HandlerStack($mock);
+        $stack->push(Middleware::redirect());
+        $handler = $stack->resolve();
+        $request = new Request('GET', 'http://example.com/start#section');
+
+        $handler($request, [
+            'allow_redirects' => ['max' => 2],
+        ])->wait();
+
+        self::assertSame($expected, (string) $mock->getLastRequest()->getUri());
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string}>
+     */
+    public static function redirectFragmentProvider(): iterable
+    {
+        yield 'relative Location inherits the original fragment' => [
+            '/next',
+            'http://example.com/next#section',
+        ];
+        yield 'absolute Location inherits the original fragment' => [
+            'http://test.com/next',
+            'http://test.com/next#section',
+        ];
+        yield 'Location fragment replaces the original fragment' => [
+            '/next#other',
+            'http://example.com/next#other',
+        ];
+        yield 'empty Location fragment clears the original fragment' => [
+            '/next#',
+            'http://example.com/next',
+        ];
+    }
+
     public function testAbsoluteRedirectUsesConfiguredUriFactory(): void
     {
         $mock = new MockHandler([

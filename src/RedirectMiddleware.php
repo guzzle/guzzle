@@ -358,6 +358,10 @@ class RedirectMiddleware
             ) {
                 $resolvedUri = $uriFactory->createUri((string) $resolvedUri);
             }
+
+            if (\strpos($location, '#') === false) {
+                $resolvedUri = $resolvedUri->withFragment($request->getUri()->getFragment());
+            }
         } catch (\InvalidArgumentException $e) {
             throw new BadResponseException(\sprintf('Redirect URI, %s, is invalid.', Psr7\UriRedactor::redactUriStringForMessage($location)), $request, $response, $e);
         }
