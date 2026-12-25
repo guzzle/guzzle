@@ -12,6 +12,10 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the stream handler keeping exceptions that `on_stats` throws
 - Fix `CookieJar` keeping duplicates of a cookie that is set again unchanged
 
+### Changed
+
+- Adjusted `guzzlehttp/promises` version constraint to `^3.2.1`
+
 
 ## 8.8.1 - 2026-12-17
 
