@@ -11,6 +11,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the cURL multi handler busy-waiting on a delay after a proxy change
 - Stop the stream handler keeping exceptions that `on_stats` throws
 - Fix `CookieJar` keeping duplicates of a cookie that is set again unchanged
+- Stop the cURL handlers re-applying `delay` when retrying a failed rewind
 
 ### Changed
 
