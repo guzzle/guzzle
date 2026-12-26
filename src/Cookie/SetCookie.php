@@ -85,6 +85,10 @@ class SetCookie
                                 }
                             }
                         } elseif ($search === 'Expires' && \is_string($value) && $value !== '' && !\is_numeric($value)) {
+                            // PHP moves a date forward to the weekday it names
+                            if (\preg_match('/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*[\s,]+((?:\w+[\s,-]+){2}\d.*)/is', $value, $matches) === 1) {
+                                $value = $matches[1];
+                            }
                             // A date without a time zone is in UTC, RFC 6265 section 5.1.1
                             $date = \date_create($value, new \DateTimeZone('UTC'));
                             // As a date string, so that one past 2038 is a session cookie on 32-bit PHP

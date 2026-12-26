@@ -68,6 +68,9 @@ class SetCookieTest extends TestCase
         return [
             ['Sun Nov  6 08:49:37 1994', 784111777],
             ['Sun, 06 Nov 1994 08:49:37 +0200', 784104577],
+            ['Monday, 06-Nov-94 08:49:37 GMT', 784111777],
+            ['Mon Nov  6 08:49:37 1994', 784111777],
+            ['Thurs, 00:00:00 GMT', null],
             ['-1', -1],
             ['', null],
         ];
