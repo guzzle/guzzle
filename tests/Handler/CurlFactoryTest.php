@@ -6755,6 +6755,23 @@ class CurlFactoryTest extends TestCase
         $promise->wait(true);
     }
 
+    public function testDoesNotReapplyDelayOnFailedRewindRetry(): void
+    {
+        $optionsSeen = null;
+        $handler = static function (RequestInterface $request, array $options) use (&$optionsSeen): P\PromiseInterface {
+            $optionsSeen = $options;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), ['delay' => 1]);
+        $easy->errno = 65;
+
+        self::assertSame(200, CurlFactory::finish($handler, $easy, $factory)->wait()->getStatusCode());
+        self::assertArrayNotHasKey('delay', $optionsSeen);
+    }
+
     public function testRetriesFailedRewindAfterCleartextHttp2Upgrade101(): void
     {
         if (!CurlVersion::supportsHttp2()) {

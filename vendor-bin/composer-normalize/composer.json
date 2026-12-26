@@ -1,6 +1,6 @@
 {
     "require": {
-        "ergebnis/composer-normalize": "2.52.0"
+        "ergebnis/composer-normalize": "2.59.0"
     },
     "config": {
         "allow-plugins": {
