@@ -16,7 +16,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Return `Pool::batch()` results in request order instead of sorted by key
 
 
-## 8.8.2 - Upcoming
+## 8.8.2 - 2026-12-26
 
 ### Fixed
 
@@ -24,10 +24,12 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the cURL multi handler busy-waiting on a delay after a proxy change
 - Stop the stream handler keeping exceptions that `on_stats` throws
 - Fix `CookieJar` keeping duplicates of a cookie that is set again unchanged
+- Stop the cURL handlers re-applying `delay` when retrying a failed rewind
+- Read cookie `Expires` dates without a time zone as UTC
 
 ### Changed
 
-- Adjusted `guzzlehttp/promises` version constraint to `^3.2.1`
+- Adjusted `guzzlehttp/promises` version constraint to `^3.2.2`
 
 
 ## 8.8.1 - 2026-12-17

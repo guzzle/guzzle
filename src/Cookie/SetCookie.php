@@ -84,6 +84,11 @@ class SetCookie
                                     $data[$search] = $maxAge;
                                 }
                             }
+                        } elseif ($search === 'Expires' && \is_string($value) && $value !== '' && !\is_numeric($value)) {
+                            // A date without a time zone is in UTC, RFC 6265 section 5.1.1
+                            $date = \date_create($value, new \DateTimeZone('UTC'));
+                            // As a date string, so that one past 2038 is a session cookie on 32-bit PHP
+                            $data[$search] = $date === false ? null : $date->format('@U');
                         } elseif ($search === 'Secure' || $search === 'Discard' || $search === 'HttpOnly') {
                             if ($value) {
                                 $data[$search] = true;
