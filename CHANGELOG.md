@@ -16,7 +16,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 
 ### Changed
 
-- Adjusted `guzzlehttp/promises` version constraint to `^3.2.1`
+- Adjusted `guzzlehttp/promises` version constraint to `^3.2.2`
 
 
 ## 8.8.1 - 2026-12-17
