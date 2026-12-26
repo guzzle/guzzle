@@ -79,6 +79,12 @@ parameters:
 			path: src/Handler/CurlFactory.php
 
 		-
+			message: '#^Dead catch \- Throwable is never thrown in the try block\.$#'
+			identifier: catch.neverThrown
+			count: 1
+			path: src/Handler/CurlFactory.php
+
+		-
 			message: '#^Parameter \#1 \$ch of function curl_close expects resource, CurlHandle\|resource given\.$#'
 			identifier: argument.type
 			count: 2
@@ -91,12 +97,6 @@ parameters:
 			path: src/Handler/CurlFactory.php
 
 		-
-			message: '#^Parameter \#1 \$ch of function curl_getinfo expects resource, CurlHandle\|resource given\.$#'
-			identifier: argument.type
-			count: 9
-			path: src/Handler/CurlFactory.php
-
-		-
 			message: '#^Parameter \#1 \$ch of function curl_reset expects resource, CurlHandle\|resource given\.$#'
 			identifier: argument.type
 			count: 1
@@ -106,6 +106,12 @@ parameters:
 			message: '#^Parameter \#1 \$ch of function curl_setopt expects resource, CurlHandle\|resource given\.$#'
 			identifier: argument.type
 			count: 7
+			path: src/Handler/CurlFactory.php
+
+		-
+			message: '#^Parameter \#1 \$handle of function curl_getinfo expects resource, CurlHandle\|resource given\.$#'
+			identifier: argument.type
+			count: 9
 			path: src/Handler/CurlFactory.php
 
 		-
@@ -287,6 +293,12 @@ parameters:
 			identifier: booleanAnd.alwaysFalse
 			count: 1
 			path: src/HandlerStack.php
+
+		-
+			message: '#^Parameter \#2 \$callback of function preg_replace_callback expects callable\(array\<string\>\)\: string, Closure\(array\)\: \(int\|string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/MessageFormatter.php
 
 		-
 			message: '#^Instanceof between ArrayAccess\<int, array\> and ArrayAccess will always evaluate to true\.$#'
