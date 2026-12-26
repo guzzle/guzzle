@@ -12,6 +12,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Stop the stream handler keeping exceptions that `on_stats` throws
 - Fix `CookieJar` keeping duplicates of a cookie that is set again unchanged
 - Stop the cURL handlers re-applying `delay` when retrying a failed rewind
+- Parse a Set-Cookie `Expires` date without a time zone as UTC
 
 ### Changed
 

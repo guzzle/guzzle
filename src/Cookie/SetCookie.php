@@ -84,6 +84,10 @@ class SetCookie
                                     $data[$search] = $maxAge;
                                 }
                             }
+                        } elseif ($search === 'Expires') {
+                            if (\is_string($value)) {
+                                $data[$search] = self::parseExpiresAttribute($value);
+                            }
                         } elseif ($search === 'Secure' || $search === 'Discard' || $search === 'HttpOnly') {
                             if ($value) {
                                 $data[$search] = true;
@@ -538,6 +542,20 @@ class SetCookie
         }
 
         return $now + $maxAge;
+    }
+
+    /**
+     * @return int|string
+     */
+    private static function parseExpiresAttribute(string $value)
+    {
+        if ($value === '' || \is_numeric($value)) {
+            return $value;
+        }
+
+        $date = \date_create($value, new \DateTimeZone('UTC'));
+
+        return $date === false ? $value : $date->getTimestamp();
     }
 
     private static function parseNumericInteger(string $value): ?int
