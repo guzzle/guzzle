@@ -6049,6 +6049,23 @@ class CurlFactoryTest extends TestCase
         $p->wait(true);
     }
 
+    public function testDoesNotReapplyDelayOnFailedRewindRetry()
+    {
+        $optionsSeen = null;
+        $handler = static function ($request, $options) use (&$optionsSeen) {
+            $optionsSeen = $options;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), ['delay' => 1]);
+        $easy->errno = 65;
+
+        self::assertSame(200, CurlFactory::finish($handler, $easy, $factory)->wait()->getStatusCode());
+        self::assertArrayNotHasKey('delay', $optionsSeen);
+    }
+
     public function testDoesNotRetryWhenResponseHeadersAreCutOff()
     {
         $called = false;

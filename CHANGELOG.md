@@ -13,6 +13,7 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Run ready cURL multi handler transfers before sleeping for delayed requests
 - Stop the cURL multi handler busy-waiting on a delay after a proxy change
 - Fix `CookieJar` keeping duplicates of a cookie that is set again unchanged
+- Stop the cURL handlers re-applying `delay` when retrying a failed rewind
 
 ### Changed
 
