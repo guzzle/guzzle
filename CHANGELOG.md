@@ -3,7 +3,7 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
-## 8.8.2 - Upcoming
+## 8.8.2 - 2026-12-26
 
 ### Fixed
 
