@@ -52,6 +52,13 @@ Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version
 - Removed `Utils::headersFromLines()`, `Utils::normalizeHeaderKeys()`, `Utils::debugResource()`, and `Utils::normalizeProtocols()`
 
 
+## 8.9.1 - Upcoming
+
+### Fixed
+
+- Ignore the weekday in cookie `Expires` dates
+
+
 ## 8.9.0 - 2026-12-26
 
 ### Changed
