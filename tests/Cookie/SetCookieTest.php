@@ -39,6 +39,32 @@ class SetCookieTest extends TestCase
         self::assertFalse($cookie->isExpired());
     }
 
+    /**
+     * @dataProvider fromStringExpiresProvider
+     */
+    public function testFromStringReadsExpiresInUtc(string $expires, ?int $expected): void
+    {
+        $previousZone = \date_default_timezone_get();
+
+        try {
+            \date_default_timezone_set('America/New_York');
+
+            self::assertSame($expected, SetCookie::fromString('sid=abc; Expires='.$expires)->getExpires());
+        } finally {
+            \date_default_timezone_set($previousZone);
+        }
+    }
+
+    public static function fromStringExpiresProvider()
+    {
+        return [
+            ['Sun Nov  6 08:49:37 1994', 784111777],
+            ['Sun, 06 Nov 1994 08:49:37 +0200', 784104577],
+            ['-1', -1],
+            ['', null],
+        ];
+    }
+
     public function testAddsExpiresBasedOnMaxAge()
     {
         $t = \time();
